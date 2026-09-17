@@ -1,4 +1,5 @@
 import type { AuthenticatedOperator } from "@core-reservas/types";
+import type { Tenant } from "@prisma/client";
 
 /**
  * Augments Express's `Request` type with the `auth` field populated by
@@ -15,6 +16,17 @@ declare global {
   namespace Express {
     interface Request {
       auth?: AuthenticatedOperator;
+      /**
+       * Populated by `middleware/resolve-public-tenant.ts` for the public
+       * booking portal routes (Hito 8, Fase 1 — `/api/public/tenants/:slug`
+       * and its sub-resources) once `:slug` has resolved to an active
+       * `Tenant`. Analogous to `auth` above, but for anonymous end-user
+       * requests: a request that carries `publicTenant` NEVER also carries
+       * an authenticated `Operator` session, and the two must NEVER be
+       * mixed or cross-read — a public request has no `req.auth`, full
+       * stop.
+       */
+      publicTenant?: Tenant;
     }
   }
 }

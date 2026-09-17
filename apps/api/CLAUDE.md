@@ -53,6 +53,23 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   (cualquier rol). Ver `docs/hitos/04_user_booking_crud.md` y
   `docs/hitos/05_auth_rbac.md`.
 
+- `/api/public/tenants/:slug`, `/api/public/tenants/:slug/resources`,
+  `/api/public/tenants/:slug/services` (Hito 8, Fase 1) — primera
+  superficie pública del sistema, orientada al cliente final (no a un
+  `Operator`). Sin `authenticate`/`authorize`/`platformAuth`: el tenant se
+  resuelve siempre por `:slug` vía `middleware/resolve-public-tenant.ts`
+  (nunca por `id` interno, que nunca se expone en esta superficie), y un
+  slug inexistente o un tenant con `isActive:false` devuelven el mismo
+  `404` genérico (no se distingue). Puebla `req.publicTenant` — un campo
+  separado de `req.auth`, que una request pública nunca tiene. DTOs
+  deliberadamente acotados (`PublicTenantDto` excluye `id`/
+  `whatsappNumber`/`configJson`; `Resource`/`Service` sí exponen su `id`,
+  necesario para que la Fase 2 los referencie al crear una reserva).
+  Reutilizan `tenantRepository.findBySlug`/`resourceRepository.findMany`/
+  `serviceRepository.findMany` sin cambios. La Fase 2 (crear un `Booking`
+  desde este portal) está fuera de alcance hasta pasar su propia revisión
+  de seguridad (rate limiting, validación) — ver `docs/hitos/08a_public_portal_fase1_read.md`.
+
 ## Flujo de una request (Tenant / Resource / Service / User / Booking / Operator)
 
 ```

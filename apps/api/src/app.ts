@@ -8,6 +8,9 @@ import { userRouter } from "./routes/user.routes";
 import { bookingRouter } from "./routes/booking.routes";
 import { authRouter } from "./routes/auth.routes";
 import { operatorRouter } from "./routes/operator.routes";
+import { publicTenantRouter } from "./routes/public-tenant.routes";
+import { publicResourceRouter } from "./routes/public-resource.routes";
+import { publicServiceRouter } from "./routes/public-service.routes";
 import { errorHandler } from "./middleware/error-handler";
 
 /**
@@ -29,6 +32,13 @@ import { errorHandler } from "./middleware/error-handler";
  * `http://localhost:3000`) rather than left wide open, since credentialed
  * CORS with a wildcard origin is rejected by browsers anyway and would be
  * unsafe if it weren't.
+ *
+ * Hito 8, Fase 1 adds `/api/public/*` (`publicTenantRouter`/
+ * `publicResourceRouter`/`publicServiceRouter`): read-only, intentionally
+ * unauthenticated routes for the public booking portal (no
+ * `authenticate`/`authorize`/`platformAuth`). `cors()` above is left
+ * untouched here — the same-origin rewrite from `apps/web` will cover this
+ * once Fase 3 (public frontend) exists.
  */
 export function createApp(): Express {
   const app = express();
@@ -48,6 +58,9 @@ export function createApp(): Express {
   app.use(serviceRouter);
   app.use(userRouter);
   app.use(bookingRouter);
+  app.use(publicTenantRouter);
+  app.use(publicResourceRouter);
+  app.use(publicServiceRouter);
 
   app.use(errorHandler);
 
