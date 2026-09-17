@@ -1,0 +1,36 @@
+{
+  "name": "core-reservas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Core Reservas - SaaS multi-inquilino de gestion de reservas via WhatsApp y Dashboard.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:client": "npm run dev -w apps/web",
+    "dev:server": "npm run dev -w apps/api",
+    "build:client": "npm run build -w apps/web",
+    "build:server": "npm run build -w apps/api",
+    "lint:client": "npm run lint -w apps/web",
+    "lint:server": "npm run lint -w apps/api",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "prisma:studio": "prisma studio"
+  },
+  "devDependencies": {
+    "prisma": "6.19.3",
+    "typescript": "^5.9.3"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true,
+    "prisma@6.19.3": true,
+    "unrs-resolver@1.12.2": true,
+    "fsevents@2.3.3": true
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3"
+  }
+}

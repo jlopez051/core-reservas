@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment & secrets
+.env
+.env*.local
+!.env.example
+
+# Next.js (apps/web)
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+*.tsbuildinfo
+
+# Node / API build output
+apps/api/dist/
+dist/
+build/
+
+# Prisma
+prisma/generated/
+prisma/*.db
+prisma/migrations/dev.db
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+*.log
+
+# WhatsApp session data (never commit auth sessions/tokens)
+apps/api/.wwebjs_auth/
+apps/api/.wwebjs_cache/
+
+# Testing / coverage
+coverage/
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Vercel
+.vercel

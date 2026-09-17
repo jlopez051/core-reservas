@@ -1,0 +1,200 @@
+/**
+ * Restyle of react-big-calendar@1.20.0's base stylesheet
+ * (`react-big-calendar/lib/css/react-big-calendar.css`, imported first in
+ * `booking-calendar-view.tsx` so these rules load after it and win) onto
+ * this app's shadcn/Tailwind design tokens (`app/globals.css`) — the
+ * founder's explicit, non-cosmetic acceptance criterion for Hito 7 Tanda 2:
+ * the calendar must not read as a generic third-party widget dropped in
+ * unstyled.
+ *
+ * Scoped under `.core-reservas-calendar` (the wrapper `booking-calendar-view.tsx`
+ * renders) so these global-class overrides (`.rbc-*` are NOT CSS-Modules-safe,
+ * they're the library's own fixed global classnames) never leak onto any
+ * other screen. Every color below is a `var(--...)` reference into the
+ * existing token set — including `--brand-primary`/`--brand-on-primary`
+ * (the per-tenant brand color `app/(dashboard)/layout.tsx` already injects
+ * server-side) and the fixed `--status-*` tokens Hito 6 defined — never a
+ * hardcoded hex value (root CLAUDE.md section 2: "Cero estilos hardcodeados").
+ */
+
+.core-reservas-calendar {
+  font-family: var(--font-sans);
+  color: var(--ink);
+}
+
+.core-reservas-calendar .rbc-calendar {
+  background: transparent;
+}
+
+/* ---- Custom toolbar (rendered by `RestyledToolbar` below, not rbc's
+   default `.rbc-toolbar`) ---- */
+.core-reservas-calendar .crc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.core-reservas-calendar .crc-toolbar-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+
+.core-reservas-calendar .crc-btn-group {
+  display: inline-flex;
+  gap: 0.375rem;
+}
+
+.core-reservas-calendar .crc-btn {
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.core-reservas-calendar .crc-btn:hover {
+  background: var(--muted);
+}
+
+.core-reservas-calendar .crc-btn[data-active="true"] {
+  background: var(--brand-primary);
+  color: var(--brand-on-primary);
+  border-color: transparent;
+}
+
+.core-reservas-calendar .crc-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- Structural surfaces ---- */
+.core-reservas-calendar .rbc-month-view,
+.core-reservas-calendar .rbc-time-view,
+.core-reservas-calendar .rbc-agenda-view {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--card);
+}
+
+.core-reservas-calendar .rbc-month-row + .rbc-month-row,
+.core-reservas-calendar .rbc-day-bg + .rbc-day-bg,
+.core-reservas-calendar .rbc-header + .rbc-header,
+.core-reservas-calendar .rbc-time-content > * + * > *,
+.core-reservas-calendar .rbc-timeslot-group,
+.core-reservas-calendar .rbc-time-content,
+.core-reservas-calendar .rbc-time-header-content {
+  border-color: var(--border);
+}
+
+.core-reservas-calendar .rbc-header {
+  padding: 0.5rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.core-reservas-calendar .rbc-off-range-bg {
+  background: var(--muted);
+}
+
+.core-reservas-calendar .rbc-off-range {
+  color: var(--ink-disabled);
+}
+
+.core-reservas-calendar .rbc-today {
+  background-color: color-mix(in oklch, var(--brand-primary) 10%, transparent);
+}
+
+.core-reservas-calendar .rbc-time-gutter .rbc-timeslot-group,
+.core-reservas-calendar .rbc-time-slot {
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+}
+
+.core-reservas-calendar .rbc-current-time-indicator {
+  background-color: var(--brand-primary);
+  height: 2px;
+}
+
+.core-reservas-calendar .rbc-show-more {
+  color: var(--brand-primary);
+  font-weight: 500;
+  background: transparent;
+}
+
+/* ---- Events ---- */
+.core-reservas-calendar .rbc-event {
+  border: none;
+  border-radius: var(--radius-sm);
+  /* Tightened from `2px 6px` (polish pass): every extra vertical pixel of
+     padding eats into the very little height a short (15-30 min) event
+     block has to show 2 lines of text before clipping — see `.crc-event`
+     below and the `truncate`/`min-w-0` classes in booking-calendar-view.tsx. */
+  padding: 1px 6px;
+  box-shadow: none;
+}
+
+.core-reservas-calendar .rbc-event.rbc-selected {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.core-reservas-calendar .rbc-event-label {
+  display: none;
+}
+
+.core-reservas-calendar .crc-event {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: default;
+}
+
+/*
+ * `.crc-event-title`/`.crc-event-subtitle`: font sizing/weight/opacity
+ * ONLY. Single-line truncation (`white-space:nowrap` +
+ * `overflow:hidden` + `text-overflow:ellipsis`) and tight line-height are
+ * applied via Tailwind utility classes directly in the JSX (`truncate
+ * leading-tight min-w-0`), per the founder's explicit ask — kept out of
+ * this stylesheet on purpose so there's a single source of truth for the
+ * truncation behavior instead of duplicating it here too.
+ */
+.core-reservas-calendar .crc-event-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.core-reservas-calendar .crc-event-subtitle {
+  font-size: 0.7rem;
+  opacity: 0.85;
+}
+
+/* ---- Agenda view (rbc's own — only reachable if `views` included it;
+   this tanda restricts `views` to month/week/day, see `booking-calendar-view.tsx`,
+   but the rules are kept for completeness/robustness) ---- */
+.core-reservas-calendar .rbc-agenda-view table.rbc-agenda-table {
+  border: none;
+}
+
+.core-reservas-calendar .rbc-agenda-view table.rbc-agenda-table thead > tr > th {
+  background: var(--muted);
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.core-reservas-calendar .rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
+  border-color: var(--border);
+}

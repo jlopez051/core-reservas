@@ -1,0 +1,210 @@
+@import "tailwindcss";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/**
+ * Design system tokens (Hito 6). Extends the `shadcn init` baseline
+ * (Nova preset, Radix base) with the roles the approved design spec calls
+ * for:
+ *
+ * - A cool neutral palette (`--surface`, `--border`, `--ink*`) used as the
+ *   base of the whole dashboard shell.
+ * - Four FIXED `Booking` status colors (`--status-*`) — system tokens, not
+ *   derived from tenant branding, never configurable per-tenant.
+ * - Tenant brand tokens (`--brand-primary` / `--brand-on-primary`), whose
+ *   real per-tenant values are resolved server-side per request (see
+ *   `lib/contrast.ts` + `app/(dashboard)/layout.tsx`) and injected as an
+ *   inline `style` on the dashboard shell — the values below are only the
+ *   pre-login fallback (identical to the neutral `--primary`).
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Design-system additions (Hito 6) */
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-disabled: var(--ink-disabled);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-on-primary: var(--brand-on-primary);
+  --color-status-pending: var(--status-pending);
+  --color-status-pending-foreground: var(--status-pending-foreground);
+  --color-status-confirmed: var(--status-confirmed);
+  --color-status-confirmed-foreground: var(--status-confirmed-foreground);
+  --color-status-cancelled: var(--status-cancelled);
+  --color-status-cancelled-foreground: var(--status-cancelled-foreground);
+  --color-status-completed: var(--status-completed);
+  --color-status-completed-foreground: var(--status-completed-foreground);
+}
+
+:root {
+  /* Cool neutral palette (hue ~260 = blue) instead of shadcn Nova's
+   * achromatic default, per the approved design spec ("paleta neutra
+   * fría"). */
+  --background: oklch(0.99 0.003 260);
+  --foreground: oklch(0.17 0.012 260);
+  --card: oklch(0.99 0.003 260);
+  --card-foreground: oklch(0.17 0.012 260);
+  --popover: oklch(0.99 0.003 260);
+  --popover-foreground: oklch(0.17 0.012 260);
+  --primary: oklch(0.22 0.012 260);
+  --primary-foreground: oklch(0.98 0.003 260);
+  --secondary: oklch(0.96 0.005 260);
+  --secondary-foreground: oklch(0.22 0.012 260);
+  --muted: oklch(0.96 0.005 260);
+  --muted-foreground: oklch(0.5 0.014 260);
+  --accent: oklch(0.96 0.005 260);
+  --accent-foreground: oklch(0.22 0.012 260);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.9 0.007 260);
+  --input: oklch(0.9 0.007 260);
+  --ring: oklch(0.65 0.016 260);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.975 0.005 260);
+  --sidebar-foreground: oklch(0.17 0.012 260);
+  --sidebar-primary: oklch(0.22 0.012 260);
+  --sidebar-primary-foreground: oklch(0.98 0.003 260);
+  --sidebar-accent: oklch(0.96 0.005 260);
+  --sidebar-accent-foreground: oklch(0.22 0.012 260);
+  --sidebar-border: oklch(0.9 0.007 260);
+  --sidebar-ring: oklch(0.65 0.016 260);
+
+  /* Named roles from the approved design spec, aliasing the tokens above
+   * so both vocabularies are available as Tailwind utilities
+   * (`bg-surface`, `text-ink`, `text-ink-muted`, `text-ink-disabled`). */
+  --surface: var(--background);
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-disabled: oklch(0.78 0.009 260);
+
+  /* Tenant brand tokens — pre-login/no-tenant-context fallback only.
+   * `app/(dashboard)/layout.tsx` overrides both, per request, with the
+   * WCAG-corrected values computed in `lib/contrast.ts` from the
+   * authenticated operator's `Tenant.primaryColor`. */
+  --brand-primary: var(--primary);
+  --brand-on-primary: var(--primary-foreground);
+
+  /* Fixed `Booking` status colors — system tokens, deliberately NOT
+   * derived from tenant branding (root CLAUDE.md section 2 does not
+   * mention this, but the approved design spec is explicit: these 4 are
+   * fixed and non-configurable per tenant). `COMPLETED` is a blue-neutral,
+   * intentionally distinct from `CONFIRMED`'s success green. */
+  --status-pending: oklch(0.795 0.161 79.1);
+  --status-pending-foreground: oklch(0.28 0.09 70);
+  --status-confirmed: oklch(0.72 0.17 145);
+  --status-confirmed-foreground: oklch(0.2 0.08 150);
+  --status-cancelled: oklch(0.64 0.21 25);
+  --status-cancelled-foreground: oklch(0.98 0.01 25);
+  --status-completed: oklch(0.55 0.09 250);
+  --status-completed-foreground: oklch(0.98 0.01 250);
+}
+
+.dark {
+  --background: oklch(0.16 0.012 260);
+  --foreground: oklch(0.97 0.004 260);
+  --card: oklch(0.2 0.012 260);
+  --card-foreground: oklch(0.97 0.004 260);
+  --popover: oklch(0.2 0.012 260);
+  --popover-foreground: oklch(0.97 0.004 260);
+  --primary: oklch(0.92 0.008 260);
+  --primary-foreground: oklch(0.2 0.012 260);
+  --secondary: oklch(0.27 0.012 260);
+  --secondary-foreground: oklch(0.97 0.004 260);
+  --muted: oklch(0.27 0.012 260);
+  --muted-foreground: oklch(0.71 0.014 260);
+  --accent: oklch(0.27 0.012 260);
+  --accent-foreground: oklch(0.97 0.004 260);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.56 0.016 260);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.2 0.012 260);
+  --sidebar-foreground: oklch(0.97 0.004 260);
+  --sidebar-primary: oklch(0.5 0.15 264);
+  --sidebar-primary-foreground: oklch(0.97 0.004 260);
+  --sidebar-accent: oklch(0.27 0.012 260);
+  --sidebar-accent-foreground: oklch(0.97 0.004 260);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.56 0.016 260);
+
+  --surface: var(--background);
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-disabled: oklch(0.45 0.012 260);
+
+  --brand-primary: var(--primary);
+  --brand-on-primary: var(--primary-foreground);
+
+  --status-pending: oklch(0.75 0.15 79.1);
+  --status-pending-foreground: oklch(0.15 0.05 70);
+  --status-confirmed: oklch(0.68 0.16 145);
+  --status-confirmed-foreground: oklch(0.15 0.05 150);
+  --status-cancelled: oklch(0.6 0.2 25);
+  --status-cancelled-foreground: oklch(0.98 0.01 25);
+  --status-completed: oklch(0.65 0.1 250);
+  --status-completed-foreground: oklch(0.15 0.02 250);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+  html {
+    @apply font-sans;
+  }
+}

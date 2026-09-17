@@ -1,0 +1,195 @@
+import type { BookingDto, BookingStatus } from "@/types/booking";
+import type { ResourceDto } from "@/types/resource";
+import type { ServiceDto } from "@/types/service";
+import type { UserDto } from "@/types/user";
+
+/**
+ * Pure, framework-agnostic helpers for the dashboard (Hito 7, Tanda 2,
+ * Fase 4). No React, no fetching — `app/(dashboard)/page.tsx` owns state
+ * and calls these; that keeps them trivially testable and reusable by both
+ * `booking-agenda-view.tsx` and `booking-calendar-view.tsx`.
+ *
+ * IMPORTANT (verified against `apps/api/src/repositories/booking.repository.ts`
+ * — `findMany()`/`findById()` never pass Prisma's `include`): a `Booking`'s
+ * JSON only ever carries `userId`/`resourceId`/`serviceId` as raw foreign
+ * keys, never nested objects. `buildUserMap`/`buildResourceMap`/
+ * `buildServiceMap` turn the tenant's separately-loaded `User[]`/
+ * `Resource[]`/`Service[]` lists (each fetched once by `page.tsx`) into
+ * `Map<id, Dto>` lookups so every booking card/event can resolve a name (and
+ * a service's price) in O(1) instead of an extra `GET .../:id` per booking
+ * (would be N+1 — see the task brief's explicit warning against that).
+ */
+
+export function buildUserMap(users: UserDto[]): Map<string, UserDto> {
+  return new Map(users.map((user) => [user.id, user]));
+}
+
+export function buildResourceMap(resources: ResourceDto[]): Map<string, ResourceDto> {
+  return new Map(resources.map((resource) => [resource.id, resource]));
+}
+
+export function buildServiceMap(services: ServiceDto[]): Map<string, ServiceDto> {
+  return new Map(services.map((service) => [service.id, service]));
+}
+
+const FALLBACK_USER_NAME = "Cliente no disponible";
+const FALLBACK_RESOURCE_NAME = "Recurso no disponible";
+const FALLBACK_SERVICE_NAME = "Servicio no disponible";
+
+/**
+ * `GET /api/resources`/`GET /api/services` only ever return `isActive: true`
+ * rows by default (verified in Hito 7 Tanda 1, still true here — neither
+ * repository's `findMany()` overrides `includeInactive`). A booking made
+ * against a resource/service that has since been deactivated therefore has
+ * no entry in `resourceMap`/`serviceMap`: these getters fall back to a
+ * textual placeholder instead of the caller firing an extra `GET .../:id`
+ * per gap (rare case, not the common one — see task brief).
+ */
+export function getUserName(userMap: Map<string, UserDto>, userId: string): string {
+  return userMap.get(userId)?.name ?? FALLBACK_USER_NAME;
+}
+
+export function getResourceName(resourceMap: Map<string, ResourceDto>, resourceId: string): string {
+  return resourceMap.get(resourceId)?.name ?? FALLBACK_RESOURCE_NAME;
+}
+
+export interface ServiceLabel {
+  name: string;
+  /** `null` when the service is no longer active/found — see the getters'
+   * doc comment above. `Service.price` arrives as a STRING (Prisma
+   * `Decimal`, see `types/service.ts`) — parsed to `number` here. */
+  price: number | null;
+}
+
+export function getServiceLabel(serviceMap: Map<string, ServiceDto>, serviceId: string): ServiceLabel {
+  const service = serviceMap.get(serviceId);
+  return service ? { name: service.name, price: Number(service.price) } : { name: FALLBACK_SERVICE_NAME, price: null };
+}
+
+/** Local-calendar-day equality (not UTC) — a booking "belongs" to the day
+ * its `startTime` falls on on the viewer's clock. */
+export function isSameCalendarDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/**
+ * `GET /api/bookings` has no date filter at all (verified in
+ * `apps/api/src/controllers/booking.controller.ts#getListOptionsFromQuery`
+ * — only `resourceId`/`userId`/`status`), and there is no pagination on any
+ * listing in this app (same pattern as Hito 7 Tanda 1). The dashboard loads
+ * the tenant's full `Booking[]` once and filters by the selected date here,
+ * client-side.
+ */
+export function filterBookingsByDate(bookings: BookingDto[], date: Date): BookingDto[] {
+  return bookings.filter((booking) => isSameCalendarDay(new Date(booking.startTime), date));
+}
+
+export interface DashboardKpis {
+  /** Count of non-cancelled bookings on the selected day. */
+  todayBookingsCount: number;
+  /** Sum of `Service.price` across non-cancelled bookings on the selected
+   * day. A cancelled booking never happened, so it counts toward neither
+   * "citas" nor "ingresos proyectados". */
+  projectedRevenueToday: number;
+  /** Count of bookings on the selected day whose CURRENT status is
+   * `PENDING` (a booking that was `PENDING` and is now `CANCELLED` no
+   * longer counts here — it counts nowhere, its current status is what
+   * matters). */
+  pendingConfirmationCount: number;
+}
+
+/**
+ * Derives the 3 KPIs the founder approved (no KPI endpoint exists in
+ * `apps/api` — verified: no route beyond CRUD in
+ * `apps/api/src/routes/booking.routes.ts` — so these are always computed
+ * client-side) from an ALREADY date-filtered `BookingDto[]` (see
+ * `filterBookingsByDate`).
+ */
+export function computeDashboardKpis(bookingsForDay: BookingDto[], serviceMap: Map<string, ServiceDto>): DashboardKpis {
+  const nonCancelled = bookingsForDay.filter((booking) => booking.status !== "CANCELLED");
+  const projectedRevenueToday = nonCancelled.reduce((sum, booking) => {
+    const service = serviceMap.get(booking.serviceId);
+    return sum + (service ? Number(service.price) : 0);
+  }, 0);
+
+  return {
+    todayBookingsCount: nonCancelled.length,
+    projectedRevenueToday,
+    pendingConfirmationCount: bookingsForDay.filter((booking) => booking.status === "PENDING").length,
+  };
+}
+
+export interface BookingHourGroup {
+  /** 0-23, local time. */
+  hour: number;
+  bookings: BookingDto[];
+}
+
+/** Groups an already date-filtered `BookingDto[]` by the local hour of
+ * `startTime`, sorted by hour, and each group's bookings sorted by exact
+ * `startTime` — the shape `booking-agenda-view.tsx`'s cards-per-hour layout
+ * renders directly. */
+export function groupBookingsByHour(bookings: BookingDto[]): BookingHourGroup[] {
+  const byHour = new Map<number, BookingDto[]>();
+  for (const booking of bookings) {
+    const hour = new Date(booking.startTime).getHours();
+    const group = byHour.get(hour) ?? [];
+    group.push(booking);
+    byHour.set(hour, group);
+  }
+
+  return [...byHour.entries()]
+    .sort(([hourA], [hourB]) => hourA - hourB)
+    .map(([hour, hourBookings]) => ({
+      hour,
+      bookings: [...hourBookings].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()),
+    }));
+}
+
+/**
+ * Mirrors `apps/api/src/validation/booking.rules.ts#ALLOWED_STATUS_TRANSITIONS`
+ * EXACTLY (re-read directly before writing this, not from memory — root
+ * CLAUDE.md section 5). UX-only: it decides which transition buttons
+ * `booking-agenda-view.tsx` offers, never bypasses the backend's own
+ * `isValidStatusTransition` check, which independently rejects an invalid
+ * transition with `409 CONFLICT` regardless of what this returns.
+ */
+const ALLOWED_STATUS_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
+  PENDING: ["CONFIRMED", "CANCELLED"],
+  CONFIRMED: ["CANCELLED", "COMPLETED"],
+  CANCELLED: [],
+  COMPLETED: [],
+};
+
+export function getValidNextStatuses(status: BookingStatus): readonly BookingStatus[] {
+  return ALLOWED_STATUS_TRANSITIONS[status];
+}
+
+export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
+  PENDING: "Pendiente",
+  CONFIRMED: "Confirmada",
+  CANCELLED: "Cancelada",
+  COMPLETED: "Completada",
+};
+
+/** Tailwind utility classes for each `Booking.status`, sourced from the
+ * FIXED, non-tenant-configurable status tokens already defined in
+ * `app/globals.css` (`--status-*`/`--status-*-foreground`, Hito 6) — never
+ * derived from tenant branding. */
+export const BOOKING_STATUS_BADGE_CLASSNAMES: Record<BookingStatus, string> = {
+  PENDING: "bg-status-pending text-status-pending-foreground",
+  CONFIRMED: "bg-status-confirmed text-status-confirmed-foreground",
+  CANCELLED: "bg-status-cancelled text-status-cancelled-foreground",
+  COMPLETED: "bg-status-completed text-status-completed-foreground",
+};
+
+/** Same 4 status colors as raw CSS custom-property references (not
+ * Tailwind classes) — for contexts needing inline `style` objects, namely
+ * `react-big-calendar`'s `eventPropGetter` (it renders outside Tailwind's
+ * class-based styling model). */
+export const BOOKING_STATUS_CSS_VARS: Record<BookingStatus, { background: string; foreground: string }> = {
+  PENDING: { background: "var(--status-pending)", foreground: "var(--status-pending-foreground)" },
+  CONFIRMED: { background: "var(--status-confirmed)", foreground: "var(--status-confirmed-foreground)" },
+  CANCELLED: { background: "var(--status-cancelled)", foreground: "var(--status-cancelled-foreground)" },
+  COMPLETED: { background: "var(--status-completed)", foreground: "var(--status-completed-foreground)" },
+};

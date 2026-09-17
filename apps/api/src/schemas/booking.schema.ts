@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { BookingStatus } from "@prisma/client";
+import { isEndAfterStart } from "../validation/booking.rules";
+
+/**
+ * Request DTO schemas for `/api/bookings`. These validate the *shape* of
+ * the HTTP request body (types, required fields, format) before it ever
+ * reaches `booking.service.ts`. See `src/validation/booking.rules.ts` for
+ * the shared format/state-machine rules also re-checked by the service
+ * layer.
+ *
+ * `z.enum(BookingStatus)` (not the deprecated `z.nativeEnum`, per the Zod
+ * 4.6.5 API actually installed in this repo — see `node_modules/zod/v4/classic/schemas.d.ts`)
+ * accepts the Prisma-generated TS enum object directly.
+ *
+ * `updateBookingSchema` is `.strict()` and only accepts `status` — no other
+ * `Booking` field (`startTime`, `endTime`, `resourceId`, etc.) is editable
+ * via `PATCH` in this hito (founder decision: reschedule = cancel + create
+ * a new booking). A body containing any other field is rejected with
+ * `400 VALIDATION_ERROR` by `validateBody`.
+ *
+ * `tenantId` is deliberately NOT a field on `createBookingSchema` (Hito 5):
+ * the acting Operator's own `tenantId` (from `req.auth`) is always the
+ * source of truth — see `booking.controller.ts`. Any `tenantId` a client
+ * still sends is silently dropped by Zod's default "strip unknown keys"
+ * behavior (this schema is intentionally not `.strict()`), per the
+ * founder's "ignore, don't fail" instruction.
+ */
+
+export const createBookingSchema = z
+  .object({
+    userId: z.string().uuid("userId must be a valid UUID."),
+    resourceId: z.string().uuid("resourceId must be a valid UUID."),
+    serviceId: z.string().uuid("serviceId must be a valid UUID."),
+    startTime: z.coerce.date({ error: "startTime must be a valid ISO 8601 date-time string." }),
+    endTime: z.coerce.date({ error: "endTime must be a valid ISO 8601 date-time string." }),
+  })
+  .refine((data) => isEndAfterStart(data.startTime, data.endTime), {
+    message: "endTime must be strictly after startTime.",
+    path: ["endTime"],
+  });
+
+export const updateBookingSchema = z
+  .object({
+    status: z.enum(BookingStatus, "status must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED."),
+  })
+  .strict();
+
+export type CreateBookingInput = z.infer<typeof createBookingSchema>;
+export type UpdateBookingInput = z.infer<typeof updateBookingSchema>;

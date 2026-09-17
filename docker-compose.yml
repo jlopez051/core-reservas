@@ -1,0 +1,31 @@
+# Local development Postgres for Core Reservas.
+#
+# LOCAL DEV CREDENTIALS ONLY — never real secrets. Mirrors the placeholder
+# values in `.env.example` (see root CLAUDE.md, section 4: no real
+# secrets/credentials are ever committed).
+#
+# Usage:
+#   docker compose up -d
+#   # then, from the project root, with DATABASE_URL pointed at this service:
+#   npx prisma migrate dev
+services:
+  db:
+    image: postgres:16
+    container_name: core-reservas-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: core_reservas_dev
+      POSTGRES_PASSWORD: dev_local_only_pw
+      POSTGRES_DB: core_reservas_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - core_reservas_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U core_reservas_dev -d core_reservas_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  core_reservas_db_data:

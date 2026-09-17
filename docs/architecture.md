@@ -1,0 +1,299 @@
+# Arquitectura — Core Reservas (Hito 1: Fundamentos)
+
+## Layout del monorepo
+
+```
+PROYECTO_ALPHA/
+├── apps/
+│   ├── web/        # Next.js (App Router) + TypeScript + Tailwind CSS. Dashboard admin.
+│   └── api/         # Express + TypeScript. Clean Architecture (controllers/services/repositories/types).
+├── packages/
+│   └── types/       # @core-reservas/types — tipos compartidos entre apps/web y apps/api.
+├── prisma/
+│   └── schema.prisma # Fuente única de verdad del modelo de datos (Tenant/User/Resource/Service/Booking).
+├── docs/
+│   └── architecture.md
+├── package.json      # npm workspaces (apps/*, packages/*)
+└── CLAUDE.md          # Constitución del sistema (reglas de dominio, seguridad, estilo)
+```
+
+Se eligió **npm workspaces** (sin pnpm/yarn) por simplicidad, ya que el equipo no tenía
+una preferencia previa y npm ya viene con Node.
+
+## apps/api — Clean Architecture
+
+```
+apps/api/src/
+├── controllers/   # Capa HTTP (Express req/res). No contiene lógica de negocio.
+├── services/      # Lógica de negocio pura, sin conocer Express ni Prisma directamente.
+├── repositories/  # Única capa autorizada a importar @prisma/client. Vacía en Hito 1
+│                  # (ver apps/api/src/repositories/README.md).
+├── routes/        # Definición de rutas Express, mapea path -> controller.
+├── middleware/     # Middleware genérico (p.ej. error-handler). Sin auth/seguridad todavía.
+├── types/         # Tipos internos de la API (DTOs HTTP). Los tipos compartidos entre
+│                  # apps viven en packages/types.
+├── app.ts         # Construye la app Express (sin bind de puerto) — testable.
+└── server.ts      # Punto de entrada: bind de puerto y arranque.
+```
+
+Ruta implementada en Hito 1: `GET /health` — liveness check trivial, sin datos de
+negocio, sin autenticación. Devuelve `{ success: true, data: { status, uptimeSeconds,
+timestamp } }` usando el envelope estándar `ApiResponse<T>` de `packages/types`.
+
+Manejo de errores: `src/middleware/error-handler.ts` es el manejador global de errores
+de Express (firma de 4 argumentos). Todavía usa `console.error` como placeholder —
+sustituir por un logger estructurado (p.ej. pino) cuando se implemente observabilidad,
+sin registrar nunca PII (ver CLAUDE.md, sección 4). Desde Hito 2, además mapea
+subclases de `DomainError` (`src/errors/domain-error.ts`: `NotFoundError` → 404,
+`ConflictError` → 409, `ValidationError` → 400) a su código HTTP declarado; cualquier
+otro error sigue devolviendo un 500 genérico sin filtrar detalles internos.
+
+### Hito 2 — CRUD de `Tenant` (`/api/tenants`)
+
+Primer feature real sobre el esqueleto de Hito 1, implementado con la separación
+Clean Architecture ya definida:
+
+- `src/repositories/prisma-client.ts` — instancia única de `PrismaClient` para todo
+  el proceso. Es el único módulo, junto con `tenant.repository.ts`, autorizado a
+  importar `@prisma/client` (ver `src/repositories/README.md`).
+- `src/repositories/tenant.repository.ts` — acceso a datos puro: `create`,
+  `findById`, `findBySlug`, `findMany` (excluye tenants con `isActive: false` por
+  defecto), `update` y `softDelete` (fija `isActive = false`, nunca borra la fila).
+- `src/validation/tenant.rules.ts` — reglas de formato puras y sin dependencias de
+  framework (slug URL-safe, color hex válido, forma básica de `businessHours`).
+  Reutilizadas tanto por los esquemas Zod como por el servicio, para que el mismo
+  invariante se cumpla sin importar el llamador (HTTP hoy, el bot de WhatsApp más
+  adelante).
+- `src/schemas/tenant.schema.ts` — esquemas Zod (`createTenantSchema`,
+  `updateTenantSchema`) para el DTO de request. Se aplican en `tenant.routes.ts` vía
+  el middleware genérico `src/middleware/validate.ts` (`validateBody`), que responde
+  400 (`ValidationError`) antes de que la request llegue al controller.
+- `src/services/tenant.service.ts` — reglas de negocio: unicidad de `slug` (409 vía
+  `ConflictError`), existencia de la entidad (404 vía `NotFoundError`), y
+  re-validación defensiva de formato (400 vía `ValidationError`). No conoce Express
+  ni Prisma directamente.
+- `src/controllers/tenant.controller.ts` — mapeo HTTP puro, responde con el envelope
+  `ApiResponse<Tenant>` de `@core-reservas/types`. Los handlers son `async` sin
+  try/catch manual: Express 5 (paquete `router@2`) reenvía automáticamente cualquier
+  promesa rechazada a `next(error)`, verificado en el código fuente instalado
+  (`node_modules/router/lib/layer.js`).
+- `src/routes/tenant.routes.ts` — registra `POST /api/tenants`, `GET /api/tenants`,
+  `GET /api/tenants/:id`, `PATCH /api/tenants/:id`, `DELETE /api/tenants/:id` (soft
+  delete). Sin middleware de autenticación/autorización — fuera de alcance de Hito 2
+  por instrucción explícita del founder (ver CLAUDE.md, sección 4).
+
+Ver también `apps/api/CLAUDE.md` para el detalle del módulo.
+
+### Hito 3 — CRUD de `Resource` y `Service` (`/api/resources`, `/api/services`)
+
+Mismo patrón que Hito 2, replicado archivo por archivo para ambas entidades
+(sin cambios de esquema: `Resource`/`Service` ya existían desde Hito 1):
+
+- `src/repositories/resource.repository.ts` / `service.repository.ts` —
+  `create`, `findById`, `findMany` (excluye `isActive: false` por defecto,
+  con filtro opcional por `tenantId`), `update`, `softDelete`. Usan
+  `Prisma.<Entity>UncheckedCreateInput`/`UncheckedUpdateInput` (en vez de la
+  variante "checked") porque `tenantId` se recibe como escalar directo en el
+  body, no como relación anidada `tenant: { connect: { id } }`.
+- `src/validation/resource.rules.ts` (`isNonBlankName`) y
+  `src/validation/service.rules.ts` (`isNonBlankName`,
+  `isPositiveIntegerDuration`, `isNonNegativePrice`) — mismo rol que
+  `tenant.rules.ts`: reglas puras reutilizadas por el esquema Zod y por el
+  servicio.
+- `src/schemas/resource.schema.ts` / `service.schema.ts` — `tenantId`
+  validado como UUID (`z.string().uuid()`); `Service` además valida
+  `durationMin` entero > 0 y `price` >= 0.
+- `src/services/resource.service.ts` / `service.service.ts` — antes de crear
+  (o de re-asignar `tenantId` en un `PATCH`), verifican que el `Tenant`
+  referenciado exista vía `tenantRepository.findById` (404 `NotFoundError`
+  si no), igual que Hito 2 verifica unicidad de `slug` antes de crear un
+  `Tenant`. Ambas entidades son siempre scoped por `tenantId`.
+- `src/controllers/resource.controller.ts` / `service.controller.ts` — el
+  listado acepta `?tenantId=` opcional como query param para filtrar por
+  tenant.
+- `src/routes/resource.routes.ts` / `service.routes.ts` — registran las 5
+  rutas de cada entidad, registradas en `app.ts` junto a `tenantRouter`.
+  Sin autenticación — mismo alcance que Hito 2.
+
+Ver `docs/hitos/03_resource_service_crud.md` para la evidencia de pruebas
+completa contra Postgres real.
+
+### Hito 4 — CRUD de `User` (sin `DELETE`) y `Booking` (sin `DELETE` físico)
+
+- `src/repositories/user.repository.ts` — `create`, `findById`,
+  `findByTenantAndPhone` (pre-check del índice único compuesto
+  `(tenantId, phoneNumber)`, mismo patrón que `findBySlug` de `Tenant`),
+  `findMany`, `update` (solo `name`). Sin `softDelete`: no hay `DELETE`
+  para `User` en este hito (decisión firme del founder).
+- `src/services/user.service.ts` — verifica el `Tenant` referenciado antes
+  de crear, y el pre-check de `(tenantId, phoneNumber)` antes de insertar
+  (`409 CONFLICT` si ya existe). Ningún error incluye `phoneNumber` en
+  texto plano.
+- `src/repositories/booking.repository.ts` — `create`, `findById`,
+  `findMany` (filtros `tenantId` + opcionales `resourceId`/`userId`/
+  `status`), `updateStatus`, `findOverlapping` (anti-solapes) y
+  `transaction()` (envuelve `prisma.$transaction`, único punto donde
+  `booking.service.ts` toca algo parecido a una transacción Prisma sin
+  importar `@prisma/client` directamente).
+- `src/services/booking.service.ts` — valida rango de fechas, existencia +
+  pertenencia al mismo `tenantId` de `User`/`Resource`/`Service` (404
+  uniforme para "no existe" y "existe en otro tenant"), `isActive` de
+  `Resource`/`Service` (409 si no), anti-solapes a nivel de aplicación
+  dentro de una transacción (409 si hay solape — con una condición de
+  carrera conocida y aceptada por el founder para este MVP, ver
+  `docs/hitos/04_user_booking_crud.md` sección 5.2), y una máquina de
+  estados estricta para `PATCH { status }` (`src/validation/booking.rules.ts`).
+- `src/utils/pii.ts` — primer módulo de enmascarado de PII del proyecto
+  (`maskPhoneNumber`), para cumplir CLAUDE.md sección 4 en cualquier futuro
+  log/display de teléfonos (p.ej. el bot de WhatsApp).
+- `src/routes/user.routes.ts` / `booking.routes.ts` — registradas en
+  `app.ts` junto a los routers existentes. Sin autenticación — mismo
+  alcance que Hitos 2 y 3.
+
+Ver `docs/hitos/04_user_booking_crud.md` para la evidencia de pruebas
+completa (incluida la máquina de estados y el anti-solapes) contra Postgres
+real, y el detalle de la migración del índice único de `User`.
+
+### Hito 5 — Autenticación (`Operator`, JWT), RBAC y protección de plataforma
+
+- `src/utils/jwt.ts` / `password.ts` / `cookies.ts` / `request-auth.ts` —
+  firma/verificación de JWT (`jsonwebtoken`, 8h, sin refresh tokens),
+  hashing de contraseñas (`bcrypt`), lectura/escritura manual de la cookie
+  de sesión `httpOnly` (sin `cookie-parser`, decisión documentada en
+  `docs/hitos/05_auth_rbac.md`), y el helper `getAuth(req)` compartido por
+  todos los controllers protegidos.
+- `src/middleware/authenticate.ts` (verifica el JWT de la cookie, puebla
+  `req.auth`), `authorize(...roles)` (403 si el rol no coincide),
+  `platform-auth.ts` (`X-Platform-Key` vs `PLATFORM_API_KEY`, mecanismo
+  totalmente aparte del `Operator`/JWT, solo para gestión de `Tenant`).
+- `src/errors/domain-error.ts` — añadidos `UnauthorizedError` (401) y
+  `ForbiddenError` (403).
+- `Operator` (nueva entidad, migración `add_operator_and_role`): CRUD sin
+  `DELETE`, todas las rutas `authenticate` + `authorize('TENANT_ADMIN')`
+  (`src/repositories/services/schemas/controllers/routes/operator.*`).
+  `SafeOperator` (`operator.service.ts`) garantiza que `passwordHash` nunca
+  sale de la capa de servicio.
+- `/api/auth/login|logout|me` (`src/*/auth.*`) — login desambigua por
+  `tenantSlug` (email único solo por tenant), siempre responde el mismo
+  `401` genérico ante cualquier fallo de credenciales.
+- `Resource`/`Service`/`User`/`Booking`: `tenantId` deja de ser un input
+  del cliente (body/query) — se toma siempre de `req.auth.tenantId`;
+  lookups por id ahora devuelven `404` uniforme si la entidad pertenece a
+  otro tenant (extensión del patrón que `Booking` ya usaba en Hito 4).
+  Matriz RBAC completa en `docs/hitos/05_auth_rbac.md` sección 5.
+- `Tenant`: gestión (`POST`/`PATCH`/`DELETE`/listado global) protegida por
+  `platformAuth`, no por `Operator`/JWT — es un mecanismo de plataforma,
+  no un rol de tenant. `GET /:id` sí usa `authenticate` y solo permite leer
+  el propio tenant del operator autenticado.
+- `packages/types` — `OperatorRole`, `AuthenticatedOperator` (forma exacta
+  de `req.auth` y de `/api/auth/me`).
+- Arranque en frío del primer `Operator`: `apps/api/scripts/seed-operator.ts`
+  (`npm run seed:operator --workspace=apps/api`), ver
+  `docs/hitos/05_auth_rbac.md` sección 7.
+
+Ver `docs/hitos/05_auth_rbac.md` para la evidencia de pruebas completa
+(incluida la matriz RBAC, la protección de plataforma y el aislamiento
+cross-tenant) contra Postgres real, y el detalle de la migración.
+
+### Hito 6 — Esqueleto del dashboard (`apps/web`)
+
+Primer hito que toca `apps/web` desde el scaffold de Hito 1: login +
+shell privado del dashboard, sin ninguna pantalla de negocio.
+
+- `apps/web/proxy.ts` (convención Next.js 16, reemplaza `middleware.ts`) —
+  comprueba solo la presencia de la cookie de sesión
+  (`SESSION_COOKIE_NAME`), nunca su firma.
+- `apps/web/next.config.ts#rewrites()` — `/api/:path*` → `apps/api`, para
+  que la cookie `httpOnly` fluya same-origin desde el navegador.
+- `apps/web/lib/api-server.ts` — `getCurrentOperator()` /
+  `getTenantBranding()`, server-only, reenvían la cookie a mano en cada
+  `fetch` servidor-a-servidor.
+- `apps/web/lib/contrast.ts` — corrección WCAG del `primaryColor` del
+  tenant (pura, testeable), ver `docs/hitos/06_dashboard_skeleton.md`.
+- `apps/web/app/(auth)/login/page.tsx` (`/login`) y
+  `apps/web/app/(dashboard)/{layout,page}.tsx` (`/`, guardia real vía
+  `redirect()` en Server Component — cubre JWT inválido/expirado que
+  `proxy.ts` no detecta).
+- `apps/web/components/ui/button.tsx` (shadcn/ui, Radix base) +
+  `apps/web/components/dashboard/sidebar.tsx` (shell colapsable,
+  accesible).
+- **Único cambio en `apps/api`:** `SESSION_COOKIE_NAME` se movió de
+  `apps/api/src/utils/cookies.ts` a `packages/types`, re-exportada desde
+  el mismo archivo — ninguna otra lógica de auth se tocó.
+
+Ver `docs/hitos/06_dashboard_skeleton.md` para la evidencia de pruebas
+completa (login real, cookie cross-port, JWT manipulado, corrección de
+contraste) y la lista exacta de dependencias.
+
+## Base de datos — Prisma
+
+- `prisma/schema.prisma` contiene el modelo aprobado: `Tenant`, `User`, `Resource`,
+  `Service`, `Booking`, `BookingStatus`. Terminología estrictamente agnóstica de
+  nicho, según CLAUDE.md sección 2. Desde Hito 2, `Tenant` incluye
+  `configJson Json? @default("{}")` — configuración/copys personalizables por
+  tenant sin tocar el esquema (ver Hito 1 closeout, punto 4, donde se postergó
+  explícitamente a Hito 2).
+- **Decisión de versión:** Prisma está fijado en `6.19.3` (CLI y `@prisma/client`),
+  no en la última disponible (`7.x`/`8.x`). Prisma 7 elimina el campo
+  `datasource.url` del schema y exige mover la conexión a `prisma.config.ts` con
+  un `adapter` explícito — un cambio de arquitectura de conexión que excede el
+  alcance de Hito 1 (solo fundamentos) y que habría alterado la sintaxis aprobada
+  del schema más allá de un ajuste trivial del bloque `datasource`. `6.19.3` es la
+  última versión estable de la línea 6.x y valida/genera sin cambios sobre el
+  schema exactamente como fue aprobado.
+- **Hito 2:** se ejecutó la primera migración real, `prisma migrate dev --name
+  add_tenant_configjson` (aprobada explícitamente por el founder), contra un
+  Postgres local — ver `docker-compose.yml` en la raíz (servicio `db`,
+  `postgres:16`, credenciales de desarrollo local únicamente, nunca reales). El
+  archivo generado vive en `prisma/migrations/20260916155548_add_tenant_configjson/`.
+  Como es la primera migración del proyecto, su SQL crea el esquema completo
+  (todas las tablas de Hito 1 más `configJson`), no solo el campo nuevo.
+- **Hito 5:** tercera migración real, `add_operator_and_role` (aprobada
+  explícitamente por el founder), añade el modelo `Operator` y el enum
+  `OperatorRole`. Tabla nueva, sin filas preexistentes que pudieran violar
+  `@@unique([tenantId, email])`. Mismo flujo no interactivo que Hito 4
+  (`migrate diff --script` + carpeta manual + `migrate deploy`), por la
+  misma limitación de TTY — ver `docs/hitos/05_auth_rbac.md` sección 2. El
+  archivo generado vive en
+  `prisma/migrations/20260916212751_add_operator_and_role/`.
+- **Hito 4:** segunda migración real, `add_user_phone_unique_per_tenant`
+  (aprobada explícitamente por el founder), añade
+  `@@unique([tenantId, phoneNumber])` a `User`. Verificado antes de migrar
+  que la tabla `User` no tenía filas duplicadas de `(tenantId,
+  phoneNumber)` (estaba vacía). Ejecutada mediante el flujo no interactivo
+  equivalente a `migrate dev` (`migrate diff --script` + creación manual de
+  la carpeta de migración + `migrate deploy`), por no disponer esta shell
+  de TTY interactivo — ver `docs/hitos/04_user_booking_crud.md` sección 2
+  para el detalle completo. El archivo generado vive en
+  `prisma/migrations/20260916185247_add_user_phone_unique_per_tenant/`.
+- Variables de entorno: `DATABASE_URL` (ver `.env.example`). El `.env` local apunta
+  al contenedor `docker-compose.yml` (`postgresql://core_reservas_dev:***@localhost:5432/core_reservas_dev`).
+
+## Tipado y estilo
+
+- TypeScript estricto (`"strict": true`) en `apps/web`, `apps/api` y
+  `packages/types`.
+- `apps/api` fija TypeScript en `^5.9.3` (no la nueva línea `7.x`, el compilador
+  nativo de TypeScript) porque el ecosistema de ESLint (`typescript-eslint@8.70.0`)
+  todavía no soporta TypeScript 7 como peer dependency. Next.js 16 también genera
+  su scaffold con TypeScript `^5`, así que las tres partes del monorepo quedan
+  alineadas en la misma línea mayor.
+- Prohibido `any` en `apps/api` (`@typescript-eslint/no-explicit-any: error` en
+  `apps/api/eslint.config.mjs`).
+
+## Pendiente (fuera de alcance de Hitos 1-5)
+
+- `DELETE` para `User`/`Operator`; `DELETE` físico para `Booking` (cancelar
+  es `PATCH { status: 'CANCELLED' }`).
+- Reprogramación de bookings (cambiar horario/recurso de una reserva
+  existente) — el MVP es cancelar + crear una nueva.
+- Exclusion constraints de Postgres para cerrar por completo la condición
+  de carrera conocida del anti-solapes de `Booking` (Hito 4).
+- Refresh tokens, blacklist/revocación de JWT, rate-limiting de login
+  (Hito 5 — decisión firme del founder, ver `docs/hitos/05_auth_rbac.md`
+  sección 9).
+- `apps/web` — ninguna pantalla de negocio (reservas, recursos, servicios,
+  usuarios, operadores); sin selector de tenant en la UI (Hito 6 usa
+  siempre el tenant del Operator autenticado).
+- Bot de WhatsApp (rate limiting, fallback a humano, rechazo de multimedia).
+- CI.

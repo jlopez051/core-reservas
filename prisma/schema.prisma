@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id             String    @id @default(uuid())
+  name           String
+  slug           String    @unique
+  isActive       Boolean   @default(true)
+
+  logoUrl        String?
+  primaryColor   String
+  secondaryColor String
+
+  timezone       String
+  businessHours  Json
+  configJson     Json?     @default("{}")
+  whatsappNumber String
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  users     User[]
+  resources Resource[]
+  services  Service[]
+  bookings  Booking[]
+  operators Operator[]
+}
+
+model User {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  name        String
+  phoneNumber String
+  createdAt   DateTime @default(now())
+
+  bookings Booking[]
+
+  @@unique([tenantId, phoneNumber])
+  @@index([tenantId])
+}
+
+model Resource {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  bookings Booking[]
+
+  @@index([tenantId])
+}
+
+model Service {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  name          String
+  durationMin   Int
+  price         Decimal
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  bookings Booking[]
+
+  @@index([tenantId])
+}
+
+model Booking {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  resourceId String
+  resource   Resource @relation(fields: [resourceId], references: [id])
+  serviceId  String
+  service    Service  @relation(fields: [serviceId], references: [id])
+
+  startTime  DateTime
+  endTime    DateTime
+  status     BookingStatus @default(PENDING)
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([resourceId, startTime])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+model Operator {
+  id           String       @id @default(uuid())
+  tenantId     String
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  email        String
+  passwordHash String
+  role         OperatorRole
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+enum OperatorRole {
+  TENANT_ADMIN
+  TENANT_STAFF
+}

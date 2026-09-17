@@ -1,0 +1,57 @@
+import type { Operator, Prisma } from "@prisma/client";
+import { prisma } from "./prisma-client";
+
+/** Data accepted by `create`/`update`. Uses the "unchecked" input variant so
+ * `tenantId` is set directly as a scalar (rather than through a nested
+ * `tenant: { connect: ... }` relation), matching `resource.repository.ts` /
+ * `service.repository.ts` / `user.repository.ts`. */
+export type OperatorCreateData = Prisma.OperatorUncheckedCreateInput;
+export type OperatorUpdateData = Prisma.OperatorUncheckedUpdateInput;
+
+export interface FindManyOperatorOptions {
+  /** Restrict results to a single tenant. Always passed in practice —
+   * `Operator` listing is always scoped to the authenticated admin's own
+   * tenant (see `operator.service.ts`). */
+  tenantId?: string;
+}
+
+/**
+ * Prisma-based data access for the `Operator` entity. This is the only
+ * module allowed to import `@prisma/client` for operators —
+ * `operator.service.ts` / `auth.service.ts` depend on this module, never on
+ * Prisma directly (see `src/repositories/README.md`).
+ *
+ * No `softDelete`/`delete` here: Hito 5 ships no `DELETE /api/operators/:id`
+ * endpoint (same "no DELETE" criterion the founder applied to `User` in
+ * Hito 4).
+ */
+export const operatorRepository = {
+  create(data: OperatorCreateData): Promise<Operator> {
+    return prisma.operator.create({ data });
+  },
+
+  findById(id: string): Promise<Operator | null> {
+    return prisma.operator.findUnique({ where: { id } });
+  },
+
+  /** Looks up an operator by the `(tenantId, email)` compound unique index
+   * — used both for the login flow (after resolving `tenantId` from the
+   * request's `tenantSlug`/`tenantId`) and to pre-check for conflicts
+   * before `create`, the same pattern `tenant.service.ts` uses for `slug`. */
+  findByTenantAndEmail(tenantId: string, email: string): Promise<Operator | null> {
+    return prisma.operator.findUnique({
+      where: { tenantId_email: { tenantId, email } },
+    });
+  },
+
+  findMany(options: FindManyOperatorOptions = {}): Promise<Operator[]> {
+    return prisma.operator.findMany({
+      where: options.tenantId !== undefined ? { tenantId: options.tenantId } : undefined,
+      orderBy: { createdAt: "desc" },
+    });
+  },
+
+  update(id: string, data: OperatorUpdateData): Promise<Operator> {
+    return prisma.operator.update({ where: { id }, data });
+  },
+};

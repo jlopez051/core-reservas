@@ -1,0 +1,151 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { useSession } from "@/lib/session-context";
+import { useCan } from "@/hooks/use-can";
+import { LogoutButton } from "@/components/dashboard/logout-button";
+
+/**
+ * Dashboard shell nav items. `Resources`/`Services` were added in Hito 7
+ * Tanda 1 (Fase 1/2) — visible to BOTH `OperatorRole`s: `TENANT_STAFF` can
+ * read both listings, only the mutation controls INSIDE each screen are
+ * role-gated (see `hooks/use-can.ts` / `components/auth/role-gate.tsx`),
+ * so the nav item itself is never hidden per-role. `Clientes` was added in
+ * Hito 7 Tanda 2 (Fase 3) — same "visible to both roles" rule: `/clients`
+ * has no role-gated controls at all (`/api/users` gives `TENANT_ADMIN` and
+ * `TENANT_STAFF` identical permission, see `app/(dashboard)/clients/page.tsx`'s
+ * doc comment), so there is nothing to hide either way.
+ *
+ * `Equipo` was added in Hito 7 Tanda 3 (Fase 5) and is DIFFERENT from the
+ * three items above: verified directly against
+ * `apps/api/src/routes/operator.routes.ts` (and re-confirmed by forced
+ * `curl`, see `docs/hitos/07c_business_ui_tanda3.md`) that ALL 4 verbs of
+ * `/api/operators` — including the two `GET`s, not just the mutations —
+ * require `authorize('TENANT_ADMIN')` ONLY. `TENANT_STAFF` gets `403` even
+ * on `GET /api/operators`, so unlike `Resources`/`Services` there is no
+ * read-only view to offer a `TENANT_STAFF` — the item itself is hidden via
+ * `adminOnly: true` below, rather than showing a nav link to a page that
+ * would always fail to load for that role. `app/(dashboard)/team/page.tsx`
+ * independently double-checks the role before fetching (defense in depth
+ * for anyone who navigates to `/team` directly by URL), consistent with
+ * this hook returning purely a UX decision, never the real enforcement.
+ *
+ * `Ajustes` was added in Hito 7 Tanda 3 (Fase 6 frontend) and is back to
+ * the `Resources`/`Services`/`Clientes` shape, NOT the `Equipo` one:
+ * verified against `apps/api/src/routes/tenant.routes.ts` — `GET
+ * /api/tenants/:id` only requires `authenticate` (ANY role), while only
+ * `PATCH /api/tenants/:id/branding` requires `authorize('TENANT_ADMIN')`.
+ * So `TENANT_STAFF` CAN read `/settings` (a real, honest read-only view of
+ * the tenant's branding) — only the "Guardar" control is disabled, inside
+ * `app/(dashboard)/settings/page.tsx`, not the nav item.
+ */
+const NAV_ITEMS = [
+  { href: "/", label: "Dashboard", adminOnly: false },
+  { href: "/clients", label: "Clientes", adminOnly: false },
+  { href: "/resources", label: "Recursos", adminOnly: false },
+  { href: "/services", label: "Servicios", adminOnly: false },
+  { href: "/team", label: "Equipo", adminOnly: true },
+  { href: "/settings", label: "Ajustes", adminOnly: false },
+] as const;
+
+/**
+ * Structural dashboard shell — collapsible, dense, keyboard-accessible.
+ *
+ * Accessibility:
+ * - The toggle button has an explicit `aria-expanded`/`aria-controls`
+ *   pair and an accessible name that changes with state (not just an
+ *   icon).
+ * - Every interactive element keeps a visible `focus-visible` ring
+ *   (`focus-visible:ring-2 focus-visible:ring-ring`) — never
+ *   `outline-none` without a replacement, so keyboard users always see
+ *   where focus is.
+ * - The nav landmark uses `<nav aria-label="Principal">` and the active
+ *   item is marked `aria-current="page"`.
+ */
+export function DashboardSidebar({ tenantName }: { tenantName: string }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const { role } = useSession();
+  const pathname = usePathname();
+  const isAdmin = useCan("TENANT_ADMIN");
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+
+  return (
+    <aside
+      id="dashboard-sidebar"
+      className={cn(
+        "flex h-svh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150",
+        collapsed ? "w-16" : "w-64",
+      )}
+    >
+      <div className="flex h-14 items-center justify-between gap-2 border-b border-sidebar-border px-3">
+        {!collapsed && (
+          <span className="truncate text-sm font-semibold tabular-nums" title={tenantName}>
+            {tenantName}
+          </span>
+        )}
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-controls="dashboard-sidebar"
+          aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
+          onClick={() => setCollapsed((prev) => !prev)}
+          className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/70 outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <ChevronIcon collapsed={collapsed} />
+        </button>
+      </div>
+
+      <nav aria-label="Principal" className="flex-1 space-y-1 px-2 py-3">
+        {visibleNavItems.map((item) => {
+          const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                isActive
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                collapsed && "justify-center",
+              )}
+            >
+              <span aria-hidden="true">•</span>
+              {!collapsed && <span>{item.label}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-sidebar-border p-2">
+        {!collapsed && <p className="mb-2 truncate px-1 text-xs text-ink-muted">Rol: {role}</p>}
+        <LogoutButton />
+      </div>
+    </aside>
+  );
+}
+
+function ChevronIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      className={cn("transition-transform duration-150", collapsed && "rotate-180")}
+    >
+      <path
+        d="M10 3L5 8l5 5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
