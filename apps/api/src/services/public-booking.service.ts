@@ -1,0 +1,146 @@
+import { BookingStatus, type User } from "@prisma/client";
+import { bookingService } from "./booking.service";
+import { bookingRepository } from "../repositories/booking.repository";
+import { userRepository, type UserCreateData } from "../repositories/user.repository";
+import { serviceRepository } from "../repositories/service.repository";
+import { DailyLimitError, NotFoundError, PendingLimitError, ValidationError } from "../errors/domain-error";
+import { isHoneypotFilled, isNotBeforeClockTolerance } from "../validation/public-booking.rules";
+import { maskPhoneNumber } from "../utils/pii";
+import type { CreatePublicBookingInput } from "../schemas/public-booking.schema";
+
+/** Max simultaneous `PENDING` bookings a single `(tenantId, phoneNumber)`
+ * pair may hold — CTO memo, "Números exactos" table. */
+const MAX_PENDING_BOOKINGS_PER_PHONE = 3;
+
+/** Max bookings a single `(tenantId, phoneNumber)` pair may successfully
+ * CREATE within a trailing 24h window — CTO memo, "Números exactos" table.
+ * Only counts rows that were actually inserted; attempts blocked by any of
+ * the 3 controls never reach this count (they never created a row). */
+const MAX_DAILY_BOOKINGS_PER_PHONE = 5;
+
+const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Deliberately narrower than the internal `Booking` DTO: exactly
+ * `{status: "PENDING"}`, nothing else — see the class-level doc comment
+ * below for why this must be byte-identical to the honeypot's fake-success
+ * response. */
+export interface PublicBookingResult {
+  status: BookingStatus;
+}
+
+const FAKE_SUCCESS_RESULT: PublicBookingResult = { status: BookingStatus.PENDING };
+
+/**
+ * Business logic for `POST /api/public/tenants/:slug/bookings` (Hito 8,
+ * Fase 2 — the system's first unauthenticated WRITE endpoint). Delegates
+ * the actual `Booking` creation to `services/booking.service.ts`
+ * UNCHANGED; this module only adds the public-surface-specific concerns:
+ * clock-tolerance validation, the honeypot, and the two per-phone-number
+ * abuse caps (CTO memo + appsec review, hito8-fase2-public-booking-write).
+ *
+ * Check order (appsec finding F7 — cheapest / no-DB-write checks first,
+ * honeypot cuts before ANY read/write):
+ * 1. `startTime` clock tolerance (pure, no DB).
+ * 2. Honeypot (pure, no DB) — returns the fake-success result immediately,
+ *    with ZERO `User`/`Booking` reads or writes, if triggered.
+ * 3. `Service` exists and belongs to this tenant (1 read) — needed this
+ *    early because, unlike the internal `/api/bookings` contract, the
+ *    public contract has no `endTime` field: it is derived here from
+ *    `service.durationMin`, so the service row must be resolved before
+ *    `bookingService.createBooking` can be called at all. Reuses the same
+ *    uniform 404 semantics as `booking.service.ts`'s own
+ *    `assertServiceBelongsToTenant` (not exported by that file, so this is
+ *    a small, deliberate duplication — see the Hito 8 Fase 2 closing doc
+ *    for why `booking.service.ts` itself is never modified).
+ * 4. Find-or-create the `User` by `(tenantId, phoneNumber)` (reuses
+ *    `userRepository`, the same unique index from Hito 4).
+ * 5. `PENDING` cap (409 `PENDING_LIMIT_REACHED`), then 24h creation cap
+ *    (429 `DAILY_LIMIT_REACHED`) — both computed from a single
+ *    `bookingRepository.findMany({tenantId, userId})` call.
+ * 6. `bookingService.createBooking(tenantId, {...})`, UNCHANGED — still
+ *    re-validates `resourceId`/`Resource`/`Service` active state and runs
+ *    the existing anti-overlap transaction.
+ *
+ * KNOWN RESIDUAL RISK (not one of the 8 numbered appsec findings, found
+ * during implementation, same severity class as finding F8): step 4's
+ * find-then-create is not atomic. Two near-simultaneous first-time
+ * requests for the same new `(tenantId, phoneNumber)` can both read "no
+ * existing user" and both attempt `create`, and the loser hits the
+ * `(tenantId, phoneNumber)` unique constraint as an unhandled Prisma error
+ * (mapped by `error-handler.ts` to a generic 500, not a clean 409). Same
+ * risk posture already accepted for the Hito 4 booking anti-overlap
+ * check — flagged here for the mandatory second appsec pass, not fixed
+ * unilaterally.
+ */
+export const publicBookingService = {
+  async createPublicBooking(tenantId: string, input: CreatePublicBookingInput): Promise<PublicBookingResult> {
+    if (!isNotBeforeClockTolerance(input.startTime)) {
+      throw new ValidationError("La fecha y hora de la reserva debe ser futura.");
+    }
+
+    if (isHoneypotFilled(input.website)) {
+      console.warn(
+        `[public-booking] honeypot triggered tenantId=${tenantId} phone=${maskPhoneNumber(input.phoneNumber)}`,
+      );
+      return FAKE_SUCCESS_RESULT;
+    }
+
+    const service = await serviceRepository.findById(input.serviceId);
+    if (!service || service.tenantId !== tenantId) {
+      throw new NotFoundError(`Service '${input.serviceId}' not found.`);
+    }
+
+    const user = await findOrCreatePublicUser(tenantId, input.name, input.phoneNumber);
+
+    const existingBookings = await bookingRepository.findMany({ tenantId, userId: user.id });
+
+    const pendingCount = existingBookings.filter((booking) => booking.status === BookingStatus.PENDING).length;
+    if (pendingCount >= MAX_PENDING_BOOKINGS_PER_PHONE) {
+      console.warn(
+        `[public-booking] pending limit reached tenantId=${tenantId} phone=${maskPhoneNumber(input.phoneNumber)}`,
+      );
+      throw new PendingLimitError(
+        "Ya tienes reservas pendientes de confirmación con este negocio. Espera a que se confirmen antes de solicitar una nueva.",
+      );
+    }
+
+    const dailyCutoff = Date.now() - DAILY_WINDOW_MS;
+    const dailyCount = existingBookings.filter((booking) => booking.createdAt.getTime() >= dailyCutoff).length;
+    if (dailyCount >= MAX_DAILY_BOOKINGS_PER_PHONE) {
+      console.warn(
+        `[public-booking] daily limit reached tenantId=${tenantId} phone=${maskPhoneNumber(input.phoneNumber)}`,
+      );
+      throw new DailyLimitError(
+        "Has alcanzado el límite de solicitudes de reserva para este número en las últimas 24 horas. Inténtalo de nuevo más tarde.",
+      );
+    }
+
+    const endTime = new Date(input.startTime.getTime() + service.durationMin * 60_000);
+
+    const booking = await bookingService.createBooking(tenantId, {
+      userId: user.id,
+      resourceId: input.resourceId,
+      serviceId: input.serviceId,
+      startTime: input.startTime,
+      endTime,
+    });
+
+    return { status: booking.status };
+  },
+};
+
+/** Finds the `User` for this `(tenantId, phoneNumber)` pair, creating one
+ * if none exists yet — this endpoint has no login/account concept, so
+ * `phoneNumber` is the only identity a public caller can present (root
+ * CLAUDE.md's WhatsApp-first vision; no OTP for this MVP, founder
+ * decision). See the class-level doc comment for the known non-atomic
+ * find-then-create race. */
+async function findOrCreatePublicUser(tenantId: string, name: string, phoneNumber: string): Promise<User> {
+  const existing = await userRepository.findByTenantAndPhone(tenantId, phoneNumber);
+  if (existing) {
+    return existing;
+  }
+
+  const data: UserCreateData = { tenantId, name, phoneNumber };
+  return userRepository.create(data);
+}

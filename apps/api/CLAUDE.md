@@ -70,6 +70,53 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   desde este portal) está fuera de alcance hasta pasar su propia revisión
   de seguridad (rate limiting, validación) — ver `docs/hitos/08a_public_portal_fase1_read.md`.
 
+- `POST /api/public/tenants/:slug/bookings` (Hito 8, Fase 2) — primer
+  endpoint público de **escritura** del sistema (crea `User`/`Booking` sin
+  `authenticate`/`authorize`/`platformAuth`). Orden de middlewares:
+  `publicBookingRateLimit` → `resolvePublicTenant` (Fase 1, reutilizado) →
+  `validateBody(createPublicBookingSchema)` → controller. Reutiliza
+  `bookingService.createBooking` (Hito 4) sin modificarlo.
+  - **`trust proxy` = `false`** (`app.set("trust proxy", false)` en
+    `app.ts`, antes de montar cualquier middleware/ruta). Valor explícito,
+    no el default implícito de Express — el rate-limiter de este endpoint
+    clava sus contadores a `req.ip`, y ese valor depende enteramente de
+    este setting. `false` es correcto porque **ningún entorno actual tiene
+    un proxy real delante de `apps/api`**: `docker-compose.yml` solo
+    contiene el servicio `db` (`postgres:16`); `apps/api` se arranca
+    directo vía `npm run dev:server`, sin reverse proxy ni load balancer
+    en ningún punto de la topología de este repo. Con `false`, Express
+    ignora `X-Forwarded-For` por completo y usa la dirección real del
+    socket — un caller no puede spoofear una IP nueva (y resetear su
+    propio cupo) mandando esa cabecera. Si algún día se despliega detrás
+    de un proxy real, este valor DEBE cambiar al número exacto de saltos
+    (típicamente `1`).
+  - **Errores nuevos** (`src/errors/domain-error.ts`): `PendingLimitError`
+    (`409`, código `PENDING_LIMIT_REACHED`) y `DailyLimitError` (`429`,
+    código `DAILY_LIMIT_REACHED`) — ambas subclases de `DomainError`,
+    mismo patrón que las 5 preexistentes, cero líneas de las clases
+    existentes tocadas.
+  - **Los 4 números de control** (`CTO memo`, "Números exactos"):
+    - Rate-limit por IP (`middleware/public-booking-rate-limit.ts`): 5
+      requests / 10 min (ráfaga) + 20 requests / 24h (sostenido), mismo
+      código/mensaje `429 RATE_LIMITED` para ambas ventanas (para que un
+      caller no pueda distinguir cuál saltó).
+    - Tope de `PENDING` simultáneos: 3 por `(tenantId, phoneNumber)` — el
+      4º intento devuelve `409 PENDING_LIMIT_REACHED`.
+    - Tope de creación: 5 `Booking` creados en una ventana móvil de 24h
+      por `(tenantId, phoneNumber)` — el 6º intento devuelve `429
+      DAILY_LIMIT_REACHED`.
+  - Honeypot (`website`, hallazgo F1): `z.unknown().optional()` en el
+    schema (nunca un tipo estricto) + `validation/public-booking.rules.ts#isHoneypotFilled`
+    fuera del schema. Cualquier contenido no vacío — incluidos tipos
+    no-string, array u objeto vacío — dispara un éxito falso
+    (`{"success":true,"data":{"status":"PENDING"}}`) sin tocar `User` ni
+    `Booking`; solo `undefined`/`null` (campo omitido) se tratan como "no
+    relleno".
+  - Ver `docs/hitos/08b_public_portal_fase2_write.md` para el detalle
+    completo (evidencia de pruebas contra Postgres real, desviaciones de
+    diseño declaradas, y el fast-follow de gobernanza/honeypot que cerró
+    la segunda pasada de `appsec-review`).
+
 ## Flujo de una request (Tenant / Resource / Service / User / Booking / Operator)
 
 ```

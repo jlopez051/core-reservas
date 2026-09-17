@@ -57,3 +57,30 @@ export class ForbiddenError extends DomainError {
   readonly statusCode = 403;
   readonly code = "FORBIDDEN";
 }
+
+/**
+ * Thrown by `services/public-booking.service.ts` (Hito 8, Fase 2) when a
+ * `(tenantId, phoneNumber)` pair already has the maximum number of
+ * simultaneous `PENDING` bookings allowed with a tenant. Maps to HTTP 409.
+ * A distinct subclass (rather than reusing {@link ConflictError}) is needed
+ * because the public booking-write contract requires the specific error
+ * code `PENDING_LIMIT_REACHED`, not the generic `CONFLICT` code other
+ * `409`s in this codebase use.
+ */
+export class PendingLimitError extends DomainError {
+  readonly statusCode = 409;
+  readonly code = "PENDING_LIMIT_REACHED";
+}
+
+/**
+ * Thrown by `services/public-booking.service.ts` (Hito 8, Fase 2) when a
+ * `(tenantId, phoneNumber)` pair has already created the maximum number of
+ * bookings allowed within the trailing 24-hour window. Maps to HTTP 429.
+ * A distinct subclass is needed for the same reason as
+ * {@link PendingLimitError}: the public contract requires the specific
+ * error code `DAILY_LIMIT_REACHED`.
+ */
+export class DailyLimitError extends DomainError {
+  readonly statusCode = 429;
+  readonly code = "DAILY_LIMIT_REACHED";
+}

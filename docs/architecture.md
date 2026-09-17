@@ -225,6 +225,29 @@ Ver `docs/hitos/06_dashboard_skeleton.md` para la evidencia de pruebas
 completa (login real, cookie cross-port, JWT manipulado, corrección de
 contraste) y la lista exacta de dependencias.
 
+### Hito 8 — Portal público de reservas (`/api/public/tenants/:slug/*`)
+
+Primera superficie del sistema sin `authenticate`/`authorize`/`platformAuth`, orientada
+al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:slug`
+(`middleware/resolve-public-tenant.ts`), nunca por `id` interno.
+
+- **Fase 1 (lectura):** `GET /api/public/tenants/:slug`, `.../resources`, `.../services`
+  — DTOs deliberadamente acotados, reutilizan los repositorios existentes sin cambios.
+  Ver `docs/hitos/08a_public_portal_fase1_read.md`.
+- **Fase 2 (escritura):** `POST /api/public/tenants/:slug/bookings` — primer endpoint
+  público que ESCRIBE (`User`/`Booking`). Protegido por un rate-limiter en memoria por IP
+  (`middleware/public-booking-rate-limit.ts`, 5 req/10min + 20 req/24h, sin dependencia
+  externa) y por dos topes de abuso por `(tenantId, phoneNumber)` (3 `PENDING`
+  simultáneos → `409 PENDING_LIMIT_REACHED`; 5 creaciones/24h → `429
+  DAILY_LIMIT_REACHED`, ambos en `errors/domain-error.ts`). Incluye un honeypot
+  (`website`, `z.unknown().optional()` + `validation/public-booking.rules.ts#isHoneypotFilled`)
+  que produce un éxito falso indistinguible sin tocar la base de datos. Requiere
+  `app.set("trust proxy", false)` en `app.ts` (ningún entorno actual tiene un proxy real
+  delante de `apps/api` — ver `docker-compose.yml`, solo contiene `db`). Reutiliza
+  `bookingService.createBooking` (Hito 4) sin modificarlo. Ver
+  `apps/api/CLAUDE.md` (detalle operativo) y `docs/hitos/08b_public_portal_fase2_write.md`
+  (evidencia de pruebas completa contra Postgres real).
+
 ## Base de datos — Prisma
 
 - `prisma/schema.prisma` contiene el modelo aprobado: `Tenant`, `User`, `Resource`,
