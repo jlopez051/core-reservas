@@ -96,8 +96,20 @@ export function DashboardSidebar({
       <div className="flex h-14 items-center justify-between gap-2 border-b border-sidebar-border px-3">
         {!collapsed &&
           (logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- arbitrary per-tenant external URL, see prop doc comment above
-            <img src={logoUrl} alt={tenantName} className="h-8 w-auto object-contain" />
+            // Founder's second polish round (post-Tanda-3 closeout,
+            // `hito7-tanda3-polish-round2`): the bare `<img>` from the
+            // previous round rendered small and broke visually against
+            // logo assets with a transparent/dark background. This fixed,
+            // white, padded container gives every tenant logo a consistent,
+            // legible frame regardless of the source image's own background
+            // or aspect ratio. `dark:bg-white` is defensive — the app has no
+            // theme toggle today, but this keeps the container correct the
+            // moment one ships. Text fallback below (no `logoUrl`) is
+            // untouched, deliberately outside this container.
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-white p-1 dark:bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary per-tenant external URL, see prop doc comment above */}
+              <img src={logoUrl} alt={tenantName} className="h-full w-full object-contain" />
+            </div>
           ) : (
             <span className="truncate text-sm font-semibold tabular-nums" title={tenantName}>
               {tenantName}

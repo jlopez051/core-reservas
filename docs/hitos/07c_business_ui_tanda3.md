@@ -591,15 +591,149 @@ nada con un `GET /api/tenants/:id` inicial.
   fue puramente CSS.
 - Cero dependencias nuevas, cero cambios en `apps/api`/`prisma/schema.prisma`.
 
+## Segunda ronda de corrección post-revisión visual del founder (`hito7-tanda3-polish-round2`)
+
+El founder revisó visualmente el commit de cierre de la corrección anterior
+(`7f6f553`, fix de overflow del TimeGrid + logo del tenant en el Sidebar) y
+pidió dos ajustes puntuales adicionales antes de dar el Hito 7 por cerrado
+al 100%. Ambos son UI pura, sin dependencias nuevas y sin tocar
+`apps/api`/`prisma/schema.prisma`.
+
+### 1. Evento de calendario en Día/Semana — solo nombre del cliente
+
+El evento renderer de `booking-calendar-view.tsx` pintaba siempre 2 líneas
+(`crc-event-title` + `crc-event-subtitle`) en las 3 vistas. El founder pidió
+que Día/Semana muestren ÚNICAMENTE el nombre del cliente — el
+`crc-event-subtitle` no debe existir en el DOM en absoluto en esas dos
+vistas (no basta con ocultarlo por CSS), mientras que Mes conserva las 2
+líneas intactas (ya aceptado, sin overflow ahí).
+
+**Fix aplicado** (`booking-calendar-view.tsx`, dentro de
+`components.event`): el componente ya trackeaba `const [view, setView] =
+useState<CalendarView>("week")` desde la Fase 4 — se usó directamente esa
+variable para condicionar el `crc-event-subtitle` a un render JSX
+condicional (`{view === "month" && (...)}`), no a una clase CSS de
+ocultamiento. Cuando `view` es `"day"` o `"week"`, la expresión es `false`
+y React ni siquiera crea el nodo del DOM; cuando es `"month"`, se comporta
+exactamente igual que antes. El `crc-event-title` (nombre del cliente) se
+renderiza siempre, sin cambios, en las 3 vistas. El `HoverCard` (que ya
+mostraba cliente/servicio/recurso/horario/estado) no se tocó — sigue siendo
+la vía completa para ver el detalle en Día/Semana.
+
+El fix CSS de overflow de la ronda anterior (bloque bajo `.rbc-time-view`
+en `booking-calendar-view.css`, `overflow:hidden`/`min-height:0`) se dejó
+tal cual — sigue siendo necesario para reservas cortísimas o nombres de
+cliente largos, y esta corrección es ortogonal a él (una es sobre qué se
+renderiza, la otra sobre cómo se recorta lo que se renderiza).
+
+### 2. Contenedor estabilizador del logo en el Sidebar
+
+El `<img>` de la ronda anterior (`className="h-8 w-auto object-contain"`,
+sin contenedor) se veía pequeño y se rompía visualmente contra logos con
+fondo transparente u oscuro — el logo "flotaba" directamente sobre el
+fondo del sidebar sin ningún marco que lo aislara.
+
+**Fix aplicado** (`sidebar.tsx`): el `<img>` (rama `logoUrl` truthy) ahora
+va envuelto en un `<div className="flex size-10 shrink-0 items-center
+justify-center rounded-md bg-white p-1 dark:bg-white">`, con el `<img
+className="h-full w-full object-contain" />` dentro. `size-10` (40×40px)
+encaja con margen dentro de la cabecera `h-14` (56px) existente. `bg-white`
++ `dark:bg-white` explícito da un fondo neutro constante que aísla
+cualquier logo de fondo transparente/oscuro del propio fondo (a menudo
+coloreado por marca) del sidebar — el `dark:bg-white` es puramente
+defensivo, ya que la app no tiene hoy ningún toggle de tema activo, pero
+deja el componente correcto el día que se active uno. `shrink-0` evita que
+el flex del header lo comprima. La rama de fallback a texto (`tenantName`,
+cuando `logoUrl` es `null`/vacío) es exactamente la misma de antes, **sin**
+este contenedor — el estilo nuevo es condicional a tener logo, no
+universal. El comportamiento colapsado/expandido no cambió: sigue oculto
+por completo (contenedor incluido) cuando `collapsed === true`.
+
+### 3. Verificación (Playwright/Chromium headless real, contra `apps/web`
+`localhost:3000`/`apps/api` `localhost:4000` ya arriba de una sesión previa
+del founder — confirmado con `curl` antes de tocar nada, sin levantar
+servidores nuevos para evitar conflicto de puerto), Postgres real en
+Docker, tenant `hito6-real-docker`, operator `admin@hito6-real.test`
+
+Nota de proceso: la contraseña de prueba conocida de rondas anteriores ya
+no autenticaba (probablemente cambiada en alguna sesión manual del
+founder) — se restableció con la herramienta ya documentada y aprobada
+para esto (`npm run seed:operator --workspace=apps/api`, ver
+`apps/api/CLAUDE.md`, es idempotente y sirve explícitamente como "reset de
+contraseña en dev"), usando el mismo valor de siempre. No se tocó lógica de
+autenticación ni middlewares, no se imprimió la contraseña en ningún log
+(se pasó vía un archivo de entorno temporal en el scratchpad de la sesión,
+borrado inmediatamente después de usarse).
+
+Script desechable `qa7-polish-round2.js` (reutiliza el proyecto Playwright
+descartable ya existente de tandas anteriores, `/tmp/qa-project-tanda2/`,
+no comiteado), capturas en `/tmp/qa-screens-round2/` (no versionadas):
+
+| # | Escenario | Resultado |
+|---|---|---|
+| 1 | Calendario abre en vista Semana por defecto | PASS |
+| 2 | Semana: `crc-event-subtitle` ausente del DOM en los 5 eventos visibles, `crc-event-title` presente en todos | PASS |
+| 3 | Semana: sin overflow vertical de texto fuera de la caja del evento (incluye reservas de 30 min) | PASS |
+| 4 | Semana: `HoverCard` sigue mostrando insignia de estado + rango horario completo al hacer hover | PASS |
+| 5 | Día (navegado a "Hoy", incluye una reserva de 15 min): `crc-event-subtitle` ausente del DOM en los 4 eventos, solo nombre del cliente | PASS |
+| 6 | Día: sin overflow vertical de texto, ni siquiera en la reserva de 15 min | PASS |
+| 7 | Día: `HoverCard` sigue mostrando insignia de estado + rango horario completo | PASS |
+| 8 | Mes: SIN CAMBIOS — título y subtítulo siguen renderizando en los 3 eventos visibles | PASS |
+| 9 | Logo con fondo transparente (PNG de demostración de transparencia) — se renderiza dentro del contenedor blanco/redondeado de 40×40px, llenándolo | PASS |
+| 10 | Logo con icono oscuro sobre fondo transparente (SVG) — mismo contenedor estable aplicado | PASS |
+| 11 | Logo real original del tenant (foto, fondo complejo) reaplicado — mismo encuadre, sin regresión entre distintos formatos de imagen | PASS |
+| 12 | Sidebar colapsado CON logo configurado — cabecera oculta por completo (0 `<img>`, ancho 64px), comportamiento idéntico al de antes | PASS |
+| 13 | `logoUrl` vacío — Sidebar cae al texto plano del tenant, sin el contenedor nuevo (0 `<img>`, texto visible) | PASS |
+| 14 | `logoUrl` restaurado a su valor original vía `/settings` | PASS |
+| 15 | Cero errores de consola en toda la sesión | PASS |
+
+**15/15 PASS.**
+
+Verificación independiente de restauración: `GET
+/api/tenants/caa74aef-896b-496e-bdd1-dae3886decb7` capturado ANTES de
+empezar (`logoUrl`/`primaryColor`/`secondaryColor` =
+`https://i.pinimg.com/736x/94/99/c5/9499c5f5d00acd847d019fca234ff832.jpg`
+/ `#3c0ee1` / `#ab1fad`) y por `curl` independiente DESPUÉS de cerrar
+Playwright — los 3 campos idénticos byte a byte, solo `updatedAt` difiere.
+Los colores nunca se tocaron desde el script (solo el campo `logoUrl` se
+editó en cada paso; `primaryColor`/`secondaryColor` viajaron sin cambios en
+cada submit del formulario, ya precargados con sus valores reales).
+
+Nota técnica encontrada durante la verificación: `logoUrl` lo resuelve
+`app/(dashboard)/layout.tsx` (Server Component) en cada request y se lo
+pasa a `DashboardSidebar` como prop — un `PATCH` vía `/settings` (fetch
+client-side) no empuja el valor nuevo al sidebar ya renderizado hasta un
+reload real de la página (mismo patrón ya documentado en la Fase 6
+frontend para el theming de colores, sección "Evidencia de pruebas",
+caso 5). El script de verificación recarga después de cada guardado por
+esta razón — no es un defecto del fix, es coherente con cómo ya funciona
+el resto del theming server-side de la app.
+
+### 4. Calidad de código
+
+- `npm run lint --workspace=apps/web` → limpio (0 errores, 0 warnings).
+- `npm run build --workspace=apps/web` → compila y tipa limpio, mismas
+  rutas de siempre (`/`, `/clients`, `/login`, `/resources`, `/services`,
+  `/settings`, `/team`).
+- `git diff --stat` acotado exclusivamente a `booking-calendar-view.tsx`,
+  `sidebar.tsx` y este documento — `booking-calendar-view.css` no requirió
+  cambios en esta ronda (el fix de overflow de la ronda anterior sigue
+  vigente tal cual).
+- Cero dependencias nuevas, cero cambios en `apps/api`/`prisma/schema.prisma`.
+- Ninguna contraseña, JWT ni `passwordHash` se imprimió en ningún log
+  durante la sesión.
+
 ## Cierre del Hito 7
 
-Con esta corrección, las 7 fases del Hito 7 (Fase 0: infraestructura
-común; Fase 1: Resources; Fase 2: Services; Fase 3: Clientes; Fase 4:
-Dashboard híbrido de Reservas; Fase 5: Equipo; Fase 6: Ajustes de
-Negocio, backend + frontend) están completas **y la corrección final
-post-revisión visual del founder (arriba) también está aplicada y
-verificada**. `apps/api` solo se tocó en la Fase 6 backend (los 4
-archivos de `tenant.*`, ya aceptados por el CEO) — el resto del hito,
-incluida esta corrección, fue estrictamente `apps/web`. Ningún `git
-commit` se hizo durante esta tanda ni durante esta corrección; queda a la
-espera de la decisión de commit del CEO.
+Con esta segunda ronda de corrección, las 7 fases del Hito 7 (Fase 0:
+infraestructura común; Fase 1: Resources; Fase 2: Services; Fase 3:
+Clientes; Fase 4: Dashboard híbrido de Reservas; Fase 5: Equipo; Fase 6:
+Ajustes de Negocio, backend + frontend) están completas, **la corrección
+post-revisión visual del founder de la primera ronda (overflow del
+TimeGrid + logo básico) y esta segunda ronda (solo-nombre en Día/Semana +
+contenedor estabilizador del logo) están ambas aplicadas y verificadas**.
+`apps/api` solo se tocó en la Fase 6 backend (los 4 archivos de
+`tenant.*`, ya aceptados por el CEO) — el resto del hito, incluidas ambas
+rondas de corrección, fue estrictamente `apps/web`. Ningún `git commit` se
+hizo durante esta tanda ni durante ninguna de las dos rondas de
+corrección; queda a la espera de la decisión de commit del CEO.

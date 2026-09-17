@@ -177,9 +177,25 @@ export function BookingCalendarView({
                       (often very short, 15-30 min) event block vertically. */}
                   <div className="crc-event min-w-0">
                     <span className="crc-event-title min-w-0 truncate leading-tight">{clientName}</span>
-                    <span className="crc-event-subtitle min-w-0 truncate leading-tight">
-                      {resourceName} · {service.name}
-                    </span>
+                    {/* Founder's second polish round (post-Tanda-3 closeout,
+                        `hito7-tanda3-polish-round2`): Día/Semana show ONLY the
+                        client name — the resource/service subtitle line must be
+                        absent from the DOM entirely in those two views, not just
+                        CSS-hidden, since a hidden-but-present flex child still
+                        participates in the flex layout `min-height:auto` sizing
+                        this same file's Tanda-3-closeout comment (further down,
+                        `booking-calendar-view.css`) documents as the root cause
+                        of the earlier overflow bug — keeping it mounted-but-hidden
+                        here would silently reopen that risk for very short
+                        bookings. Month view is untouched (already accepted,
+                        no overflow there): both lines still render. The full
+                        client/service/resource/time/status detail remains
+                        available via the `HoverCard` in all three views. */}
+                    {view === "month" && (
+                      <span className="crc-event-subtitle min-w-0 truncate leading-tight">
+                        {resourceName} · {service.name}
+                      </span>
+                    )}
                   </div>
                 </HoverCardTrigger>
                 <HoverCardContent>
