@@ -65,7 +65,20 @@ const NAV_ITEMS = [
  * - The nav landmark uses `<nav aria-label="Principal">` and the active
  *   item is marked `aria-current="page"`.
  */
-export function DashboardSidebar({ tenantName }: { tenantName: string }) {
+export function DashboardSidebar({
+  tenantName,
+  logoUrl,
+}: {
+  tenantName: string;
+  /** `TenantBrandingInfo["logoUrl"]` (`lib/api-server.ts`) resolved
+   * server-side by `app/(dashboard)/layout.tsx`. `null`/empty falls back to
+   * the plain-text `tenantName` already rendered here — no regression for
+   * tenants that never configured a logo. Native `<img>` on purpose (not
+   * `next/image`): the URL is arbitrary per-tenant, external, operator-set
+   * data (see `/settings`), so allow-listing it would mean touching
+   * `next.config.ts#images.remotePatterns`, out of scope for this fix. */
+  logoUrl?: string | null;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const { role } = useSession();
   const pathname = usePathname();
@@ -81,11 +94,15 @@ export function DashboardSidebar({ tenantName }: { tenantName: string }) {
       )}
     >
       <div className="flex h-14 items-center justify-between gap-2 border-b border-sidebar-border px-3">
-        {!collapsed && (
-          <span className="truncate text-sm font-semibold tabular-nums" title={tenantName}>
-            {tenantName}
-          </span>
-        )}
+        {!collapsed &&
+          (logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- arbitrary per-tenant external URL, see prop doc comment above
+            <img src={logoUrl} alt={tenantName} className="h-8 w-auto object-contain" />
+          ) : (
+            <span className="truncate text-sm font-semibold tabular-nums" title={tenantName}>
+              {tenantName}
+            </span>
+          ))}
         <button
           type="button"
           aria-expanded={!collapsed}

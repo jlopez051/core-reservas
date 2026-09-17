@@ -46,7 +46,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <SessionProvider operator={operator}>
       <div style={brandStyle} className="flex h-svh w-full">
-        <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} />
+        <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} logoUrl={tenant?.logoUrl ?? null} />
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>
     </SessionProvider>

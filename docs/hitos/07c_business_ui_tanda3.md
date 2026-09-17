@@ -476,13 +476,130 @@ hex manual, ambos escritos al mismo campo del formulario vía
   al terminar la sesión de pruebas, verificado independientemente por
   `curl` después de cerrar Playwright.
 
+## Corrección final post-revisión visual del founder (cierre 100% del Hito 7)
+
+El founder revisó visualmente `/team` y `/settings` (las pantallas de esta
+Tanda 3) contra los servidores de desarrollo reales y aprobó todo salvo
+dos correcciones puntuales, ambas de UI pura, sin dependencias nuevas y
+sin tocar `apps/api`/`prisma/schema.prisma`.
+
+### 1. Fix overflow en TimeGrid (vistas Semana/Día del Calendario)
+
+El fix de truncado de la Fase 4 (`min-w-0`/`truncate`/`leading-tight` en
+`.crc-event-title`/`.crc-event-subtitle`, ver comentario en
+`booking-calendar-view.tsx`) solo cubría la vista Mes. En Semana/Día
+(`react-big-calendar`'s TimeGrid, clases `.rbc-time-view`/`.rbc-day-slot`),
+una reserva corta (15-30 min) seguía pintando texto fuera de la caja de
+fondo coloreada del evento.
+
+**Diagnóstico real** (verificado leyendo directamente
+`node_modules/react-big-calendar/lib/css/react-big-calendar.css`, no de
+memoria): `.rbc-day-slot .rbc-event` YA trae `overflow:hidden` y
+`max-height:100%`/`min-height:20px` de fábrica, y `.rbc-event-content` es
+un **ítem flex** de ese contenedor (`display:flex; flex-direction:column`)
+con `height:100%`. El problema es que los ítems flex, por defecto, tienen
+un tamaño mínimo automático (`min-height:auto`) basado en su contenido —
+NO en `0` — salvo que su propio `overflow` sea distinto de `visible`.
+Como `.crc-event` (nuestro contenido custom, también
+`display:flex;flex-direction:column`) no tenía altura explícita propia,
+crecía para caber sus dos líneas de texto sin importar cuán bajo fuera el
+bloque de la reserva, arrastrando a `.rbc-event-content` más allá del
+borde de la caja de altura fija — pintando el sobrante en vez de
+recortarlo. Es la misma familia de bug que el `min-w-0` ya documentado en
+`booking-calendar-view.tsx`, pero en el eje vertical.
+
+**Fix aplicado** (`booking-calendar-view.css`, exclusivamente escopado
+bajo `.rbc-time-view` para no tocar Mes ya aceptado):
+
+```css
+.core-reservas-calendar .rbc-time-view .rbc-event {
+  overflow: hidden;
+}
+.core-reservas-calendar .rbc-time-view .rbc-event-content {
+  min-height: 0;
+  overflow: hidden;
+}
+.core-reservas-calendar .rbc-time-view .crc-event {
+  height: 100%;
+  min-height: 0;
+}
+```
+
+`min-height:0` neutraliza el tamaño mínimo automático del ítem flex
+(análogo vertical de `min-w-0`), y `height:100%` en `.crc-event` obliga a
+que la caja del contenido custom respete el espacio real disponible, para
+que las clases `truncate` ya existentes tengan una altura real contra la
+que recortar. Cero cambios en `booking-calendar-view.tsx` (el fix fue
+puramente CSS) y cero cambios en Mes/Agenda.
+
+### 2. Render del logo del tenant en el Sidebar
+
+`app/(dashboard)/layout.tsx` ya resolvía `tenant` vía `getTenantBranding()`
+(`lib/api-server.ts#TenantBrandingInfo`, incluye `logoUrl: string | null`)
+pero nunca se lo pasaba a `DashboardSidebar` — solo `tenant?.name`.
+
+**Fix aplicado:**
+- `layout.tsx`: ahora pasa también `logoUrl={tenant?.logoUrl ?? null}`.
+- `sidebar.tsx`: `DashboardSidebar` acepta el nuevo prop opcional
+  `logoUrl?: string | null`. En la cabecera del menú (mismo contenedor
+  donde antes solo iba `tenantName`), si `logoUrl` está configurado
+  renderiza `<img src={logoUrl} alt={tenantName} className="h-8 w-auto
+  object-contain" />` (nativo, no `next/image` — evita tener que tocar
+  `next.config.ts#images.remotePatterns`, fuera de alcance de esta
+  corrección: la URL es dato arbitrario por-tenant que el operador
+  configura en `/settings`). Si `logoUrl` es `null`/vacío, sigue
+  mostrando el nombre de texto de siempre — sin regresión. El
+  comportamiento colapsado/expandido del sidebar es idéntico al que ya
+  tenía el texto (oculto cuando `collapsed === true`).
+
+### 3. Verificación (Playwright/Chromium headless real, contra `apps/web`
+`localhost:3000`/`apps/api` `localhost:4000` reales, Postgres real en
+Docker, tenant `hito6-real-docker`, operator `admin@hito6-real.test`)
+
+Script desechable `qa-tanda3-polish.mjs` (no comiteado), capturas en
+`qa-screens/` (directorio de trabajo temporal de la sesión):
+
+| # | Escenario | Resultado |
+|---|---|---|
+| a | Vista Día (reserva de 15 min, jue 17 sept 20:00–20:15, y reservas de 30 min a las 12:00/16:00): texto del evento no se pinta fuera de la caja coloreada (medido en DOM: `maxTextBottom - eventBottom <= 0`) | PASS |
+| b | Vista Semana (reserva de 30 min, dom 20 sept 12:00–12:30): mismo chequeo | PASS |
+| c | Vista Mes: sin regresión visual — chips de evento truncados a una línea, `+N más` intacto | PASS |
+| — | HoverCard (cliente/servicio/hora/estado) sigue abriendo al hacer hover sobre un evento en Día | PASS |
+| d | Sidebar expandido muestra el `<img>` del logo del tenant en vez del nombre (el tenant `hito6-real-docker` ya tenía `logoUrl` configurado como dato real de una sesión anterior del founder: `https://i.pinimg.com/.../9499c5f5d00acd847d019fca234ff832.jpg`) | PASS |
+| — | Sidebar colapsado con logo: no rompe el layout (ancho 64px, header sin overflow) | PASS |
+| e | `logoUrl` vaciado vía `/settings` → Sidebar cae a texto del tenant (`Hito6 Real Docker`), sin imagen rota, sin regresión | PASS |
+| f | `logoUrl` restaurado vía `/settings` a su valor original → Sidebar vuelve a mostrar el logo; verificado además por `curl` independiente tras cerrar Playwright que `logoUrl`/`primaryColor` (`#3c0ee1`)/`secondaryColor` (`#ab1fad`) del tenant quedaron exactamente como al empezar | PASS |
+| g | Cero errores de consola en toda la sesión | PASS |
+
+**9/9 PASS.**
+
+Nota de proceso: a diferencia de tandas anteriores donde `logoUrl` del
+tenant de desarrollo era `null`, esta vez el tenant `hito6-real-docker` ya
+tenía un `logoUrl` real configurado (dejado así por el founder durante su
+propia revisión visual manual) — se usó ese valor real como estado
+"original" a restaurar en vez de asumir `null`, confirmado antes de tocar
+nada con un `GET /api/tenants/:id` inicial.
+
+### 4. Calidad de código
+
+- `npm run lint --workspace=apps/web` → limpio (0 errores, 0 warnings).
+- `npm run build --workspace=apps/web` → compila y tipa limpio, mismas 8
+  rutas de siempre.
+- `git diff --stat` acotado exclusivamente a
+  `booking-calendar-view.css`, `layout.tsx` y `sidebar.tsx` (más este
+  documento) — `booking-calendar-view.tsx` no requirió cambios, el fix
+  fue puramente CSS.
+- Cero dependencias nuevas, cero cambios en `apps/api`/`prisma/schema.prisma`.
+
 ## Cierre del Hito 7
 
-Con esta pieza, las 7 fases del Hito 7 (Fase 0: infraestructura común;
-Fase 1: Resources; Fase 2: Services; Fase 3: Clientes; Fase 4: Dashboard
-híbrido de Reservas; Fase 5: Equipo; Fase 6: Ajustes de Negocio, backend +
-frontend) están completas. `apps/api` solo se tocó en la Fase 6 backend
-(los 4 archivos de `tenant.*`, ya aceptados por el CEO) — el resto del
-hito fue estrictamente `apps/web`. Ningún `git commit` se hizo durante
-esta tanda; queda a la espera de la revisión visual final del founder y
-la decisión de commit del CEO.
+Con esta corrección, las 7 fases del Hito 7 (Fase 0: infraestructura
+común; Fase 1: Resources; Fase 2: Services; Fase 3: Clientes; Fase 4:
+Dashboard híbrido de Reservas; Fase 5: Equipo; Fase 6: Ajustes de
+Negocio, backend + frontend) están completas **y la corrección final
+post-revisión visual del founder (arriba) también está aplicada y
+verificada**. `apps/api` solo se tocó en la Fase 6 backend (los 4
+archivos de `tenant.*`, ya aceptados por el CEO) — el resto del hito,
+incluida esta corrección, fue estrictamente `apps/web`. Ningún `git
+commit` se hizo durante esta tanda ni durante esta corrección; queda a la
+espera de la decisión de commit del CEO.
