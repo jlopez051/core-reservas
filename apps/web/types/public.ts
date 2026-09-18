@@ -1,0 +1,82 @@
+/**
+ * Hand-picked DTOs mirroring the JSON shapes the 4 public, unauthenticated
+ * endpoints (Hito 8, Fases 1-2) actually return — see
+ * `apps/api/src/controllers/public-tenant.controller.ts#PublicTenantDto`,
+ * `public-resource.controller.ts#PublicResourceDto`,
+ * `public-service.controller.ts#PublicServiceDto`, and
+ * `apps/api/src/services/public-booking.service.ts#PublicBookingResult`.
+ *
+ * Deliberately NOT importing `@prisma/client` types into `apps/web` — same
+ * "hand-picked, not 1:1" convention as `types/tenant.ts`/
+ * `lib/api-server.ts#TenantBrandingInfo`. This file is the ONLY DTO source
+ * for `app/(public)/[slug]/**` and `components/public/**` — it must never
+ * import from a dashboard-only `types/*.ts` file or vice versa.
+ */
+
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/** A single day's opening window, or `null` if the business is closed that
+ * day. Mirrors `apps/api/src/validation/tenant.rules.ts#isValidBusinessHoursShape`. */
+export interface BusinessHoursWindow {
+  open: string;
+  close: string;
+}
+
+/** `Tenant.businessHours` narrowed from the backend's `unknown` to the
+ * actual runtime shape every tenant's data satisfies (enforced server-side
+ * by `isValidBusinessHoursShape`). All 7 keys are optional — a tenant may
+ * omit closed days entirely rather than setting them to `null`. */
+export type PublicBusinessHours = Partial<Record<Weekday, BusinessHoursWindow | null>>;
+
+/** `GET /api/public/tenants/:slug` response shape (Hito 8, Fase 1). */
+export interface PublicTenantDto {
+  slug: string;
+  name: string;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  timezone: string;
+  businessHours: PublicBusinessHours;
+}
+
+/** `GET /api/public/tenants/:slug/resources` element shape. */
+export interface PublicResourceDto {
+  id: string;
+  name: string;
+}
+
+/** `GET /api/public/tenants/:slug/services` element shape. `price` is
+ * Prisma's `Decimal`, serialized by its own `toJSON` to a numeric string —
+ * never a `number` on the wire, see `public-service.controller.ts`'s doc
+ * comment. */
+export interface PublicServiceDto {
+  id: string;
+  name: string;
+  durationMin: number;
+  price: string;
+}
+
+/** `POST /api/public/tenants/:slug/bookings` success response shape —
+ * deliberately ONLY `{status}`, see `public-booking.controller.ts`'s doc
+ * comment for why (byte-for-byte indistinguishable from the honeypot's
+ * fake success). */
+export interface PublicBookingResult {
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED";
+}
+
+/** Request body shape for `POST /api/public/tenants/:slug/bookings`,
+ * mirroring `apps/api/src/schemas/public-booking.schema.ts#createPublicBookingSchema`
+ * exactly (`.strict()` on the server — any extra field is a `400`). */
+export interface CreatePublicBookingRequest {
+  name: string;
+  phoneNumber: string;
+  resourceId: string;
+  serviceId: string;
+  startTime: string;
+  /** Honeypot — must always be sent, always empty for a real human
+   * submission (hidden field, never touched). See
+   * `components/public/honeypot-field.tsx`. */
+  website: string;
+}

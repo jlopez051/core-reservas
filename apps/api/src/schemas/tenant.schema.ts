@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isUrlSafeSlug, isValidBusinessHoursShape, isValidHexColor } from "../validation/tenant.rules";
+import { isReservedSlug, isUrlSafeSlug, isValidBusinessHoursShape, isValidHexColor } from "../validation/tenant.rules";
 
 /**
  * Request DTO schemas for `/api/tenants`. These validate the *shape* of the
@@ -20,7 +20,10 @@ export const createTenantSchema = z.object({
   slug: z
     .string()
     .min(1, "slug is required")
-    .refine(isUrlSafeSlug, "slug must be lowercase alphanumeric with single hyphens (e.g. 'acme-salon')"),
+    .refine(isUrlSafeSlug, "slug must be lowercase alphanumeric with single hyphens (e.g. 'acme-salon')")
+    .refine((slug) => !isReservedSlug(slug), {
+      message: "slug is reserved and cannot be used (conflicts with an existing dashboard route).",
+    }),
   logoUrl: z.string().url("logoUrl must be a valid URL").nullable().optional(),
   primaryColor: z.string().refine(isValidHexColor, "primaryColor must be a valid hex color (e.g. '#1a2b3c')"),
   secondaryColor: z.string().refine(isValidHexColor, "secondaryColor must be a valid hex color (e.g. '#1a2b3c')"),

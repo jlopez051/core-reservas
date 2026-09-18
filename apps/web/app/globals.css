@@ -76,6 +76,15 @@
   --color-status-cancelled-foreground: var(--status-cancelled-foreground);
   --color-status-completed: var(--status-completed);
   --color-status-completed-foreground: var(--status-completed-foreground);
+
+  /* Public portal additions (Hito 8, Fase 3 — see docs/hitos/08d_fase3_design_spec.md §2.2).
+   * Additive, same :root/.dark tree as everything above — never a local
+   * stylesheet of the portal route group (per that spec's explicit
+   * instruction and the CTO memo's salvaguarda 4). `--error-ink` is
+   * deliberately NOT a new token here: the spec reuses `--destructive`
+   * (already exposed as `--color-destructive`) as-is. */
+  --color-error-surface: var(--error-surface);
+  --color-status-pending-ring: var(--status-pending-ring);
 }
 
 :root {
@@ -143,6 +152,21 @@
   --status-cancelled-foreground: oklch(0.98 0.01 25);
   --status-completed: oklch(0.55 0.09 250);
   --status-completed-foreground: oklch(0.98 0.01 250);
+
+  /* Public portal tokens (Hito 8, Fase 3, `08d` §2.2) — additive, verified
+   * with the same WCAG formula `lib/contrast.ts` uses.
+   * `--error-surface`: fallback/error banner background, same hue as
+   * `--destructive` at high lightness (`#ffedeb` approx). Composition rule
+   * from the spec: banner TITLE (weight >=600, >=16px) may use
+   * `--destructive` text on this surface (4.22:1, AA for bold/large text
+   * only); banner BODY text always uses `--ink` (18.59:1) on this surface,
+   * never `--destructive` — see `08d` §2.2 for the exact ratios. */
+  --error-surface: oklch(0.96 0.02 27);
+  /* `--status-pending-ring`: `--status-pending-foreground` at 25% opacity,
+   * used as a 1px border reinforcing the Paso 4 badge's definition against
+   * light backgrounds on the public-facing surface — additive, does not
+   * change the existing dashboard badge's fill. */
+  --status-pending-ring: color-mix(in oklch, var(--status-pending-foreground) 25%, transparent);
 }
 
 .dark {
@@ -194,6 +218,11 @@
   --status-cancelled-foreground: oklch(0.98 0.01 25);
   --status-completed: oklch(0.65 0.1 250);
   --status-completed-foreground: oklch(0.15 0.02 250);
+
+  /* Public portal tokens (Hito 8, Fase 3, `08d` §2.2) — dark-mode variants,
+   * same additive rule as the light `:root` block above. */
+  --error-surface: oklch(0.22 0.03 27);
+  --status-pending-ring: color-mix(in oklch, var(--status-pending-foreground) 25%, transparent);
 }
 
 @layer base {

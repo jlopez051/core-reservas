@@ -28,12 +28,37 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Run on every request EXCEPT:
-     * - /login (public — would otherwise redirect-loop)
-     * - /api (proxied to apps/api via next.config.ts rewrites — that
-     *   traffic carries its own auth handling server-side)
-     * - Next.js internals and static assets
+     * Hito 8, Fase 3 — ALLOWLIST, not a denylist (CTO memo,
+     * `docs/hitos/cto-memo-hito8-fase3-frontend-location.md`, "Riesgo 1").
+     *
+     * Before Hito 8, `apps/web/app/` had exactly one surface —
+     * `(dashboard)` — so "run on everything except /login, /api, and
+     * static assets" was equivalent to "run on every dashboard route".
+     * That equivalence broke the moment `app/(public)/[slug]/` was added:
+     * an anonymous visit to `/{slug}` (the ENTIRE expected traffic of the
+     * public booking portal — nobody arriving from a link shared by the
+     * business has an `Operator` session cookie) used to fall through to
+     * the old denylist's `!hasSessionCookie` branch and get redirected to
+     * `/login`, a total functional break of the whole portal.
+     *
+     * The matcher below instead enumerates EXACTLY the root path segments
+     * that exist under `apps/web/app/(dashboard)/` today. Anything not
+     * listed here — including every tenant slug under `(public)/[slug]/`
+     * — never even reaches this function, so `hasSessionCookie` is never
+     * evaluated for it.
+     *
+     * MAINTENANCE RULE (see `apps/web/CLAUDE.md`): any new route added
+     * under `(dashboard)/` MUST be added to this list in the SAME PR, or
+     * it ships completely unprotected by this proxy (still covered by the
+     * real guard, `app/(dashboard)/layout.tsx`'s `getCurrentOperator()`
+     * check, but that only runs after a full render pass — this matcher
+     * is the fast, cheap first line of defense).
      */
-    "/((?!login|api|_next/static|_next/image|favicon.ico|.*\\.svg$|.*\\.png$|.*\\.ico$).*)",
+    "/",
+    "/clients/:path*",
+    "/resources/:path*",
+    "/services/:path*",
+    "/settings/:path*",
+    "/team/:path*",
   ],
 };

@@ -1,7 +1,7 @@
 import type { Prisma, Tenant } from "@prisma/client";
 import { tenantRepository, type TenantCreateData, type TenantUpdateData } from "../repositories/tenant.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
-import { isUrlSafeSlug, isValidBusinessHoursShape, isValidHexColor } from "../validation/tenant.rules";
+import { isReservedSlug, isUrlSafeSlug, isValidBusinessHoursShape, isValidHexColor } from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 
 /**
@@ -132,6 +132,9 @@ export const tenantService = {
 function assertValidTenantFields(input: CreateTenantInput | UpdateTenantInput): void {
   if (input.slug !== undefined && !isUrlSafeSlug(input.slug)) {
     throw new ValidationError("slug must be lowercase alphanumeric with single hyphens (e.g. 'acme-salon').");
+  }
+  if (input.slug !== undefined && isReservedSlug(input.slug)) {
+    throw new ValidationError("slug is reserved and cannot be used (conflicts with an existing dashboard route).");
   }
   if (input.primaryColor !== undefined && !isValidHexColor(input.primaryColor)) {
     throw new ValidationError("primaryColor must be a valid hex color (e.g. '#1a2b3c').");
