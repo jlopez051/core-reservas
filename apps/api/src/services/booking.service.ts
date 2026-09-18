@@ -9,6 +9,7 @@ import { resourceRepository } from "../repositories/resource.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
 import { isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
+import { notificationService } from "./notification.service";
 import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
 
 /**
@@ -105,6 +106,14 @@ export const bookingService = {
    * with `409 CONFLICT` ("invalid status transition"), not `400`: the
    * request body is well-formed (a valid `BookingStatus` value), it just
    * conflicts with the booking's current state.
+   *
+   * Hito 9, Fase A: the actual write is now a compare-and-swap
+   * (`bookingRepository.updateStatus`, see its doc comment) — a `null`
+   * return means a second Operator's `PATCH` already changed this
+   * booking's status between this method's read (above) and its write,
+   * even though THIS request's own transition looked valid against its
+   * own (now-stale) read. That also gets `409 CONFLICT`, with a message
+   * that lets an Operator tell the two `409` cases apart.
    */
   async updateBookingStatus(tenantId: string, id: string, input: UpdateBookingInput): Promise<Booking> {
     const current = await findOwnBookingOrThrow(tenantId, id);
@@ -115,7 +124,43 @@ export const bookingService = {
       );
     }
 
-    return bookingRepository.updateStatus(id, input.status);
+    const updated = await bookingRepository.updateStatus(id, current.status, input.status);
+    if (!updated) {
+      throw new ConflictError(
+        `Booking '${id}' is no longer in status '${current.status}' — another operator likely already acted on it.`,
+      );
+    }
+
+    // Hito 9, Fase A — customer-facing status notification, fire-and-forget
+    // (`void`, never awaited): ONLY for the two transitions the founder
+    // explicitly approved (2026-09-18, point 3) — PENDING -> CONFIRMED and
+    // PENDING -> CANCELLED, compared against `current.status` (the value
+    // read BEFORE this write), never for CONFIRMED -> CANCELLED or
+    // CONFIRMED -> COMPLETED. Deliberately passes bare ids, not pre-fetched
+    // entities: unlike `public-booking.service.ts#createPublicBooking`
+    // (Fase 4), which already had `tenant`/`service`/`customer` in hand for
+    // its own business logic, this method has none of those loaded — eagerly
+    // fetching them here would add awaited DB round-trips to the `PATCH`
+    // response's hot path for a notification that must never delay it. See
+    // `notification.service.ts#sendBookingStatusUpdateNotification` for
+    // where those reads happen instead (inside the same try/catch that
+    // already guarantees this never throws).
+    if (
+      current.status === BookingStatus.PENDING &&
+      (input.status === BookingStatus.CONFIRMED || input.status === BookingStatus.CANCELLED)
+    ) {
+      void notificationService.sendBookingStatusUpdateNotification({
+        tenantId,
+        bookingId: updated.id,
+        userId: updated.userId,
+        serviceId: updated.serviceId,
+        resourceId: updated.resourceId,
+        startTime: updated.startTime,
+        newStatus: input.status,
+      });
+    }
+
+    return updated;
   },
 };
 

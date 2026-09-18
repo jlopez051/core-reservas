@@ -101,7 +101,7 @@ export const publicBookingService = {
       throw new NotFoundError(`Service '${input.serviceId}' not found.`);
     }
 
-    const user = await findOrCreatePublicUser(tenantId, input.name, input.phoneNumber);
+    const user = await findOrCreatePublicUser(tenantId, input.name, input.phoneNumber, input.email);
 
     const existingBookings = await bookingRepository.findMany({ tenantId, userId: user.id });
 
@@ -159,13 +159,28 @@ export const publicBookingService = {
  * `phoneNumber` is the only identity a public caller can present (root
  * CLAUDE.md's WhatsApp-first vision; no OTP for this MVP, founder
  * decision). See the class-level doc comment for the known non-atomic
- * find-then-create race. */
-async function findOrCreatePublicUser(tenantId: string, name: string, phoneNumber: string): Promise<User> {
+ * find-then-create race.
+ *
+ * `email` (Hito 9, Fase A) is only ever written on CREATE — if a returning
+ * customer's phone number already has a `User` row and they submit a
+ * (possibly different) `email` this time, this deliberately does NOT
+ * overwrite the existing value. That is explicitly out of this hito's
+ * scope (the founder/CTO memo only covers the create path and the separate
+ * `PATCH /api/users/:id` an Operator can use to correct it); silently
+ * overwriting a customer's contact data from unauthenticated public input
+ * on every repeat booking is a bigger behavior change than "add an
+ * optional field" and was not asked for. */
+async function findOrCreatePublicUser(
+  tenantId: string,
+  name: string,
+  phoneNumber: string,
+  email: string | undefined,
+): Promise<User> {
   const existing = await userRepository.findByTenantAndPhone(tenantId, phoneNumber);
   if (existing) {
     return existing;
   }
 
-  const data: UserCreateData = { tenantId, name, phoneNumber };
+  const data: UserCreateData = { tenantId, name, phoneNumber, ...(email !== undefined ? { email } : {}) };
   return userRepository.create(data);
 }

@@ -2,6 +2,17 @@ import { z } from "zod";
 import { isNonBlankName, isValidPhoneNumber } from "../validation/user.rules";
 
 /**
+ * Hito 9, Fase A: `email` is a THIRD, OPTIONAL datum — the portal's "solo 2
+ * datos" (name + phoneNumber) promise (08c) is never touched: a request
+ * without `email` is exactly as valid as before this hito, and `email`
+ * never becomes required. See
+ * `docs/hitos/cto-memo-hito9-blueprint-architecture.md` (founder approval,
+ * 2026-09-18, point 1) and `docs/hitos/09b_blueprint_marketing.md` section
+ * 0.2 for the copy this field's presence enables downstream (the
+ * PENDING -> CONFIRMED / PENDING -> CANCELLED notification emails).
+ */
+
+/**
  * Request DTO schema for `POST /api/public/tenants/:slug/bookings` (Hito 8,
  * Fase 2 — the first public, unauthenticated WRITE endpoint of the system).
  * Accepts EXACTLY `{name, phoneNumber, resourceId, serviceId, startTime,
@@ -44,6 +55,7 @@ export const createPublicBookingSchema = z
     resourceId: z.string().uuid("resourceId must be a valid UUID."),
     serviceId: z.string().uuid("serviceId must be a valid UUID."),
     startTime: z.coerce.date({ error: "startTime must be a valid ISO 8601 date-time string." }),
+    email: z.string().email("email must be a valid email address.").optional(),
     website: z.unknown().optional(),
   })
   .strict();

@@ -1,7 +1,7 @@
 import type { User } from "@prisma/client";
 import { userRepository, type UserCreateData, type UserUpdateData } from "../repositories/user.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
-import { isNonBlankName, isValidPhoneNumber } from "../validation/user.rules";
+import { isNonBlankName, isValidEmail, isValidPhoneNumber } from "../validation/user.rules";
 import type { CreateUserInput, UpdateUserInput } from "../schemas/user.schema";
 
 /**
@@ -50,17 +50,20 @@ export const userService = {
     return findOwnUserOrThrow(tenantId, id);
   },
 
-  /** Updates only `name` — `phoneNumber` is not editable via API in this
-   * hito. `updateUserSchema` already rejects a body containing
-   * `phoneNumber` with 400 before this is called; this re-check exists so
-   * the same invariant holds for any future non-HTTP caller. */
+  /** Updates `name` (required on every call, unchanged since Hito 4) and,
+   * as of Hito 9 Fase A, optionally `email` — `phoneNumber` is still not
+   * editable via API in this hito. `updateUserSchema` already rejects a
+   * body containing `phoneNumber` (or any other unknown field) with 400
+   * before this is called; this re-check exists so the same invariant
+   * holds for any future non-HTTP caller. */
   async updateUser(tenantId: string, id: string, input: UpdateUserInput): Promise<User> {
     await findOwnUserOrThrow(tenantId, id);
 
     assertValidUserFields(input);
 
     const data: UserUpdateData = {
-      ...(input.name !== undefined ? { name: input.name } : {}),
+      name: input.name,
+      ...(input.email !== undefined ? { email: input.email } : {}),
     };
 
     return userRepository.update(id, data);
@@ -76,6 +79,9 @@ function assertValidUserFields(input: CreateUserInput | UpdateUserInput): void {
   }
   if ("phoneNumber" in input && input.phoneNumber !== undefined && !isValidPhoneNumber(input.phoneNumber)) {
     throw new ValidationError("phoneNumber must be digits only, optionally prefixed with '+' (6-15 digits).");
+  }
+  if ("email" in input && input.email !== undefined && !isValidEmail(input.email)) {
+    throw new ValidationError("email must be a valid email address.");
   }
 }
 

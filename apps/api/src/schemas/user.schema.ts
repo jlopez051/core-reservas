@@ -12,6 +12,17 @@ import { isNonBlankName, isValidPhoneNumber } from "../validation/user.rules";
  * so a body that tries to sneak in `phoneNumber` (or any other field) is
  * rejected with `400 VALIDATION_ERROR` by `validateBody`, rather than
  * silently ignored.
+ *
+ * `email` IS part of `updateUserSchema` (Hito 9, Fase A, added alongside
+ * `name`) — deliberate scope decision, not implied by the founder's
+ * approval, which only committed to the portal-side collection path (CTO
+ * memo, "Founder decision needed", point 1). Rationale: the same memo's
+ * "Arquitectura a construir" point 3 explicitly leaves this as
+ * "decisión de developers", and a `User` created before this hito (or one
+ * who skipped the optional portal field) has no other route to ever gain
+ * an `email` — without this, that customer could NEVER receive the Hito 9
+ * status-update emails even if they later want to. Optional, like the
+ * portal field: an Operator may add, correct, or leave it unset.
  */
 
 /**
@@ -33,6 +44,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z
   .object({
     name: z.string().min(1, "name is required").refine(isNonBlankName, "name must not be blank"),
+    email: z.string().email("email must be a valid email address").optional(),
   })
   .strict();
 

@@ -11,7 +11,13 @@
  * approval). Table-based layout + inline styles only: the safe subset that
  * renders consistently across email clients (Gmail, Outlook, Apple Mail),
  * none of which reliably support external/`<style>` CSS.
+ *
+ * `formatBookingStartTime`/`escapeHtml` moved to `../format-email.ts` in
+ * Hito 9, Fase A (shared by the two new status-update templates added in
+ * that hito) — behavior unchanged, pure extraction.
  */
+
+import { escapeHtml, formatBookingStartTime } from "../format-email";
 
 /** The exact three variables the founder asked to see in the email body
  * (2026-09-18 approval, point 3), plus the tenant/timezone context needed
@@ -105,42 +111,4 @@ export function renderNewBookingPendingEmail(data: NewBookingPendingEmailData): 
 </html>`;
 
   return { subject, html };
-}
-
-/**
- * Formats `startTime` in `timezone` (the owning `Tenant`'s IANA zone),
- * Spanish long form (e.g. `"miércoles, 18 de septiembre de 2026, 10:30"`),
- * so an admin reads the booking's LOCAL time, not the server's/UTC.
- *
- * Falls back to the raw ISO string if `timezone` turns out to be an
- * invalid IANA name (defense in depth — `Tenant.timezone` is free-text in
- * `prisma/schema.prisma`, not validated against the IANA database at
- * write time) rather than throwing and losing the whole notification.
- */
-function formatBookingStartTime(startTime: Date, timezone: string): string {
-  try {
-    const formatted = new Intl.DateTimeFormat("es-ES", {
-      timeZone: timezone,
-      dateStyle: "full",
-      timeStyle: "short",
-    }).format(startTime);
-    return `${formatted} (${timezone})`;
-  } catch {
-    return startTime.toISOString();
-  }
-}
-
-/** Escapes the 5 HTML-significant characters. `serviceName`/`customerName`
- * ultimately originate from public, unauthenticated input (the portal's
- * `POST .../bookings` body — see `services/public-booking.service.ts`), so
- * this is required, not defensive theater: without it, a customer name
- * like `<img src=x onerror=...>` would be interpreted as markup by the
- * `Operator`'s email client. */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }

@@ -1,12 +1,28 @@
-import { OperatorRole, type Service, type Tenant, type User } from "@prisma/client";
+import { BookingStatus, OperatorRole, type Service, type Tenant, type User } from "@prisma/client";
 import { resendClient } from "../infrastructure/email/resend-client";
 import { renderNewBookingPendingEmail } from "../infrastructure/email/templates/new-booking-pending.template";
+import { renderBookingConfirmedEmail } from "../infrastructure/email/templates/booking-confirmed.template";
+import { renderBookingCancelledEmail } from "../infrastructure/email/templates/booking-cancelled.template";
 import { operatorRepository } from "../repositories/operator.repository";
+import { tenantRepository } from "../repositories/tenant.repository";
+import { serviceRepository } from "../repositories/service.repository";
+import { resourceRepository } from "../repositories/resource.repository";
+import { userRepository } from "../repositories/user.repository";
 
 /** Shared sandbox sender Resend provisions for every account (works without
  * a verified domain) — used unless `RESEND_FROM_EMAIL` overrides it, see
  * `.env.example`. */
 const DEFAULT_FROM_EMAIL = "Core Reservas <onboarding@resend.dev>";
+
+/** Base URL of the public booking portal (`apps/web`'s `(public)/[slug]`
+ * route, see `apps/web/CLAUDE.md`) used to build the "search another slot"
+ * CTA link in the booking-cancelled email (Hito 9, Fase A). Overridable via
+ * `PORTAL_BASE_URL` (new env var, see `.env.example`) for a real deployment
+ * domain (e.g. `https://core-reservas.com`); defaults to the local Next.js
+ * dev server so the link is correct out of the box in this repo's current
+ * (dev-only) topology, same "safe local default, override via env for a
+ * real deployment" pattern as `DEFAULT_FROM_EMAIL` above. */
+const DEFAULT_PORTAL_BASE_URL = "http://localhost:3000";
 
 export interface NewBookingPendingNotificationInput {
   tenant: Tenant;
@@ -14,6 +30,29 @@ export interface NewBookingPendingNotificationInput {
   customer: User;
   bookingId: string;
   startTime: Date;
+}
+
+/**
+ * Input for {@link notificationService.sendBookingStatusUpdateNotification}
+ * (Hito 9, Fase A). Deliberately bare ids (not pre-fetched entities, unlike
+ * {@link NewBookingPendingNotificationInput}) — see the doc comment on
+ * `booking.service.ts#updateBookingStatus` for why: that caller has none of
+ * these entities loaded already, so fetching them belongs in here, inside
+ * the same try/catch that already guarantees this module never throws or
+ * delays its caller.
+ */
+export interface BookingStatusUpdateNotificationInput {
+  tenantId: string;
+  bookingId: string;
+  userId: string;
+  serviceId: string;
+  resourceId: string;
+  startTime: Date;
+  /** The transition's destination status. Only `CONFIRMED`/`CANCELLED` are
+   * ever passed — `booking.service.ts` only calls this function for the
+   * founder-approved `PENDING -> CONFIRMED` / `PENDING -> CANCELLED`
+   * transitions (2026-09-18 approval, point 3). */
+  newStatus: Extract<BookingStatus, "CONFIRMED" | "CANCELLED">;
 }
 
 /**
@@ -88,4 +127,101 @@ export const notificationService = {
       );
     }
   },
+
+  /**
+   * Notifies the end `User` of a `Booking` that an `Operator` just moved it
+   * `PENDING -> CONFIRMED` or `PENDING -> CANCELLED` (Hito 9, Fase A —
+   * `booking.service.ts#updateBookingStatus` only calls this for those two
+   * transitions, never for `CONFIRMED -> CANCELLED`/`CONFIRMED ->
+   * COMPLETED`). Best-effort, single attempt, NEVER throws — identical
+   * contract to {@link sendNewBookingPendingNotification} above, and for
+   * the same reason: a slow/failing email provider must never affect the
+   * `PATCH /api/bookings/:id` response this is triggered from.
+   *
+   * No `User.email` on file is not an error — same "no recipient, log and
+   * continue" pattern Fase 4 already established for "0 active
+   * TENANT_ADMIN operators" — logged without PII and the call returns
+   * normally. Loading a missing `Tenant`/`Service`/`Resource`/`User` (should
+   * never happen for a real `Booking`, but this function never assumes) is
+   * treated the same way: log identifiers only, skip, never throw.
+   */
+  async sendBookingStatusUpdateNotification(input: BookingStatusUpdateNotificationInput): Promise<void> {
+    try {
+      const [tenant, service, resource, customer] = await Promise.all([
+        tenantRepository.findById(input.tenantId),
+        serviceRepository.findById(input.serviceId),
+        resourceRepository.findById(input.resourceId),
+        userRepository.findById(input.userId),
+      ]);
+
+      if (!tenant || !service || !resource || !customer) {
+        console.error(
+          `[notification] could not load tenant/service/resource/customer for status-update email, tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping email`,
+        );
+        return;
+      }
+
+      if (!customer.email) {
+        console.log(
+          `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping status-update email`,
+        );
+        return;
+      }
+
+      // Marketing blueprint 09b, section 2 notes: the "Con" row only
+      // renders when the tenant has more than one ACTIVE resource — with a
+      // single resource, naming it adds no information. `findMany` without
+      // `includeInactive` already filters to `isActive: true`.
+      const activeResources = await resourceRepository.findMany({ tenantId: tenant.id });
+      const resourceName = activeResources.length > 1 ? resource.name : undefined;
+
+      const { subject, html } =
+        input.newStatus === BookingStatus.CONFIRMED
+          ? renderBookingConfirmedEmail({
+              tenantName: tenant.name,
+              serviceName: service.name,
+              customerName: customer.name,
+              startTime: input.startTime,
+              timezone: tenant.timezone,
+              resourceName,
+            })
+          : renderBookingCancelledEmail({
+              tenantName: tenant.name,
+              serviceName: service.name,
+              customerName: customer.name,
+              startTime: input.startTime,
+              timezone: tenant.timezone,
+              portalUrl: buildRejectedRecoveryPortalUrl(tenant.slug),
+            });
+
+      const { error } = await resendClient.emails.send({
+        from: process.env.RESEND_FROM_EMAIL ?? DEFAULT_FROM_EMAIL,
+        to: [customer.email],
+        subject,
+        html,
+      });
+
+      if (error) {
+        console.error(
+          `[notification] Resend rejected booking-status-update (${input.newStatus}) email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending booking-status-update (${input.newStatus}) email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+      );
+    }
+  },
 };
+
+/** Builds the "search another slot" CTA link for the booking-cancelled
+ * email — the same public portal `slug` route (`apps/web`'s
+ * `(public)/[slug]`), with the fixed UTM params
+ * `docs/hitos/09b_blueprint_marketing.md` section 4's "Notes for
+ * Developers" specifies, so the recovery-rate metric defined in that
+ * document's section 6 is measurable without any extra instrumentation. */
+function buildRejectedRecoveryPortalUrl(tenantSlug: string): string {
+  const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
+  return `${base}/${tenantSlug}?utm_source=email&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
+}

@@ -66,10 +66,37 @@ export const bookingRepository = {
     });
   },
 
-  /** Only `status` is ever updated via this repository — `PATCH` is the
-   * sole write path after creation, and it only accepts `{ status }`. */
-  updateStatus(id: string, status: BookingStatus): Promise<Booking> {
-    return prisma.booking.update({ where: { id }, data: { status } });
+  /**
+   * Only `status` is ever updated via this repository — `PATCH` is the
+   * sole write path after creation, and it only accepts `{ status }`.
+   *
+   * Hito 9, Fase A: compare-and-swap, not a blind `UPDATE`.
+   * `currentStatus` must be the status `booking.service.ts` just read for
+   * this booking; the `WHERE id AND status = currentStatus` clause
+   * (`updateMany`, not `update`) makes the write atomic against a second
+   * Operator racing the SAME booking between that read and this write —
+   * see `docs/hitos/cto-memo-hito9-blueprint-architecture.md`, Finding
+   * point 3, for the exact race this closes (previously: two
+   * near-simultaneous `PATCH`es on the same `PENDING` booking could both
+   * pass `isValidStatusTransition` against their own stale read and both
+   * write, silently overwriting one another with no `409` ever raised).
+   *
+   * Returns `null` when the compare-and-swap did not apply (`count ===
+   * 0`) — i.e. some other write already changed `status` between the
+   * caller's read and this call. Deliberately does NOT throw here: every
+   * other domain error (`ConflictError`, etc.) in this codebase is raised
+   * by the service layer, not the repository (see `booking.service.ts`),
+   * and this keeps that boundary intact.
+   */
+  async updateStatus(id: string, currentStatus: BookingStatus, newStatus: BookingStatus): Promise<Booking | null> {
+    const result = await prisma.booking.updateMany({
+      where: { id, status: currentStatus },
+      data: { status: newStatus },
+    });
+    if (result.count === 0) {
+      return null;
+    }
+    return prisma.booking.findUnique({ where: { id } });
   },
 
   /**
