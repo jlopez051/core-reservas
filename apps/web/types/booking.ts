@@ -33,3 +33,39 @@ export interface BookingDto {
   /** ISO 8601 string — `Date` serializes to this over JSON. */
   updatedAt: string;
 }
+
+/**
+ * Body of `PATCH /api/bookings/:id` (mirrors `apps/api/src/schemas/booking.schema.ts#updateBookingSchema`,
+ * `.strict()`). BOTH fields are required by the backend (Hito 9, `expectedStatus`):
+ * `expectedStatus` MUST be the status the UI was SHOWING when the operator decided
+ * (the card/row the click came from), never a value re-read from the server just
+ * before sending — that is what lets the backend reject (`409`) a decision taken on
+ * stale information instead of blindly overwriting another operator's.
+ */
+export interface BookingStatusUpdatePayload {
+  /** Target status. */
+  status: BookingStatus;
+  /** Status the UI showed when the operator decided. */
+  expectedStatus: BookingStatus;
+}
+
+/**
+ * Outcome of an operator-initiated status transition (Hito 9, Fase B),
+ * returned by the dashboard's shared optimistic handler
+ * (`app/(dashboard)/page.tsx#handleTransition`) to whichever view fired it
+ * (Agenda card / Calendario HoverCard). A discriminated union so views never
+ * parse HTTP details: `conflict` means the backend's compare-and-swap
+ * answered `409` (someone else already acted on the booking) — the handler
+ * has already reverted the optimistic change and re-synced the real state;
+ * `error` is any other failure (network, 5xx, validation) after which the
+ * previous state was restored. `message` is always final, user-facing copy.
+ */
+export type BookingTransitionResult =
+  | { ok: true; booking: BookingDto }
+  | { ok: false; kind: "conflict" | "error"; message: string };
+
+/** Signature of the shared, optimistic status-transition handler. */
+export type BookingTransitionHandler = (
+  booking: BookingDto,
+  nextStatus: BookingStatus,
+) => Promise<BookingTransitionResult>;

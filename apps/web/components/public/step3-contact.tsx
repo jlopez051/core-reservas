@@ -3,16 +3,22 @@ import { PrimaryButton } from "@/components/public/primary-button";
 import { HoneypotField } from "@/components/public/honeypot-field";
 import { ErrorBanner } from "@/components/public/error-banner";
 import { stepHeadingClassName } from "@/components/public/portal-header";
+import { isValidEmailFormat } from "@/lib/email-format";
 import type { BookingErrorCopy } from "@/lib/booking-error-copy";
 import type { PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 export interface ContactFormValues {
   name: string;
   phoneNumber: string;
+  /** Hito 9, Fase B: OPTIONAL. Empty string = not provided (the caller omits
+   * the key from the POST body). Never required — the "solo 2 datos"
+   * promise (`08c` H1) stays intact. */
+  email: string;
   website: string;
 }
 
-/** Paso 3 — Formulario de contacto (`08c`/`08d` section 8). */
+/** Paso 3 — Formulario de contacto (`08c`/`08d` section 8; optional email
+ * field added in Hito 9, Fase B with the exact copy of `09b` section 0.2). */
 export function Step3Contact({
   tenant,
   service,
@@ -50,11 +56,17 @@ export function Step3Contact({
     headingRef.current?.focus();
   }, []);
 
-  const { name, phoneNumber, website } = values;
+  const { name, phoneNumber, email, website } = values;
   const [touched, setTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   const nameError = touched && name.trim().length === 0;
   const phoneError = touched && phoneNumber.trim().length === 0;
+  // Format is validated ONLY when the field is filled: blank is always valid.
+  const trimmedEmail = email.trim();
+  const emailInvalid = trimmedEmail.length > 0 && !isValidEmailFormat(trimmedEmail);
+  const emailError = (touched || emailTouched) && emailInvalid;
   const canSubmit = name.trim().length > 0 && phoneNumber.trim().length > 0 && !submitting;
 
   function handleSubmit(e: React.FormEvent) {
@@ -63,7 +75,11 @@ export function Step3Contact({
     if (name.trim().length === 0 || phoneNumber.trim().length === 0) {
       return;
     }
-    onSubmit(values);
+    if (emailInvalid) {
+      emailInputRef.current?.focus();
+      return;
+    }
+    onSubmit({ ...values, email: trimmedEmail });
   }
 
   return (
@@ -123,7 +139,7 @@ export function Step3Contact({
             type="tel"
             inputMode="tel"
             autoComplete="tel"
-            enterKeyHint="done"
+            enterKeyHint="next"
             value={phoneNumber}
             onChange={(e) => onChangeValues({ ...values, phoneNumber: e.target.value })}
             aria-invalid={phoneError || undefined}
@@ -135,6 +151,34 @@ export function Step3Contact({
           </p>
           {phoneError ? (
             <p className="mt-1 text-[13px] text-destructive">Escribe tu teléfono para continuar.</p>
+          ) : null}
+        </div>
+
+        <div>
+          <label htmlFor="portal-email" className="text-sm font-medium text-ink">
+            Tu email (opcional)
+          </label>
+          <input
+            id="portal-email"
+            ref={emailInputRef}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            enterKeyHint="done"
+            value={email}
+            onChange={(e) => onChangeValues({ ...values, email: e.target.value })}
+            onBlur={() => setEmailTouched(true)}
+            aria-invalid={emailError || undefined}
+            aria-describedby={emailError ? "portal-email-hint portal-email-error" : "portal-email-hint"}
+            className="mt-1.5 h-12 w-full rounded-md border border-border bg-surface px-3 text-base text-ink outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
+          />
+          <p id="portal-email-hint" className="mt-1 text-[13px] text-ink-muted">
+            Te avisamos por aquí en cuanto {tenant.name} confirme o no pueda con tu horario.
+          </p>
+          {emailError ? (
+            <p id="portal-email-error" className="mt-1 text-[13px] text-destructive">
+              Revisa tu email (por ejemplo, nombre@correo.com) o déjalo en blanco.
+            </p>
           ) : null}
         </div>
 

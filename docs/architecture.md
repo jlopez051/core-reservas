@@ -142,7 +142,8 @@ completa contra Postgres real.
   dentro de una transacción (409 si hay solape — con una condición de
   carrera conocida y aceptada por el founder para este MVP, ver
   `docs/hitos/04_user_booking_crud.md` sección 5.2), y una máquina de
-  estados estricta para `PATCH { status }` (`src/validation/booking.rules.ts`).
+  estados estricta para `PATCH { status, expectedStatus }` (`src/validation/booking.rules.ts`;
+  `expectedStatus` obligatorio desde Hito 9, ver `docs/hitos/09e_expected_status.md`).
 - `src/utils/pii.ts` — primer módulo de enmascarado de PII del proyecto
   (`maskPhoneNumber`), para cumplir CLAUDE.md sección 4 en cualquier futuro
   log/display de teléfonos (p.ej. el bot de WhatsApp).
@@ -247,6 +248,31 @@ al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:
   `bookingService.createBooking` (Hito 4) sin modificarlo. Ver
   `apps/api/CLAUDE.md` (detalle operativo) y `docs/hitos/08b_public_portal_fase2_write.md`
   (evidencia de pruebas completa contra Postgres real).
+
+### Hito 9 — Triaje rápido de reservas `PENDING` (Fase A backend, Fase B `apps/web`)
+
+- **Fase A (backend, `docs/hitos/09c_fase_a_backend.md`):** `User.email` opcional, compare-and-swap
+  en `booking.repository.ts#updateStatus` (`409` si otro operador ya actuó) y email al cliente
+  final en `PENDING -> CONFIRMED`/`PENDING -> CANCELLED` (best-effort, `notification.service.ts`).
+- **Fase B (`apps/web`, `docs/hitos/09d_fase_b_frontend.md`):** cero endpoints/dependencias/tokens
+  nuevos. Flujo de datos del frontend:
+  - `lib/pending-bookings-context.tsx#PendingBookingsProvider` (montado en
+    `app/(dashboard)/layout.tsx`, por encima de sidebar y página) es la ÚNICA fuente de la lista
+    `PENDING` del tenant (`GET /api/bookings?status=PENDING`, sondeo cada 30 s solo con la pestaña
+    visible). El badge del sidebar lee de ahí; la página `/` lo actualiza vía
+    `markResolved`/`refresh` cuando el Operator confirma/rechaza.
+  - `app/(dashboard)/page.tsx#handleTransition` es el único manejador de transiciones de estado
+    (optimista → `PATCH /api/bookings/:id` → reversión honesta, con re-lectura del estado real ante
+    `409`), compartido por la Agenda y el Calendario.
+  - El badge enlaza a `/?booking=<id de la PENDING más antigua por createdAt>`; la página salta a
+    ese día, pasa a Agenda, resalta la tarjeta y limpia el parámetro.
+  - Paso 3 del portal público: campo `email` opcional; la clave se OMITE del body si está vacío.
+- **`expectedStatus` (`docs/hitos/09e_expected_status.md`):** `PATCH /api/bookings/:id` exige
+  `{ status, expectedStatus }`. El compare-and-swap ya no se basa en el estado que lee el servidor
+  sino en el que vio la UI: `expectedStatus != estado real` -> `409` (nombra el estado real, sin
+  escritura ni email); el `UPDATE ... WHERE id AND status = expectedStatus` sigue siendo atómico
+  (cubre la carrera lectura/escritura). Cero migración/dependencias/endpoints nuevos; único
+  llamador del `PATCH`: `handleTransition` (`apps/web`).
 
 ## Base de datos — Prisma
 

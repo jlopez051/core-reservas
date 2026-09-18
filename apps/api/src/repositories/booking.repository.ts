@@ -68,29 +68,34 @@ export const bookingRepository = {
 
   /**
    * Only `status` is ever updated via this repository — `PATCH` is the
-   * sole write path after creation, and it only accepts `{ status }`.
+   * sole write path after creation, and it only accepts `{ status,
+   * expectedStatus }`.
    *
-   * Hito 9, Fase A: compare-and-swap, not a blind `UPDATE`.
-   * `currentStatus` must be the status `booking.service.ts` just read for
-   * this booking; the `WHERE id AND status = currentStatus` clause
-   * (`updateMany`, not `update`) makes the write atomic against a second
-   * Operator racing the SAME booking between that read and this write —
-   * see `docs/hitos/cto-memo-hito9-blueprint-architecture.md`, Finding
-   * point 3, for the exact race this closes (previously: two
-   * near-simultaneous `PATCH`es on the same `PENDING` booking could both
-   * pass `isValidStatusTransition` against their own stale read and both
-   * write, silently overwriting one another with no `409` ever raised).
+   * Compare-and-swap, not a blind `UPDATE` (Hito 9, Fase A; base changed in
+   * Hito 9 `expectedStatus`). `expectedStatus` is the status the CALLER
+   * declared it acted on (the one its UI showed the operator, validated by
+   * `booking.service.ts#updateBookingStatus` against the real current
+   * status); the `WHERE id AND status = expectedStatus` clause
+   * (`updateMany`, not `update`) makes the write atomic, so it also covers
+   * a second Operator racing the SAME booking between the service's read
+   * and this write — see `docs/hitos/cto-memo-hito9-blueprint-architecture.md`,
+   * Finding point 3, and `docs/hitos/09e_expected_status.md`.
    *
    * Returns `null` when the compare-and-swap did not apply (`count ===
-   * 0`) — i.e. some other write already changed `status` between the
-   * caller's read and this call. Deliberately does NOT throw here: every
-   * other domain error (`ConflictError`, etc.) in this codebase is raised
-   * by the service layer, not the repository (see `booking.service.ts`),
-   * and this keeps that boundary intact.
+   * 0`) — i.e. the stored `status` is not `expectedStatus` (at the time of
+   * the write). Deliberately does NOT throw here: every other domain error
+   * (`ConflictError`, etc.) in this codebase is raised by the service
+   * layer, not the repository (see `booking.service.ts`), and this keeps
+   * that boundary intact.
+   *
+   * @param id - `Booking.id`.
+   * @param expectedStatus - Status the row must have for the write to apply.
+   * @param newStatus - Status to write.
+   * @returns The updated booking, or `null` if the swap did not apply.
    */
-  async updateStatus(id: string, currentStatus: BookingStatus, newStatus: BookingStatus): Promise<Booking | null> {
+  async updateStatus(id: string, expectedStatus: BookingStatus, newStatus: BookingStatus): Promise<Booking | null> {
     const result = await prisma.booking.updateMany({
-      where: { id, status: currentStatus },
+      where: { id, status: expectedStatus },
       data: { status: newStatus },
     });
     if (result.count === 0) {

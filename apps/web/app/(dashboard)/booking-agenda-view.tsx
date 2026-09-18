@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { apiPatch, isApiRequestError } from "@/lib/api-client";
+import { useEffect, useRef } from "react";
+import { BookingTransitionActions } from "@/components/dashboard/booking-transition-actions";
+import { useBookingTransition } from "@/hooks/use-booking-transition";
 import {
   BOOKING_STATUS_BADGE_CLASSNAMES,
   BOOKING_STATUS_LABELS,
@@ -12,7 +12,7 @@ import {
   getValidNextStatuses,
   groupBookingsByHour,
 } from "@/lib/booking-lookups";
-import type { BookingDto, BookingStatus } from "@/types/booking";
+import type { BookingDto, BookingTransitionHandler } from "@/types/booking";
 import type { ResourceDto } from "@/types/resource";
 import type { ServiceDto } from "@/types/service";
 import type { UserDto } from "@/types/user";
@@ -24,13 +24,20 @@ import type { UserDto } from "@/types/user";
  * `status`, inline status-transition buttons. Deliberately does NOT use
  * `components/ui/data-table.tsx` (`DataTable`) — this is a new
  * cards-by-hour layout, not a table (task brief).
+ *
+ * Hito 9, Fase B (`docs/hitos/09a_blueprint_design.md` sections 4-5): the
+ * transition buttons now come from `BookingTransitionActions` (shared with
+ * the Calendario HoverCard) — "Rechazar" (a `PENDING` request, two-click
+ * inline armed confirmation) is distinct from "Cancelar" (an already
+ * `CONFIRMED` appointment, one click); repaints are OPTIMISTIC with an
+ * honest revert on failure (incl. `409`), decided by the single
+ * `onTransition` handler `page.tsx` owns; no toast anywhere (section 8).
+ * `highlightedBookingId` is the sidebar badge's "go to the oldest" target:
+ * the card scrolls into view, takes focus and shows a STATIC ring until the
+ * page hands the id back as `null` (first manual interaction).
  */
-const STATUS_ACTION_LABELS: Record<BookingStatus, string> = {
-  CONFIRMED: "Confirmar",
-  CANCELLED: "Cancelar",
-  COMPLETED: "Completar",
-  PENDING: "Marcar pendiente", // unreachable via getValidNextStatuses; kept for exhaustiveness.
-};
+/** Micro-confirmation lifetime in the Agenda card (`09a` section 5.3). */
+const AGENDA_FEEDBACK_MS = 1500;
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -41,7 +48,8 @@ export function BookingAgendaView({
   userMap,
   resourceMap,
   serviceMap,
-  onStatusChanged,
+  onTransition,
+  highlightedBookingId,
 }: {
   /** Already filtered to the selected day by the caller (`page.tsx`,
    * via `lib/booking-lookups.ts#filterBookingsByDate`). */
@@ -49,7 +57,9 @@ export function BookingAgendaView({
   userMap: Map<string, UserDto>;
   resourceMap: Map<string, ResourceDto>;
   serviceMap: Map<string, ServiceDto>;
-  onStatusChanged: (booking: BookingDto) => void;
+  /** Shared optimistic transition handler (`page.tsx#handleTransition`). */
+  onTransition: BookingTransitionHandler;
+  highlightedBookingId: string | null;
 }) {
   if (bookings.length === 0) {
     return (
@@ -76,7 +86,8 @@ export function BookingAgendaView({
                 userMap={userMap}
                 resourceMap={resourceMap}
                 serviceMap={serviceMap}
-                onStatusChanged={onStatusChanged}
+                onTransition={onTransition}
+                isHighlighted={booking.id === highlightedBookingId}
               />
             ))}
           </div>
@@ -91,38 +102,40 @@ function BookingCard({
   userMap,
   resourceMap,
   serviceMap,
-  onStatusChanged,
+  onTransition,
+  isHighlighted,
 }: {
   booking: BookingDto;
   userMap: Map<string, UserDto>;
   resourceMap: Map<string, ResourceDto>;
   serviceMap: Map<string, ServiceDto>;
-  onStatusChanged: (booking: BookingDto) => void;
+  onTransition: BookingTransitionHandler;
+  isHighlighted: boolean;
 }) {
-  const [pendingStatus, setPendingStatus] = useState<BookingStatus | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const transition = useBookingTransition(booking, onTransition, AGENDA_FEEDBACK_MS);
+  const articleRef = useRef<HTMLElement>(null);
 
   const service = getServiceLabel(serviceMap, booking.serviceId);
   const nextStatuses = getValidNextStatuses(booking.status);
 
-  async function handleTransition(nextStatus: BookingStatus) {
-    setActionError(null);
-    setPendingStatus(nextStatus);
-    try {
-      const saved = await apiPatch<BookingDto>(`/api/bookings/${booking.id}`, { status: nextStatus });
-      onStatusChanged(saved);
-    } catch (err) {
-      // Inline per-card error (never a generic toast) — covers the 409 the
-      // backend's `isValidStatusTransition` returns if a stale/invalid
-      // transition slips through (task brief).
-      setActionError(isApiRequestError(err) ? err.message : "No se pudo actualizar el estado.");
-    } finally {
-      setPendingStatus(null);
-    }
-  }
+  // Landing from the sidebar badge (`09a` sections 4 and 10): centre the card,
+  // move keyboard/screen-reader focus to it (`tabIndex={-1}` is only set while
+  // highlighted), instant scroll under `prefers-reduced-motion: reduce`.
+  useEffect(() => {
+    if (!isHighlighted) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    articleRef.current?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+    articleRef.current?.focus({ preventScroll: true });
+  }, [isHighlighted]);
 
   return (
-    <article className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 shadow-sm">
+    <article
+      ref={articleRef}
+      tabIndex={isHighlighted ? -1 : undefined}
+      className={`flex flex-col gap-2 rounded-lg border border-border bg-card p-4 shadow-sm outline-none ${
+        isHighlighted ? "ring-2 ring-status-pending-foreground" : ""
+      }`}
+    >
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-medium tabular-nums text-ink">
           {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
@@ -143,28 +156,7 @@ function BookingCard({
         </p>
       </div>
 
-      {actionError && (
-        <p role="alert" className="text-xs text-status-cancelled">
-          {actionError}
-        </p>
-      )}
-
-      {nextStatuses.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-2">
-          {nextStatuses.map((status) => (
-            <Button
-              key={status}
-              type="button"
-              variant={status === "CANCELLED" ? "destructive" : "outline"}
-              size="sm"
-              disabled={pendingStatus !== null}
-              onClick={() => void handleTransition(status)}
-            >
-              {pendingStatus === status ? "…" : STATUS_ACTION_LABELS[status]}
-            </Button>
-          ))}
-        </div>
-      )}
+      <BookingTransitionActions bookingStatus={booking.status} nextStatuses={nextStatuses} transition={transition} />
     </article>
   );
 }

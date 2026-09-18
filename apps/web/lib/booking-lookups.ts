@@ -193,3 +193,51 @@ export const BOOKING_STATUS_CSS_VARS: Record<BookingStatus, { background: string
   CANCELLED: { background: "var(--status-cancelled)", foreground: "var(--status-cancelled-foreground)" },
   COMPLETED: { background: "var(--status-completed)", foreground: "var(--status-completed-foreground)" },
 };
+
+export interface BookingTransitionAction {
+  /** Visible button text. */
+  label: string;
+  /** Accessible name — always CONTAINS `label` (WCAG 2.5.3 "Label in Name")
+   * but says what the click does to the booking, since a screen reader hears
+   * a list of identical "Rechazar"/"Cancelar" buttons, one per card. */
+  accessibleName: string;
+  variant: "outline" | "destructive";
+  /** `true` when the click must go through the inline armed confirmation
+   * (`hooks/use-armed-confirmation.ts`) instead of firing immediately. */
+  requiresConfirmation: boolean;
+}
+
+/**
+ * Hito 9, Fase B (`09a` section 5.2): the button label depends on the
+ * ORIGIN status, not just the destination — rejecting a `PENDING` request
+ * (a customer still waiting for any answer) is a different act, with a
+ * different confirmation cost, than cancelling a `CONFIRMED` appointment
+ * that was already accepted. Replaces the single `STATUS_ACTION_LABELS`
+ * map `booking-agenda-view.tsx` used through Hito 7/8.
+ *
+ * `CONFIRMED -> CANCELLED` deliberately keeps a single click (no armed
+ * confirmation) — out of scope for this hito (`09a` sections 5.2 and 11.3).
+ */
+export function getTransitionAction(from: BookingStatus, to: BookingStatus): BookingTransitionAction {
+  if (from === "PENDING" && to === "CONFIRMED") {
+    return { label: "Confirmar", accessibleName: "Confirmar solicitud", variant: "outline", requiresConfirmation: false };
+  }
+  if (from === "PENDING" && to === "CANCELLED") {
+    return { label: "Rechazar", accessibleName: "Rechazar solicitud", variant: "destructive", requiresConfirmation: true };
+  }
+  if (from === "CONFIRMED" && to === "CANCELLED") {
+    return { label: "Cancelar", accessibleName: "Cancelar cita", variant: "destructive", requiresConfirmation: false };
+  }
+  if (from === "CONFIRMED" && to === "COMPLETED") {
+    return { label: "Completar", accessibleName: "Completar cita", variant: "outline", requiresConfirmation: false };
+  }
+  // Unreachable through `getValidNextStatuses`; kept total for exhaustiveness.
+  return { label: BOOKING_STATUS_LABELS[to], accessibleName: BOOKING_STATUS_LABELS[to], variant: "outline", requiresConfirmation: false };
+}
+
+/** Oldest-waiting-first ordering of `PENDING` requests: by `createdAt`
+ * ascending (the request that has waited longest for an answer, NOT the
+ * appointment that happens soonest — `09a` section 4). Pure, non-mutating. */
+export function sortPendingOldestFirst(bookings: readonly BookingDto[]): BookingDto[] {
+  return [...bookings].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+}

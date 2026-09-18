@@ -1,12 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { format, getDay, parse, startOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
-import { Calendar, dateFnsLocalizer, type CalendarView, type NavigateAction, type ToolbarProps } from "react-big-calendar";
+import {
+  Calendar,
+  dateFnsLocalizer,
+  type CalendarComponents,
+  type CalendarView,
+  type NavigateAction,
+  type ToolbarProps,
+} from "react-big-calendar";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import "./booking-calendar-view.css";
+import { BookingTransitionActions } from "@/components/dashboard/booking-transition-actions";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { useBookingTransition } from "@/hooks/use-booking-transition";
 import {
   BOOKING_STATUS_BADGE_CLASSNAMES,
   BOOKING_STATUS_CSS_VARS,
@@ -15,7 +24,7 @@ import {
   getServiceLabel,
   getUserName,
 } from "@/lib/booking-lookups";
-import type { BookingDto } from "@/types/booking";
+import type { BookingDto, BookingStatus, BookingTransitionHandler } from "@/types/booking";
 import type { ResourceDto } from "@/types/resource";
 import type { ServiceDto } from "@/types/service";
 import type { UserDto } from "@/types/user";
@@ -58,6 +67,27 @@ import type { UserDto } from "@/types/user";
  * (`BOOKING_STATUS_LABELS`/`BOOKING_STATUS_BADGE_CLASSNAMES` from
  * `lib/booking-lookups.ts`), restyled on the same design tokens as
  * everything else here.
+ *
+ * Hito 9, Fase B (`docs/hitos/09a_blueprint_design.md` section 6): the
+ * `HoverCard` of a `PENDING` booking (and ONLY of a `PENDING` one) gains
+ * "Confirmar"/"Rechazar" — the same `BookingTransitionActions` the Agenda
+ * card uses (same labels, same two-click armed reject, same optimistic
+ * repaint with honest revert). Because a `HoverCard` closes on `mouseleave`,
+ * the card is controlled (`open`/`onOpenChange`) and held open while a
+ * request is in flight and during the ~1.2s micro-confirmation, so the
+ * confirmation text can actually be read.
+ *
+ * Implementation note (load-bearing): the `event` renderer is a MODULE-LEVEL
+ * component fed through `CalendarViewContext`, not an inline arrow inside
+ * `components={{ ... }}` as before. An inline arrow gets a new identity on
+ * every render of this view, which makes React unmount/remount every event
+ * chip (and its HoverCard state) each time `bookings` changes — precisely
+ * what the optimistic repaint does, which would have closed the card
+ * mid-confirmation.
+ *
+ * Known limitation: Radix `HoverCard` opens on pointer hover only (it
+ * ignores touch, and its trigger here is a non-focusable `div`), so the new
+ * actions are mouse-only. The Agenda view is the keyboard/touch route.
  */
 const locales = { es };
 const localizer = dateFnsLocalizer({ format, parse, startOfWeek, getDay, locales });
@@ -105,6 +135,7 @@ export function BookingCalendarView({
   serviceMap,
   selectedDate,
   onSelectedDateChange,
+  onTransition,
 }: {
   /** The FULL loaded `Booking[]` (not date-filtered) — unlike the Agenda
    * view, the calendar handles its own date range internally (month/week/day)
@@ -119,8 +150,15 @@ export function BookingCalendarView({
    * Agenda view lands on the day the operator was just looking at. */
   selectedDate: Date;
   onSelectedDateChange: (date: Date) => void;
+  /** Shared optimistic transition handler (`page.tsx#handleTransition`). */
+  onTransition: BookingTransitionHandler;
 }) {
   const [view, setView] = useState<CalendarView>("week");
+
+  const contextValue = useMemo<CalendarViewContextValue>(
+    () => ({ view, userMap, resourceMap, serviceMap, onTransition }),
+    [view, userMap, resourceMap, serviceMap, onTransition],
+  );
 
   const events = useMemo<BookingCalendarEvent[]>(
     () =>
@@ -134,98 +172,181 @@ export function BookingCalendarView({
   );
 
   return (
-    <div className="core-reservas-calendar" style={{ height: "70vh" }}>
-      <Calendar<BookingCalendarEvent>
-        localizer={localizer}
-        culture="es"
-        messages={CALENDAR_MESSAGES}
-        events={events}
-        startAccessor="start"
-        endAccessor="end"
-        titleAccessor="title"
-        view={view}
-        views={CALENDAR_VIEWS}
-        date={selectedDate}
-        onNavigate={(newDate) => onSelectedDateChange(newDate)}
-        onView={(newView) => setView(newView)}
-        min={new Date(1970, 0, 1, 7, 0)}
-        max={new Date(1970, 0, 1, 21, 0)}
-        step={30}
-        timeslots={2}
-        style={{ height: "100%" }}
-        eventPropGetter={(event) => {
-          const colors = BOOKING_STATUS_CSS_VARS[event.booking.status];
-          return { style: { backgroundColor: colors.background, color: colors.foreground } };
-        }}
-        components={{
-          toolbar: RestyledToolbar,
-          event: ({ event }) => {
-            const service = getServiceLabel(serviceMap, event.booking.serviceId);
-            const clientName = getUserName(userMap, event.booking.userId);
-            const resourceName = getResourceName(resourceMap, event.booking.resourceId);
-            return (
-              <HoverCard openDelay={150} closeDelay={100}>
-                <HoverCardTrigger asChild>
-                  {/* `min-w-0` is required here: these are flex ITEMS inside
-                      `.crc-event` (`display:flex; flex-direction:column` in
-                      booking-calendar-view.css), and flex items default to
-                      `min-width:auto` (their own content's intrinsic width) —
-                      without `min-w-0` a `truncate` child can never actually
-                      shrink below its text's natural width, so the ellipsis
-                      never engages. `leading-tight` keeps each line's own
-                      height tight, which is what was overflowing the
-                      (often very short, 15-30 min) event block vertically. */}
-                  <div className="crc-event min-w-0">
-                    <span className="crc-event-title min-w-0 truncate leading-tight">{clientName}</span>
-                    {/* Founder's second polish round (post-Tanda-3 closeout,
-                        `hito7-tanda3-polish-round2`): Día/Semana show ONLY the
-                        client name — the resource/service subtitle line must be
-                        absent from the DOM entirely in those two views, not just
-                        CSS-hidden, since a hidden-but-present flex child still
-                        participates in the flex layout `min-height:auto` sizing
-                        this same file's Tanda-3-closeout comment (further down,
-                        `booking-calendar-view.css`) documents as the root cause
-                        of the earlier overflow bug — keeping it mounted-but-hidden
-                        here would silently reopen that risk for very short
-                        bookings. Month view is untouched (already accepted,
-                        no overflow there): both lines still render. The full
-                        client/service/resource/time/status detail remains
-                        available via the `HoverCard` in all three views. */}
-                    {view === "month" && (
-                      <span className="crc-event-subtitle min-w-0 truncate leading-tight">
-                        {resourceName} · {service.name}
-                      </span>
-                    )}
-                  </div>
-                </HoverCardTrigger>
-                <HoverCardContent>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-ink">{clientName}</p>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${BOOKING_STATUS_BADGE_CLASSNAMES[event.booking.status]}`}
-                      >
-                        {BOOKING_STATUS_LABELS[event.booking.status]}
-                      </span>
-                    </div>
-                    <p className="text-xs text-ink-muted">
-                      {service.name}
-                      {service.price !== null && <span> · {service.price.toFixed(2)}</span>}
-                    </p>
-                    <p className="text-xs text-ink-muted">{resourceName}</p>
-                    <p className="text-sm font-medium tabular-nums text-ink">
-                      {formatTime(event.booking.startTime)} – {formatTime(event.booking.endTime)}
-                    </p>
-                  </div>
-                </HoverCardContent>
-              </HoverCard>
-            );
-          },
-        }}
-      />
-    </div>
+    <CalendarViewContext.Provider value={contextValue}>
+      <div className="core-reservas-calendar" style={{ height: "70vh" }}>
+        <Calendar<BookingCalendarEvent>
+          localizer={localizer}
+          culture="es"
+          messages={CALENDAR_MESSAGES}
+          events={events}
+          startAccessor="start"
+          endAccessor="end"
+          titleAccessor="title"
+          view={view}
+          views={CALENDAR_VIEWS}
+          date={selectedDate}
+          onNavigate={(newDate) => onSelectedDateChange(newDate)}
+          onView={(newView) => setView(newView)}
+          min={new Date(1970, 0, 1, 7, 0)}
+          max={new Date(1970, 0, 1, 21, 0)}
+          step={30}
+          timeslots={2}
+          style={{ height: "100%" }}
+          eventPropGetter={(event) => {
+            const colors = BOOKING_STATUS_CSS_VARS[event.booking.status];
+            return { style: { backgroundColor: colors.background, color: colors.foreground } };
+          }}
+          components={CALENDAR_COMPONENTS}
+        />
+      </div>
+    </CalendarViewContext.Provider>
   );
 }
+
+interface CalendarViewContextValue {
+  view: CalendarView;
+  userMap: Map<string, UserDto>;
+  resourceMap: Map<string, ResourceDto>;
+  serviceMap: Map<string, ServiceDto>;
+  onTransition: BookingTransitionHandler;
+}
+
+const CalendarViewContext = createContext<CalendarViewContextValue | null>(null);
+
+/** HoverCard micro-confirmation lifetime (`09a` section 6: ~1.2s). */
+const HOVERCARD_FEEDBACK_MS = 1200;
+
+/** A `PENDING` booking offers exactly these two decisions (`09a` section 6);
+ * every other status shows the HoverCard read-only, as before Hito 9. */
+const PENDING_DECISIONS: readonly BookingStatus[] = ["CONFIRMED", "CANCELLED"];
+const NO_DECISIONS: readonly BookingStatus[] = [];
+
+/** One event chip + its controlled HoverCard. See the file-level doc comment
+ * for why it is module-level and context-fed, and why `open` is controlled. */
+function CalendarEventContent({ event }: { event: BookingCalendarEvent }) {
+  const context = useContext(CalendarViewContext);
+  if (!context) {
+    throw new Error("CalendarEventContent must render inside <BookingCalendarView>.");
+  }
+  const { view, userMap, resourceMap, serviceMap, onTransition } = context;
+  const { booking } = event;
+
+  const [open, setOpen] = useState(false);
+  // Counts pointer presence over trigger+content, so when a hold ends we know
+  // whether to close (pointer already left) or stay (still hovering).
+  const pointerInsideRef = useRef(0);
+  const onPointerEnter = useCallback(() => {
+    pointerInsideRef.current += 1;
+  }, []);
+  const onPointerLeave = useCallback(() => {
+    pointerInsideRef.current = Math.max(0, pointerInsideRef.current - 1);
+  }, []);
+
+  const closeIfPointerOutside = useCallback(() => {
+    if (pointerInsideRef.current <= 0) setOpen(false);
+  }, []);
+  const handleFeedbackEnd = useCallback(() => setOpen(false), []);
+
+  const transition = useBookingTransition(
+    booking,
+    onTransition,
+    HOVERCARD_FEEDBACK_MS,
+    handleFeedbackEnd,
+    closeIfPointerOutside,
+  );
+  const { clearError } = transition;
+  const holdOpen = transition.inFlight || transition.feedback !== null;
+
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (!next && holdOpen) return;
+      setOpen(next);
+      if (!next) clearError();
+    },
+    [holdOpen, clearError],
+  );
+
+  const service = getServiceLabel(serviceMap, booking.serviceId);
+  const clientName = getUserName(userMap, booking.userId);
+  const resourceName = getResourceName(resourceMap, booking.resourceId);
+  const showActions =
+    booking.status === "PENDING" || transition.inFlight || transition.feedback !== null || transition.error !== null;
+
+  return (
+    <HoverCard openDelay={150} closeDelay={100} open={open || holdOpen} onOpenChange={handleOpenChange}>
+      <HoverCardTrigger asChild>
+        {/* `min-w-0` is required here: these are flex ITEMS inside
+            `.crc-event` (`display:flex; flex-direction:column` in
+            booking-calendar-view.css), and flex items default to
+            `min-width:auto` (their own content's intrinsic width) —
+            without `min-w-0` a `truncate` child can never actually
+            shrink below its text's natural width, so the ellipsis
+            never engages. `leading-tight` keeps each line's own
+            height tight, which is what was overflowing the
+            (often very short, 15-30 min) event block vertically. */}
+        <div className="crc-event min-w-0" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+          <span className="crc-event-title min-w-0 truncate leading-tight">{clientName}</span>
+          {/* Founder's second polish round (post-Tanda-3 closeout,
+              `hito7-tanda3-polish-round2`): Día/Semana show ONLY the
+              client name — the resource/service subtitle line must be
+              absent from the DOM entirely in those two views, not just
+              CSS-hidden, since a hidden-but-present flex child still
+              participates in the flex layout `min-height:auto` sizing
+              this same file's Tanda-3-closeout comment (further down,
+              `booking-calendar-view.css`) documents as the root cause
+              of the earlier overflow bug — keeping it mounted-but-hidden
+              here would silently reopen that risk for very short
+              bookings. Month view is untouched (already accepted,
+              no overflow there): both lines still render. The full
+              client/service/resource/time/status detail remains
+              available via the `HoverCard` in all three views. */}
+          {view === "month" && (
+            <span className="crc-event-subtitle min-w-0 truncate leading-tight">
+              {resourceName} · {service.name}
+            </span>
+          )}
+        </div>
+      </HoverCardTrigger>
+      <HoverCardContent onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate text-sm font-semibold text-ink">{clientName}</p>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${BOOKING_STATUS_BADGE_CLASSNAMES[booking.status]}`}
+            >
+              {BOOKING_STATUS_LABELS[booking.status]}
+            </span>
+          </div>
+          <p className="text-xs text-ink-muted">
+            {service.name}
+            {service.price !== null && <span> · {service.price.toFixed(2)}</span>}
+          </p>
+          <p className="text-xs text-ink-muted">{resourceName}</p>
+          <p className="text-sm font-medium tabular-nums text-ink">
+            {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
+          </p>
+          {showActions && (
+            <div className="border-t border-border pt-3">
+              <BookingTransitionActions
+                bookingStatus={booking.status}
+                nextStatuses={booking.status === "PENDING" ? PENDING_DECISIONS : NO_DECISIONS}
+                transition={transition}
+              />
+            </div>
+          )}
+        </div>
+      </HoverCardContent>
+    </HoverCard>
+  );
+}
+
+/** Module-level and referentially stable on purpose — see the file-level doc
+ * comment (an inline `components` object remounts every event chip on each
+ * render). */
+const CALENDAR_COMPONENTS: CalendarComponents<BookingCalendarEvent> = {
+  toolbar: RestyledToolbar,
+  event: CalendarEventContent,
+};
 
 /** Replaces rbc's default `.rbc-toolbar` (three bare `<button>`s + a plain
  * label) with markup styled from this app's design tokens — the founder's

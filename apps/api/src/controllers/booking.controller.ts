@@ -55,9 +55,12 @@ export async function getBookingById(req: Request, res: Response<ApiSuccessRespo
   res.status(200).json({ success: true, data: booking });
 }
 
-/** PATCH /api/bookings/:id — body only accepts `{ status }`; enforces the
- * `Booking` status state machine (see `src/validation/booking.rules.ts`).
- * 404 if the id belongs to another tenant. */
+/** PATCH /api/bookings/:id — body only accepts `{ status, expectedStatus }`,
+ * BOTH required (`expectedStatus` = the status the caller's UI showed; a
+ * missing/invalid one is a `400`). `409` if `expectedStatus` is stale (the
+ * message names the real status) or the transition is not allowed by the
+ * `Booking` state machine (see `src/validation/booking.rules.ts`). 404 if the
+ * id belongs to another tenant. */
 export async function updateBookingStatus(req: Request, res: Response<ApiSuccessResponse<Booking>>): Promise<void> {
   const { tenantId } = getAuth(req);
   const input = req.body as UpdateBookingInput;

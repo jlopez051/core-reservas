@@ -40,11 +40,12 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   `GET/PATCH /:id` devuelven `404` si el `User` pertenece a otro tenant.
   Ver `docs/hitos/04_user_booking_crud.md` y `docs/hitos/05_auth_rbac.md`.
 - `/api/bookings` (Hito 4, auth en Hito 5) — CRUD de `Booking` **sin
-  `DELETE` físico** (cancelar es `PATCH { status: 'CANCELLED' }`): `POST`,
+  `DELETE` físico** (cancelar es `PATCH { status: 'CANCELLED', expectedStatus: <estado que la UI mostraba> }`): `POST`,
   `GET` (list, scoped por `req.auth.tenantId` — cualquier `?tenantId=` en
   la query se ignora — + `resourceId`/`userId`/`status` opcionales), `GET
-  /:id`, `PATCH /:id` (solo `{ status }`, máquina de estados estricta —
-  ver doc de cierre). Valida que `User`/`Resource`/`Service` existan y
+  /:id`, `PATCH /:id` (solo `{ status, expectedStatus }`, AMBOS obligatorios
+  — sin `expectedStatus` es `400 VALIDATION_ERROR` —, máquina de estados
+  estricta — ver doc de cierre y el bullet «`expectedStatus`» más abajo). Valida que `User`/`Resource`/`Service` existan y
   pertenezcan al mismo `tenantId` (404 uniforme para "no existe" y "existe
   en otro tenant"), que `Resource`/`Service` estén activos (409 si no), y
   anti-solapes a nivel de aplicación dentro de un `prisma.$transaction`
@@ -143,6 +144,21 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   pendiente de una prueba de entrega real (bloqueado en dominio/dirección
   de prueba a confirmar por el founder).
 
+- **`PATCH /api/bookings/:id` exige `expectedStatus`** (Hito 9, `docs/hitos/09e_expected_status.md`,
+  cambio de contrato aprobado explícitamente por el founder). `updateBookingSchema` (`.strict()`)
+  requiere `{ status, expectedStatus }`; `expectedStatus` es el estado que la UI del Operator MOSTRABA
+  al decidir. `booking.service.ts#updateBookingStatus` comprueba, todo antes de escribir: (1) la
+  reserva existe en el tenant (`404`); (2) `expectedStatus === estado real` — si no, `409 CONFLICT`
+  con mensaje que nombra el estado real, sin escribir y sin email; (3) `expectedStatus -> status`
+  válido según `booking.rules.ts` (tabla sin cambios; si no, `409 "Invalid status transition"`);
+  (4) escritura como compare-and-swap atómico (`bookingRepository.updateStatus(id, expectedStatus,
+  status)` = `updateMany WHERE id AND status = expectedStatus`) — `null` (perdió la carrera
+  lectura/escritura) también da `409`. Así un Operator nunca sobrescribe a ciegas la decisión de
+  otro (p.ej. "Rechazar" sobre una tarjeta obsoleta de una cita que otro ya confirmó). El email al
+  cliente final sigue disparándose solo tras `PENDING -> CONFIRMED`/`PENDING -> CANCELLED` exitosas
+  (se evalúa contra `expectedStatus`, que el CAS acaba de probar que era el estado real). Cualquier
+  cliente nuevo del `PATCH` (p.ej. un futuro flujo admin del bot) DEBE enviar `expectedStatus`.
+
 ## Flujo de una request (Tenant / Resource / Service / User / Booking / Operator)
 
 ```
@@ -179,7 +195,7 @@ y "existe en otro tenant", ver doc de Hito 4), que `Resource`/`Service`
 estén `isActive`, y ejecuta el anti-solapes dentro de
 `bookingRepository.transaction()` (envuelve `prisma.$transaction`,
 manteniendo el import de `@prisma/client` confinado al repositorio). Su
-`PATCH` solo acepta `{ status }` y pasa por una máquina de estados
+`PATCH` solo acepta `{ status, expectedStatus }` y pasa por una máquina de estados
 estricta (`validation/booking.rules.ts#isValidStatusTransition`) — ver
 `docs/hitos/04_user_booking_crud.md` para el diagrama completo y la
 condición de carrera conocida/aceptada del anti-solapes.

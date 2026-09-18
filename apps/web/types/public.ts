@@ -75,6 +75,12 @@ export interface CreatePublicBookingRequest {
   resourceId: string;
   serviceId: string;
   startTime: string;
+  /** Hito 9, Fase B — third, OPTIONAL datum (`createPublicBookingSchema.email`,
+   * `z.string().email().optional()`): the key must be OMITTED entirely when
+   * the customer leaves the field blank — an empty string would fail the
+   * server's email validation with `400`, unlike an absent key. Keeps the
+   * portal's "solo 2 datos" promise intact (`09b` section 0.2). */
+  email?: string;
   /** Honeypot — must always be sent, always empty for a real human
    * submission (hidden field, never touched). See
    * `components/public/honeypot-field.tsx`. */

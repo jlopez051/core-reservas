@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { useCan } from "@/hooks/use-can";
+import { usePendingBookings } from "@/lib/pending-bookings-context";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 
 /**
@@ -41,6 +42,17 @@ import { LogoutButton } from "@/components/dashboard/logout-button";
  * So `TENANT_STAFF` CAN read `/settings` (a real, honest read-only view of
  * the tenant's branding) — only the "Guardar" control is disabled, inside
  * `app/(dashboard)/settings/page.tsx`, not the nav item.
+ *
+ * Hito 9, Fase B (`docs/hitos/09a_blueprint_design.md` section 4): the
+ * `Dashboard` item carries an ACTIONABLE badge with the tenant-wide count of
+ * `PENDING` requests (never day-scoped, unlike the `/` KPI card). The badge
+ * is its own `<Link>` (a link nested inside the item's link would be invalid
+ * HTML) to `/?booking=<id of the OLDEST pending request>` — oldest by
+ * `createdAt`, i.e. the customer who has waited longest for an answer — so
+ * the page lands on that day and highlights that card. `count === 0` renders
+ * NOTHING (no "0", no empty circle: "cero UI muerta", `08d` section 7.1).
+ * Data comes from `lib/pending-bookings-context.tsx`, the same source the
+ * Agenda/Calendario actions update optimistically.
  */
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", adminOnly: false },
@@ -84,6 +96,7 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const isAdmin = useCan("TENANT_ADMIN");
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const { count: pendingCount, oldest: oldestPending } = usePendingBookings();
 
   return (
     <aside
@@ -130,22 +143,27 @@ export function DashboardSidebar({
       <nav aria-label="Principal" className="flex-1 space-y-1 px-2 py-3">
         {visibleNavItems.map((item) => {
           const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const showPendingBadge = item.href === "/" && pendingCount > 0 && oldestPending !== null;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                collapsed && "justify-center",
+            <div key={item.href} className="relative">
+              <Link
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  isActive
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  collapsed && "justify-center",
+                )}
+              >
+                <span aria-hidden="true">•</span>
+                {!collapsed && <span>{item.label}</span>}
+              </Link>
+              {showPendingBadge && (
+                <SidebarPendingBadge count={pendingCount} oldestBookingId={oldestPending.id} collapsed={collapsed} />
               )}
-            >
-              <span aria-hidden="true">•</span>
-              {!collapsed && <span>{item.label}</span>}
-            </Link>
+            </div>
           );
         })}
       </nav>
@@ -155,6 +173,46 @@ export function DashboardSidebar({
         <LogoutButton />
       </div>
     </aside>
+  );
+}
+
+/**
+ * Amber (`--status-pending`, the fixed system token — no new color) count of
+ * pending requests, linking to the oldest one. Expanded: vertically centred
+ * at the item's right edge. Collapsed (labels hidden): a small overlay on the
+ * item's top-right corner, so the urgency signal never depends on the
+ * sidebar being expanded (`09a` section 4).
+ *
+ * Size: `min-h-6 min-w-6` (24px) rather than the blueprint's 20px minimum —
+ * WCAG 2.5.8 (AA) sets 24x24 CSS px as the minimum pointer target for a link.
+ * Accessible name: the visible digits are `aria-hidden` and an `sr-only`
+ * phrase gives the whole meaning ("5 solicitudes pendientes de
+ * confirmación"), so a screen reader never announces a bare "5".
+ */
+function SidebarPendingBadge({
+  count,
+  oldestBookingId,
+  collapsed,
+}: {
+  count: number;
+  oldestBookingId: string;
+  collapsed: boolean;
+}) {
+  const label =
+    count === 1
+      ? "1 solicitud pendiente de confirmación. Ir a la más antigua."
+      : `${count} solicitudes pendientes de confirmación. Ir a la más antigua.`;
+  return (
+    <Link
+      href={`/?booking=${encodeURIComponent(oldestBookingId)}`}
+      className={cn(
+        "absolute flex min-h-6 min-w-6 items-center justify-center rounded-full bg-status-pending px-1.5 text-xs font-semibold tabular-nums text-status-pending-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        collapsed ? "-top-0.5 -right-0.5" : "top-1/2 right-2 -translate-y-1/2",
+      )}
+    >
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">{label}</span>
+    </Link>
   );
 }
 

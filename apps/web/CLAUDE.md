@@ -122,6 +122,61 @@ implementación.
   ni monta `<SessionProvider>`, manteniendo el aislamiento de sesión que da por construcción la
   separación de route groups de Next.js App Router.
 
+## Hito 9, Fase B — triaje de reservas `PENDING` (dashboard) + email opcional (portal)
+
+Implementa `docs/hitos/09a_blueprint_design.md` (secciones 4-8) y el copy de
+`docs/hitos/09b_blueprint_marketing.md` §0.2 sobre el backend de `docs/hitos/09c_fase_a_backend.md`.
+Detalle, decisiones, desviaciones y verificación en `docs/hitos/09d_fase_b_frontend.md`. Cero
+dependencias, endpoints ni tokens de color nuevos.
+
+- **Estado compartido de pendientes:** `lib/pending-bookings-context.tsx`
+  (`PendingBookingsProvider` en `app/(dashboard)/layout.tsx`, `usePendingBookings()`). Una sola
+  lista `PENDING` del tenant, sondeo de 30 s solo con la pestaña visible (+ refresco inmediato al
+  volver a la pestaña), se detiene ante `401`/`403`. `markResolved(id)` quita la reserva de forma
+  optimista y devuelve un `rollback`; un contador de "época" descarta respuestas de sondeo
+  anteriores a un cambio local (evita que una lectura vieja "resucite" una reserva ya resuelta).
+- **Manejador único de transiciones:** `app/(dashboard)/page.tsx#handleTransition`
+  (`BookingTransitionHandler`, `types/booking.ts`). Optimista: repinta → `PATCH` → OK: copia del
+  servidor; fallo: revierte al snapshot (solo si la fila aún lleva NUESTRO estado optimista) y
+  restaura el badge; `409`: además relee `GET /api/bookings/:id` y muestra el estado REAL. Nunca
+  lanza; devuelve `BookingTransitionResult`. Sin logs (sin PII).
+- **UI compartida Agenda/Calendario:** `components/dashboard/booking-transition-actions.tsx` +
+  hooks `hooks/use-booking-transition.ts` (in-flight/error/micro-confirmación, vive en el PADRE
+  para sobrevivir al desmontaje de la fila de botones) y `hooks/use-armed-confirmation.ts`
+  (armado de 2 clics: 5 s, `Escape`, `focusin` fuera). Etiquetas por estado de ORIGEN en
+  `lib/booking-lookups.ts#getTransitionAction`: `PENDING -> CANCELLED` = "Rechazar" (con armado),
+  `CONFIRMED -> CANCELLED` = "Cancelar" (1 clic, fuera de alcance según `09a` §11.3). La
+  micro-confirmación solo aparece TRAS la respuesta OK del servidor (nunca antes).
+- **Calendario:** el renderizador de evento es un componente de MÓDULO alimentado por contexto
+  (`CalendarViewContext`), no una flecha inline en `components={{...}}` — una flecha inline cambia de
+  identidad en cada render y remonta todos los chips (y su HoverCard) con cada repintado optimista.
+  El HoverCard está controlado y se mantiene abierto durante el vuelo y la micro-confirmación
+  (1,2 s). Limitación conocida: Radix `HoverCard` solo abre con el puntero (ignora táctil y el
+  trigger no es enfocable), así que las acciones del Calendario son solo ratón; la Agenda es la vía
+  de teclado/táctil.
+- **Sidebar:** badge ámbar (`--status-pending`) en el ítem "Dashboard", enlace propio (un `<Link>`
+  anidado sería HTML inválido) a `/?booking=<id>` de la PENDING más antigua por `createdAt`;
+  `count === 0` no renderiza nada; colapsado = insignia superpuesta; objetivo mínimo 24x24 px.
+  `page.tsx` consume el parámetro (salto de día, cambio a Agenda, `ring-2` estático hasta la
+  primera interacción manual, foco programático) y lo limpia con `router.replace("/", {scroll:false})`.
+  `useSearchParams` va bajo `<Suspense>`.
+- **KPI:** "Pendientes de confirmación" -> "Pendientes de hoy"/"Pendientes de este día" (sigue
+  acotado al día; el badge es el global).
+- **Portal (Paso 3):** campo "Tu email (opcional)" con la microcopy exacta de `09b` §0.2. Nunca
+  obligatorio; formato validado SOLO si se rellena, con el mismo patrón que `z.string().email()` del
+  backend (`lib/email-format.ts`, sin importar `zod` al bundle del portal). La clave `email` se
+  OMITE del body si está vacía (un `""` daría `400`). `UserDto.email: string | null`.
+- **Regla:** cualquier nueva acción de estado sobre una `Booking` debe pasar por
+  `handleTransition`, nunca un `apiPatch` suelto en una vista.
+- **`expectedStatus` obligatorio en el `PATCH` (`docs/hitos/09e_expected_status.md`):**
+  `handleTransition` es el ÚNICO llamador del `PATCH /api/bookings/:id` (auditado por grep: Agenda,
+  HoverCard del Calendario y `use-booking-transition` pasan todos por él; `booking-form-dialog` solo
+  hace `POST`, y el módulo de clientes solo toca `/api/users`). Envía
+  `{ status: nextStatus, expectedStatus: booking.status }` (tipo `BookingStatusUpdatePayload`,
+  `types/booking.ts`), donde `booking` es la fila que la vista renderizó — el estado que el operador
+  VIO, nunca uno releído justo antes de enviar (eso anularía la protección). Ante `409` el
+  comportamiento no cambia (relee `GET /api/bookings/:id`, muestra el estado real, sin toast).
+
 ## Pendiente / fuera de alcance de Hito 6
 
 - Cualquier pantalla de negocio (reservas, recursos, servicios, usuarios,

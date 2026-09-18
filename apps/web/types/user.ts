@@ -19,6 +19,13 @@ export interface UserDto {
    * a body containing `phoneNumber` is rejected with `400` because
    * `updateUserSchema` is `.strict()` (`apps/api/src/schemas/user.schema.ts`). */
   phoneNumber: string;
+  /** Hito 9, Fase A/B — optional contact email the end customer may leave in
+   * the public portal's Paso 3 (`User.email String?` in
+   * `prisma/schema.prisma`, nullable, not unique). `null` when never given.
+   * PII: never log it (root `CLAUDE.md` section 4). Read-only in this UI —
+   * `PATCH /api/users/:id` accepts it (`updateUserSchema`) but no screen
+   * edits it yet. */
+  email: string | null;
   /** ISO 8601 string — `Date` serializes to this over JSON. */
   createdAt: string;
 }

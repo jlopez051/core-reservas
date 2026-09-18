@@ -13,11 +13,20 @@ import { isEndAfterStart } from "../validation/booking.rules";
  * 4.6.5 API actually installed in this repo — see `node_modules/zod/v4/classic/schemas.d.ts`)
  * accepts the Prisma-generated TS enum object directly.
  *
- * `updateBookingSchema` is `.strict()` and only accepts `status` — no other
- * `Booking` field (`startTime`, `endTime`, `resourceId`, etc.) is editable
- * via `PATCH` in this hito (founder decision: reschedule = cancel + create
- * a new booking). A body containing any other field is rejected with
+ * `updateBookingSchema` is `.strict()` and only accepts `status` plus the
+ * REQUIRED `expectedStatus` — no other `Booking` field (`startTime`,
+ * `endTime`, `resourceId`, etc.) is editable via `PATCH` in this hito
+ * (founder decision: reschedule = cancel + create a new booking). A body
+ * containing any other field, or lacking `expectedStatus`, is rejected with
  * `400 VALIDATION_ERROR` by `validateBody`.
+ *
+ * Hito 9, `expectedStatus` (founder-mandated): the status the caller's UI
+ * was SHOWING when the operator decided. It is the base of the
+ * compare-and-swap in `booking.service.ts#updateBookingStatus`, so one
+ * operator can never blindly overwrite another operator's decision (e.g.
+ * "Rechazar" on a stale card of a booking someone else already confirmed).
+ * Deliberately required, with no default: a client that does not state
+ * what it saw cannot be protected.
  *
  * `tenantId` is deliberately NOT a field on `createBookingSchema` (Hito 5):
  * the acting Operator's own `tenantId` (from `req.auth`) is always the
@@ -43,6 +52,10 @@ export const createBookingSchema = z
 export const updateBookingSchema = z
   .object({
     status: z.enum(BookingStatus, "status must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED."),
+    expectedStatus: z.enum(
+      BookingStatus,
+      "expectedStatus is required and must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED.",
+    ),
   })
   .strict();
 

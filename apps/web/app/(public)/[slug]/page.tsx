@@ -53,6 +53,7 @@ export default function PublicPortalPage() {
   const [contactValues, setContactValues] = useState<ContactFormValues>({
     name: "",
     phoneNumber: "",
+    email: "",
     website: "",
   });
 
@@ -121,12 +122,17 @@ export default function PublicPortalPage() {
     setSubmitError(null);
     setSubmitErrorCode(null);
 
+    // `email` is OPTIONAL (Hito 9, Fase B): the key is omitted entirely when
+    // blank — an empty string would fail the backend's `z.string().email()`
+    // with `400`, unlike an absent key.
+    const email = values.email.trim();
     const payload: CreatePublicBookingRequest = {
       name: values.name,
       phoneNumber: values.phoneNumber,
       resourceId: effectiveResourceId,
       serviceId: service.id,
       startTime: slotToIsoStartTime(selectedSlot),
+      ...(email.length > 0 ? { email } : {}),
       website: values.website,
     };
 

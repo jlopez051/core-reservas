@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentOperator, getTenantBranding } from "@/lib/api-server";
 import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
+import { PendingBookingsProvider } from "@/lib/pending-bookings-context";
 import { SessionProvider } from "@/lib/session-context";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 
@@ -45,10 +46,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   return (
     <SessionProvider operator={operator}>
-      <div style={brandStyle} className="flex h-svh w-full">
-        <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} logoUrl={tenant?.logoUrl ?? null} />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
-      </div>
+      {/* Hito 9, Fase B: one tenant-wide `PENDING` list shared by the sidebar
+          badge and the `/` Agenda/Calendario actions (`lib/pending-bookings-context.tsx`). */}
+      <PendingBookingsProvider>
+        <div style={brandStyle} className="flex h-svh w-full">
+          <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} logoUrl={tenant?.logoUrl ?? null} />
+          <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        </div>
+      </PendingBookingsProvider>
     </SessionProvider>
   );
 }

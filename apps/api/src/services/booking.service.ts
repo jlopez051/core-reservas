@@ -100,42 +100,70 @@ export const bookingService = {
 
   /**
    * Applies the `Booking.status` state machine (see
-   * `src/validation/booking.rules.ts`). Any transition not explicitly
-   * allowed — including any transition out of the terminal `CANCELLED`/
-   * `COMPLETED` states, or repeating one already applied — is rejected
-   * with `409 CONFLICT` ("invalid status transition"), not `400`: the
-   * request body is well-formed (a valid `BookingStatus` value), it just
-   * conflicts with the booking's current state.
+   * `src/validation/booking.rules.ts`) on top of a mandatory optimistic
+   * concurrency check (Hito 9, `expectedStatus`, founder-mandated: an
+   * Operator can never blindly overwrite another Operator's decision).
    *
-   * Hito 9, Fase A: the actual write is now a compare-and-swap
-   * (`bookingRepository.updateStatus`, see its doc comment) — a `null`
-   * return means a second Operator's `PATCH` already changed this
-   * booking's status between this method's read (above) and its write,
-   * even though THIS request's own transition looked valid against its
-   * own (now-stale) read. That also gets `409 CONFLICT`, with a message
-   * that lets an Operator tell the two `409` cases apart.
+   * Order of checks, all before any write:
+   * 1. Booking exists in `tenantId` (`404`, uniform).
+   * 2. `input.expectedStatus` equals the booking's REAL current status —
+   *    otherwise `409 CONFLICT` whose message names the real status. Nothing
+   *    is written and no email is sent.
+   * 3. `expectedStatus -> status` is allowed by the state machine (the table
+   *    in `booking.rules.ts`, unchanged). Any transition not explicitly
+   *    allowed — including any transition out of the terminal `CANCELLED`/
+   *    `COMPLETED` states, or repeating one already applied — is rejected
+   *    with `409 CONFLICT` ("invalid status transition"), not `400`: the
+   *    request body is well-formed, it just conflicts with the booking's
+   *    state.
+   * 4. The write is a compare-and-swap on `expectedStatus`
+   *    (`bookingRepository.updateStatus`, atomic `UPDATE ... WHERE id AND
+   *    status = expectedStatus`): a `null` return means another write
+   *    changed the status between check 2 and this write (the read/write
+   *    race, e.g. two simultaneous `PATCH`es with the same `expectedStatus`
+   *    — exactly one wins). That also gets `409 CONFLICT` naming the real
+   *    status.
+   *
+   * @param tenantId - Acting Operator's tenant (from `req.auth`).
+   * @param id - `Booking.id`.
+   * @param input - `{ status, expectedStatus }`: target status and the
+   *   status the caller's UI showed when the Operator decided.
+   * @returns The updated booking.
+   * @throws NotFoundError when the booking does not exist in `tenantId`.
+   * @throws ConflictError when `expectedStatus` is stale, the transition is
+   *   invalid, or the compare-and-swap lost a race.
    */
   async updateBookingStatus(tenantId: string, id: string, input: UpdateBookingInput): Promise<Booking> {
     const current = await findOwnBookingOrThrow(tenantId, id);
 
-    if (!isValidStatusTransition(current.status, input.status)) {
+    if (current.status !== input.expectedStatus) {
+      throw new ConflictError(staleStatusMessage(id, input.expectedStatus, current.status));
+    }
+
+    if (!isValidStatusTransition(input.expectedStatus, input.status)) {
       throw new ConflictError(
-        `Invalid status transition: '${current.status}' -> '${input.status}'.`,
+        `Invalid status transition: '${input.expectedStatus}' -> '${input.status}'.`,
       );
     }
 
-    const updated = await bookingRepository.updateStatus(id, current.status, input.status);
+    const updated = await bookingRepository.updateStatus(id, input.expectedStatus, input.status);
     if (!updated) {
+      // Lost the read/write race. Re-read (best effort) so the message can
+      // still name the real status; fall back to a generic wording if the
+      // row somehow vanished.
+      const actual = await bookingRepository.findById(id);
       throw new ConflictError(
-        `Booking '${id}' is no longer in status '${current.status}' — another operator likely already acted on it.`,
+        actual
+          ? staleStatusMessage(id, input.expectedStatus, actual.status)
+          : `Booking '${id}' is no longer in status '${input.expectedStatus}' — another operator likely already acted on it.`,
       );
     }
 
     // Hito 9, Fase A — customer-facing status notification, fire-and-forget
     // (`void`, never awaited): ONLY for the two transitions the founder
     // explicitly approved (2026-09-18, point 3) — PENDING -> CONFIRMED and
-    // PENDING -> CANCELLED, compared against `current.status` (the value
-    // read BEFORE this write), never for CONFIRMED -> CANCELLED or
+    // PENDING -> CANCELLED, compared against `input.expectedStatus` (the value
+    // the compare-and-swap just proved was the real one BEFORE this write), never for CONFIRMED -> CANCELLED or
     // CONFIRMED -> COMPLETED. Deliberately passes bare ids, not pre-fetched
     // entities: unlike `public-booking.service.ts#createPublicBooking`
     // (Fase 4), which already had `tenant`/`service`/`customer` in hand for
@@ -146,7 +174,7 @@ export const bookingService = {
     // where those reads happen instead (inside the same try/catch that
     // already guarantees this never throws).
     if (
-      current.status === BookingStatus.PENDING &&
+      input.expectedStatus === BookingStatus.PENDING &&
       (input.status === BookingStatus.CONFIRMED || input.status === BookingStatus.CANCELLED)
     ) {
       void notificationService.sendBookingStatusUpdateNotification({
@@ -163,6 +191,13 @@ export const bookingService = {
     return updated;
   },
 };
+
+/** Message for a stale `expectedStatus` (`409`): names the REAL status so
+ * the caller can re-sync without another round trip. Ids/statuses only, no
+ * PII. */
+function staleStatusMessage(id: string, expected: BookingStatus, actual: BookingStatus): string {
+  return `Booking '${id}' is not in status '${expected}' — it is currently '${actual}'. Another operator likely already acted on it.`;
+}
 
 /** Throws {@link NotFoundError} (404) if no `Booking` exists with this id
  * IN this `tenantId` — same status code whether it doesn't exist at all or
