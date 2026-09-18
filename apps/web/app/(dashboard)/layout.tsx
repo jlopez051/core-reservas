@@ -4,6 +4,7 @@ import { getCurrentOperator, getTenantBranding } from "@/lib/api-server";
 import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
 import { PendingBookingsProvider } from "@/lib/pending-bookings-context";
 import { SessionProvider } from "@/lib/session-context";
+import { TenantScheduleProvider } from "@/lib/tenant-schedule-context";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 
 /**
@@ -49,10 +50,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       {/* Hito 9, Fase B: one tenant-wide `PENDING` list shared by the sidebar
           badge and the `/` Agenda/Calendario actions (`lib/pending-bookings-context.tsx`). */}
       <PendingBookingsProvider>
-        <div style={brandStyle} className="flex h-svh w-full">
-          <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} logoUrl={tenant?.logoUrl ?? null} />
-          <main className="flex-1 overflow-y-auto p-6">{children}</main>
-        </div>
+        {/* Hito 9 (fix calendar range): the Calendario sizes its time grid from
+            `Tenant.businessHours`, read off the same response as the branding. */}
+        <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
+          <div style={brandStyle} className="flex h-svh w-full">
+            <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} logoUrl={tenant?.logoUrl ?? null} />
+            <main className="flex-1 overflow-y-auto p-6">{children}</main>
+          </div>
+        </TenantScheduleProvider>
       </PendingBookingsProvider>
     </SessionProvider>
   );

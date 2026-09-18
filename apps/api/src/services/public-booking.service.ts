@@ -3,9 +3,17 @@ import { bookingService } from "./booking.service";
 import { bookingRepository } from "../repositories/booking.repository";
 import { userRepository, type UserCreateData } from "../repositories/user.repository";
 import { serviceRepository } from "../repositories/service.repository";
-import { DailyLimitError, NotFoundError, PendingLimitError, ValidationError } from "../errors/domain-error";
+import {
+  DailyLimitError,
+  NotFoundError,
+  OutsideBusinessHoursError,
+  PendingLimitError,
+  ValidationError,
+} from "../errors/domain-error";
 import { isHoneypotFilled, isNotBeforeClockTolerance } from "../validation/public-booking.rules";
+import { checkWithinBusinessHours } from "../validation/business-hours.rules";
 import { maskPhoneNumber } from "../utils/pii";
+import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 import { notificationService } from "./notification.service";
 import type { CreatePublicBookingInput } from "../schemas/public-booking.schema";
 
@@ -53,12 +61,18 @@ const FAKE_SUCCESS_RESULT: PublicBookingResult = { status: BookingStatus.PENDING
  *    `assertServiceBelongsToTenant` (not exported by that file, so this is
  *    a small, deliberate duplication — see the Hito 8 Fase 2 closing doc
  *    for why `booking.service.ts` itself is never modified).
- * 4. Find-or-create the `User` by `(tenantId, phoneNumber)` (reuses
+ * 4. Opening hours (Hito 9 fix, `09h`; pure, no DB write): the derived
+ *    `[startTime, endTime)` must lie inside `Tenant.businessHours` on
+ *    `Tenant.timezone`, else `400 OUTSIDE_BUSINESS_HOURS`. Runs BEFORE step 5
+ *    so a request that is going to be rejected never creates a `User` and
+ *    never counts against the `PENDING`/24h caps (those are computed from
+ *    `Booking` rows, and none is created). Rules: `validation/business-hours.rules.ts`.
+ * 5. Find-or-create the `User` by `(tenantId, phoneNumber)` (reuses
  *    `userRepository`, the same unique index from Hito 4).
- * 5. `PENDING` cap (409 `PENDING_LIMIT_REACHED`), then 24h creation cap
+ * 6. `PENDING` cap (409 `PENDING_LIMIT_REACHED`), then 24h creation cap
  *    (429 `DAILY_LIMIT_REACHED`) — both computed from a single
  *    `bookingRepository.findMany({tenantId, userId})` call.
- * 6. `bookingService.createBooking(tenantId, {...})`, UNCHANGED — still
+ * 7. `bookingService.createBooking(tenantId, {...})`, UNCHANGED — still
  *    re-validates `resourceId`/`Resource`/`Service` active state and runs
  *    the existing anti-overlap transaction.
  *
@@ -101,6 +115,19 @@ export const publicBookingService = {
       throw new NotFoundError(`Service '${input.serviceId}' not found.`);
     }
 
+    // Hito 9 fix (`09h`): opening-hours gate, deliberately BEFORE
+    // `findOrCreatePublicUser` and the abuse caps below. `endTime` is
+    // computed once here and reused for the `createBooking` call further down.
+    const endTime = new Date(input.startTime.getTime() + service.durationMin * 60_000);
+    const hoursCheck = checkWithinBusinessHours(tenant.businessHours, tenant.timezone, input.startTime, endTime);
+    if (!hoursCheck.within) {
+      // No PII: tenant id + machine-readable reason only.
+      console.warn(`[public-booking] outside business hours tenantId=${tenantId} reason=${hoursCheck.reason}`);
+      throw new OutsideBusinessHoursError(
+        "El horario elegido queda fuera del horario de apertura del negocio. Elige otro horario.",
+      );
+    }
+
     const user = await findOrCreatePublicUser(tenantId, input.name, input.phoneNumber, input.email);
 
     const existingBookings = await bookingRepository.findMany({ tenantId, userId: user.id });
@@ -126,10 +153,12 @@ export const publicBookingService = {
       );
     }
 
-    const endTime = new Date(input.startTime.getTime() + service.durationMin * 60_000);
-
     const booking = await bookingService.createBooking(tenantId, {
       userId: user.id,
+      // Hito 9 fix (`09g`): THIS booking keeps the name typed in THIS form,
+      // even when `user` is an existing row (found by phone) that keeps its
+      // original name — `findOrCreatePublicUser` never overwrites `User.name`.
+      contactName: input.name,
       resourceId: input.resourceId,
       serviceId: input.serviceId,
       startTime: input.startTime,
@@ -145,7 +174,7 @@ export const publicBookingService = {
     void notificationService.sendNewBookingPendingNotification({
       tenant,
       service,
-      customer: user,
+      customerName: resolveBookingContactName(booking, user.name),
       bookingId: booking.id,
       startTime: booking.startTime,
     });
@@ -160,6 +189,11 @@ export const publicBookingService = {
  * CLAUDE.md's WhatsApp-first vision; no OTP for this MVP, founder
  * decision). See the class-level doc comment for the known non-atomic
  * find-then-create race.
+ *
+ * `name` is likewise only ever written on CREATE (Hito 9 fix, `09g`): an
+ * existing `User` keeps its original name — the name typed in a repeat
+ * booking lives in that booking's own `Booking.contactName`, never
+ * overwriting the global per-phone record from unauthenticated input.
  *
  * `email` (Hito 9, Fase A) is only ever written on CREATE — if a returning
  * customer's phone number already has a `User` row and they submit a

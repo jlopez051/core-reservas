@@ -223,6 +223,19 @@
   min-height: 0;
 }
 
+/* Hito 9 (`docs/hitos/09f_fix_calendar_range.md`): with `showMultiDayTimes` a
+   booking that crosses midnight is drawn as one segment per day, and rbc marks
+   the first one `.rbc-event-continues-later`. That segment can be just a few
+   minutes tall (e.g. 23:56-24:00), but the library gives every chip
+   `min-height: 20px`, so anchored by its `top` it would stick out below the
+   last row of the grid. The grid cannot grow past midnight, so these chips are
+   anchored to the bottom edge instead (`!important` is required to beat the
+   inline `top` rbc writes on every chip). Its own height stays the inline one. */
+.core-reservas-calendar .rbc-day-slot .rbc-event.rbc-event-continues-later {
+  top: auto !important;
+  bottom: 0;
+}
+
 /* ---- Agenda view (rbc's own — only reachable if `views` included it;
    this tanda restricts `views` to month/week/day, see `booking-calendar-view.tsx`,
    but the rules are kept for completeness/robustness) ---- */

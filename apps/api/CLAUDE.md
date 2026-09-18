@@ -159,6 +159,49 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   (se evalúa contra `expectedStatus`, que el CAS acaba de probar que era el estado real). Cualquier
   cliente nuevo del `PATCH` (p.ej. un futuro flujo admin del bot) DEBE enviar `expectedStatus`.
 
+- **`Booking.contactName`** (Hito 9, fix `docs/hitos/09g_fix_booking_name.md`; migración aditiva
+  `add_booking_contact_name`, `contactName String?`, aprobada por el founder solo para esta columna). Motivo:
+  `findOrCreatePublicUser` reutiliza el `User` por `(tenantId, phoneNumber)` sin tocar su nombre (regla
+  intacta, decisión del founder), así que cada `Booking` guarda el nombre de SU formulario.
+  - `POST /api/public/tenants/:slug/bookings` guarda `input.name` en `Booking.contactName`; el `User`
+    existente conserva su nombre.
+  - `POST /api/bookings`: `contactName` opcional en `createBookingSchema` (no en blanco si se envía); si
+    falta, `booking.service.ts#createBooking` guarda el nombre del `User` elegido
+    (`resolveContactNameForCreate`).
+  - Todas las respuestas de `Booking` son la fila Prisma cruda, así que exponen `contactName` (`null` en las
+    reservas anteriores a la migración, sin backfill). Ningún endpoint embebe `Booking`.
+  - Regla de lectura: `contactName ?? user.name` (`validation/booking-contact-name.rules.ts`, funciones
+    puras con tests: `npx tsx --test apps/api/src/validation/booking-contact-name.rules.test.ts`).
+  - Emails: el email al Operator (`sendNewBookingPendingNotification`, ahora recibe `customerName` ya
+    resuelto, no `customer: User`) y los del cliente final (`sendBookingStatusUpdateNotification`, recibe
+    `contactName` del booking) saludan/listan con el nombre de la RESERVA; mismo `escapeHtml` de siempre.
+
+- **Horario de apertura en el portal público** (Hito 9, fix `docs/hitos/09h_fix_business_hours.md`;
+  regla aprobada por el founder). `POST /api/public/tenants/:slug/bookings` RECHAZA con
+  `400 OUTSIDE_BUSINESS_HOURS` (`OutsideBusinessHoursError`, `errors/domain-error.ts`) toda solicitud cuyo
+  `[startTime, endTime)` (`endTime = startTime + Service.durationMin`) no quede DENTRO del horario de
+  apertura del tenant. `POST /api/bookings` (Operator autenticado) NO valida horario: la UI solo avisa.
+  - **Regla pura:** `validation/business-hours.rules.ts#checkWithinBusinessHours(businessHours, timezone,
+    start, end)` (`Intl`, sin dependencias; tests: `TZ=UTC npx tsx --test
+    apps/api/src/validation/business-hours.rules.test.ts`, también con `TZ=Europe/Madrid`). Cada instante se
+    lee en el reloj de `Tenant.timezone` (correcta con DST; independiente de la zona del proceso).
+  - **Semántica (réplica EXACTA de `apps/web/lib/business-hours.ts`, la rejilla del portal):** día ausente,
+    `null`, malformado o con ventana `close <= open` (p.ej. nocturna) = CERRADO; el día se elige por el
+    weekday LOCAL de `start`; dentro = `start >= open` Y `end <= close` (cierre INCLUSIVO para el fin) en la
+    MISMA fecha local; cruzar medianoche local = rechazo. **Sin `businessHours` utilizable en ningún día
+    (`{}`, todos `null`, no-objeto) = SIEMPRE rechazado**: un tenant sin horario configurado no puede recibir
+    reservas públicas (coherente: el portal ya no le ofrece huecos). `Tenant.timezone` inválida (es texto
+    libre en BD) también falla cerrado (`INVALID_TIMEZONE`).
+  - **Orden en `createPublicBooking`:** tolerancia de reloj -> honeypot (éxito falso, antes de cualquier
+    lectura: un bot no puede sondear el horario) -> `Service` existe (necesario para `endTime`) -> **horario**
+    -> `findOrCreatePublicUser` -> topes `PENDING`/24h -> `createBooking`. Un rechazo por horario no crea `User`
+    ni cuenta contra los topes (verificado en Postgres). Nota: el rate limit POR IP
+    (`public-booking-rate-limit.ts`, sin tocar) sí cuenta toda petición, también las rechazadas.
+  - **Status `400`:** convención de `domain-error.ts` para "el input viola una regla de negocio del servicio";
+    reintentar el mismo valor nunca funcionará (a diferencia de `409`, donde ES el estado ajeno lo que
+    bloquea). Código propio (no `VALIDATION_ERROR`) para que el portal distinga el copy. Mensaje genérico sin
+    PII; el log lleva solo `tenantId` y el motivo (`CLOSED_DAY`, `BEFORE_OPENING`...).
+
 ## Flujo de una request (Tenant / Resource / Service / User / Booking / Operator)
 
 ```
@@ -200,7 +243,8 @@ estricta (`validation/booking.rules.ts#isValidStatusTransition`) — ver
 `docs/hitos/04_user_booking_crud.md` para el diagrama completo y la
 condición de carrera conocida/aceptada del anti-solapes.
 
-Errores: los servicios lanzan `NotFoundError` / `ConflictError` / `ValidationError`
+Errores: los servicios lanzan `NotFoundError` / `ConflictError` / `ValidationError` (y, en el portal
+público, `PendingLimitError` / `DailyLimitError` / `OutsideBusinessHoursError`)
 (`src/errors/domain-error.ts`, todas subclases de `DomainError`).
 `middleware/error-handler.ts` las mapea a 404 / 409 / 400 respectivamente; cualquier
 otro error no capturado cae a un 500 genérico (sin filtrar el mensaje interno).

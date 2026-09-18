@@ -273,6 +273,22 @@ al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:
   escritura ni email); el `UPDATE ... WHERE id AND status = expectedStatus` sigue siendo atómico
   (cubre la carrera lectura/escritura). Cero migración/dependencias/endpoints nuevos; único
   llamador del `PATCH`: `handleTransition` (`apps/web`).
+- **`Booking.contactName` (`docs/hitos/09g_fix_booking_name.md`):** `User` es único por
+  `(tenantId, phoneNumber)`, así que varias reservas con el mismo teléfono compartían el nombre de la
+  primera. Cada `Booking` guarda ahora el nombre de SU formulario en `contactName String?` (migración
+  aditiva `add_booking_contact_name`, un único `ADD COLUMN`, sin backfill). `User.name` no se sobrescribe
+  desde input público. Regla de lectura única: `contactName ?? user.name`
+  (`apps/api/src/validation/booking-contact-name.rules.ts` para emails;
+  `apps/web/lib/booking-lookups.ts#getBookingClientName` para las UIs). Cero endpoints/dependencias nuevos.
+- **Horario de apertura (`docs/hitos/09h_fix_business_hours.md`):** el portal público YA NO admite
+  solicitudes fuera de `Tenant.businessHours` evaluado en `Tenant.timezone`; el dashboard interno no
+  bloquea, solo avisa. Servidor: `apps/api/src/validation/business-hours.rules.ts#checkWithinBusinessHours`
+  (pura, `Intl`, sin dependencias) invocada por `public-booking.service.ts` ANTES de
+  `findOrCreatePublicUser` y de los topes; rechazo `400 OUTSIDE_BUSINESS_HOURS`
+  (`OutsideBusinessHoursError`). `POST /api/bookings` (autenticado) NO valida horario. Cliente:
+  `apps/web/lib/zoned-time.ts` + `lib/business-hours.ts` (la rejilla del portal ya usa la zona del
+  tenant, no la del dispositivo) y `lib/business-hours-check.ts` (aviso "Volver / Crear de todas
+  formas" en `booking-form-dialog.tsx`). Sin migración, dependencias, endpoints ni cambios de auth.
 
 ## Base de datos — Prisma
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BookingStatus } from "@prisma/client";
 import { isEndAfterStart } from "../validation/booking.rules";
+import { isNonBlankName } from "../validation/user.rules";
 
 /**
  * Request DTO schemas for `/api/bookings`. These validate the *shape* of
@@ -28,6 +29,11 @@ import { isEndAfterStart } from "../validation/booking.rules";
  * Deliberately required, with no default: a client that does not state
  * what it saw cannot be protected.
  *
+ * Hito 9 fix (`09g`): `createBookingSchema` accepts an OPTIONAL `contactName`
+ * (the name this booking was made under). When omitted, `booking.service.ts`
+ * snapshots the chosen `User`'s name — see
+ * `validation/booking-contact-name.rules.ts`.
+ *
  * `tenantId` is deliberately NOT a field on `createBookingSchema` (Hito 5):
  * the acting Operator's own `tenantId` (from `req.auth`) is always the
  * source of truth — see `booking.controller.ts`. Any `tenantId` a client
@@ -39,6 +45,7 @@ import { isEndAfterStart } from "../validation/booking.rules";
 export const createBookingSchema = z
   .object({
     userId: z.string().uuid("userId must be a valid UUID."),
+    contactName: z.string().refine(isNonBlankName, { message: "contactName must not be blank." }).optional(),
     resourceId: z.string().uuid("resourceId must be a valid UUID."),
     serviceId: z.string().uuid("serviceId must be a valid UUID."),
     startTime: z.coerce.date({ error: "startTime must be a valid ISO 8601 date-time string." }),

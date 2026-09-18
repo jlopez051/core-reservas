@@ -23,6 +23,13 @@ export interface BookingDto {
   userId: string;
   resourceId: string;
   serviceId: string;
+  /** Name typed for THIS booking (Hito 9 fix, `docs/hitos/09g_fix_booking_name.md`;
+   * `Booking.contactName String?`). `null` for bookings created before the column
+   * existed. NEVER render `user.name` directly next to a booking: a `User` is shared by
+   * every booking made with the same phone number, so its name may belong to an earlier
+   * one — always go through `lib/booking-lookups.ts#getBookingClientName`
+   * (`contactName ?? user.name`). PII: never log it. */
+  contactName: string | null;
   /** ISO 8601 string — `Date` serializes to this over JSON. */
   startTime: string;
   /** ISO 8601 string — `Date` serializes to this over JSON. */

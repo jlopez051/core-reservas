@@ -22,8 +22,10 @@ import {
   BOOKING_STATUS_LABELS,
   getResourceName,
   getServiceLabel,
-  getUserName,
+  getBookingClientName,
 } from "@/lib/booking-lookups";
+import { computeCalendarRange, getVisibleDays, toGridBounds } from "@/lib/calendar-range";
+import { useTenantSchedule } from "@/lib/tenant-schedule-context";
 import type { BookingDto, BookingStatus, BookingTransitionHandler } from "@/types/booking";
 import type { ResourceDto } from "@/types/resource";
 import type { ServiceDto } from "@/types/service";
@@ -85,6 +87,18 @@ import type { UserDto } from "@/types/user";
  * what the optimistic repaint does, which would have closed the card
  * mid-confirmation.
  *
+ * Hito 9 (`docs/hitos/09f_fix_calendar_range.md`): the Day/Week grid no longer
+ * has a hardcoded 07:00-21:00 window. Its hour range comes from
+ * `lib/calendar-range.ts#computeCalendarRange` — the tenant's
+ * `businessHours` over the visible days (named default if none), ALWAYS widened
+ * to contain every loaded booking of any status — and the grid opens scrolled
+ * to the first booking of the visible days (or the opening hour).
+ * `showMultiDayTimes` is on so a booking crossing midnight is drawn inside the
+ * grid, split per day, instead of jumping to the all-day row. The initial
+ * scroll is applied by `react-big-calendar` only when its time grid mounts, so
+ * the `Calendar` is keyed by view + visible range: navigating remounts the
+ * grid (re-applying the scroll); a bookings refresh does not.
+ *
  * Known limitation: Radix `HoverCard` opens on pointer hover only (it
  * ignores touch, and its trigger here is a non-focusable `div`), so the new
  * actions are mouse-only. The Agenda view is the keyboard/touch route.
@@ -92,6 +106,9 @@ import type { UserDto } from "@/types/user";
 const locales = { es };
 const localizer = dateFnsLocalizer({ format, parse, startOfWeek, getDay, locales });
 const CALENDAR_VIEWS: CalendarView[] = ["month", "week", "day"];
+/** First weekday of the `es` locale (Monday), the same one `react-big-calendar`
+ * uses through `dateFnsLocalizer` to lay out the Week view. */
+const WEEK_STARTS_ON = es.options?.weekStartsOn ?? 1;
 
 const CALENDAR_MESSAGES = {
   date: "Fecha",
@@ -155,6 +172,22 @@ export function BookingCalendarView({
 }) {
   const [view, setView] = useState<CalendarView>("week");
 
+  const schedule = useTenantSchedule();
+  const businessHours = schedule?.businessHours ?? null;
+
+  // Visible days depend only on (view, focused day), so they are stable across
+  // bookings refreshes; only `range` recomputes when bookings change.
+  const visibleDays = useMemo(() => getVisibleDays(view, selectedDate, WEEK_STARTS_ON), [view, selectedDate]);
+  const range = useMemo(
+    () => computeCalendarRange({ days: visibleDays, businessHours, bookings }),
+    [visibleDays, businessHours, bookings],
+  );
+  const gridBounds = useMemo(() => toGridBounds(range), [range]);
+  // One key per (view, first visible day): stable while navigating inside the
+  // same range, new when the range changes so the grid re-applies its scroll.
+  // Month has no time grid (no visible days), so it keeps a single key.
+  const gridKey = `${view}-${visibleDays.length > 0 ? visibleDays[0].getTime() : "all"}`;
+
   const contextValue = useMemo<CalendarViewContextValue>(
     () => ({ view, userMap, resourceMap, serviceMap, onTransition }),
     [view, userMap, resourceMap, serviceMap, onTransition],
@@ -166,7 +199,7 @@ export function BookingCalendarView({
         booking,
         start: new Date(booking.startTime),
         end: new Date(booking.endTime),
-        title: getUserName(userMap, booking.userId),
+        title: getBookingClientName(booking, userMap),
       })),
     [bookings, userMap],
   );
@@ -175,6 +208,7 @@ export function BookingCalendarView({
     <CalendarViewContext.Provider value={contextValue}>
       <div className="core-reservas-calendar" style={{ height: "70vh" }}>
         <Calendar<BookingCalendarEvent>
+          key={gridKey}
           localizer={localizer}
           culture="es"
           messages={CALENDAR_MESSAGES}
@@ -187,8 +221,10 @@ export function BookingCalendarView({
           date={selectedDate}
           onNavigate={(newDate) => onSelectedDateChange(newDate)}
           onView={(newView) => setView(newView)}
-          min={new Date(1970, 0, 1, 7, 0)}
-          max={new Date(1970, 0, 1, 21, 0)}
+          min={gridBounds.min}
+          max={gridBounds.max}
+          scrollToTime={gridBounds.scrollToTime}
+          showMultiDayTimes
           step={30}
           timeslots={2}
           style={{ height: "100%" }}
@@ -267,7 +303,7 @@ function CalendarEventContent({ event }: { event: BookingCalendarEvent }) {
   );
 
   const service = getServiceLabel(serviceMap, booking.serviceId);
-  const clientName = getUserName(userMap, booking.userId);
+  const clientName = getBookingClientName(booking, userMap);
   const resourceName = getResourceName(resourceMap, booking.resourceId);
   const showActions =
     booking.status === "PENDING" || transition.inFlight || transition.feedback !== null || transition.error !== null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
   Dialog,
@@ -13,6 +13,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { apiPost, isApiRequestError } from "@/lib/api-client";
+import { assessBusinessHours, describeOutsideHours, type BusinessHoursAssessment } from "@/lib/business-hours-check";
+import { useTenantSchedule } from "@/lib/tenant-schedule-context";
 import type { BookingDto } from "@/types/booking";
 import type { ResourceDto } from "@/types/resource";
 import type { ServiceDto } from "@/types/service";
@@ -62,6 +64,13 @@ const bookingFormSchema = z
 
 type BookingFormValues = z.infer<typeof bookingFormSchema>;
 
+/** A create that the Operator has not confirmed yet because it falls outside
+ * the tenant's opening hours (Hito 9 fix, `09h`). */
+interface PendingOutsideHoursCreate {
+  values: BookingFormValues;
+  assessment: Extract<BusinessHoursAssessment, { status: "outside" }>;
+}
+
 /** `yyyy-MM-ddTHH:mm` — the exact string shape `<input type="datetime-local">`
  * reads/writes, in local time (never UTC/`toISOString()`, which would shift
  * the displayed hour). */
@@ -98,6 +107,15 @@ export function BookingFormDialog({
   defaultDate: Date;
   onSaved: (booking: BookingDto) => void;
 }) {
+  // Hito 9 fix (`09h`): the dashboard never blocks an out-of-hours booking, it
+  // WARNS before creating (the server only rejects public-portal requests).
+  // `null` schedule = tenant unreadable: no warning (nothing to compare against).
+  const schedule = useTenantSchedule();
+  const [pendingOutsideHours, setPendingOutsideHours] = useState<PendingOutsideHoursCreate | null>(null);
+  const [creatingAnyway, setCreatingAnyway] = useState(false);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
+
   const {
     register,
     handleValidatedSubmit,
@@ -130,7 +148,46 @@ export function BookingFormDialog({
     }
   }, [open, defaultDate, reset]);
 
+  /** Closes the dialog and forgets any pending out-of-hours confirmation, so a
+   * stale warning can never reappear when the dialog is opened again. */
+  function closeDialog() {
+    setPendingOutsideHours(null);
+    onOpenChange(false);
+  }
+
+  /** Validated submit: warns first when the interval is outside opening hours. */
   async function onValid(values: BookingFormValues) {
+    if (schedule) {
+      const assessment = assessBusinessHours(
+        schedule.businessHours,
+        schedule.timezone,
+        new Date(values.startTime),
+        new Date(values.endTime),
+      );
+      if (assessment.status === "outside") {
+        setPendingOutsideHours({ values, assessment });
+        return;
+      }
+    }
+    await submitBooking(values);
+  }
+
+  /** "Crear de todas formas": the Operator saw the warning and confirmed. */
+  async function confirmOutsideHoursCreate() {
+    if (!pendingOutsideHours) {
+      return;
+    }
+    const { values } = pendingOutsideHours;
+    setCreatingAnyway(true);
+    setPendingOutsideHours(null);
+    try {
+      await submitBooking(values);
+    } finally {
+      setCreatingAnyway(false);
+    }
+  }
+
+  async function submitBooking(values: BookingFormValues) {
     try {
       // Sent as-is (a `yyyy-MM-ddTHH:mm` local string, no explicit
       // timezone) — `createBookingSchema#startTime`/`endTime` use
@@ -144,7 +201,7 @@ export function BookingFormDialog({
         endTime: values.endTime,
       });
       onSaved(saved);
-      onOpenChange(false);
+      closeDialog();
     } catch (err) {
       // Covers the 409 anti-overlap conflict (`bookingRepository.findOverlapping`)
       // inline, in the dialog itself — never a generic toast (task brief).
@@ -162,7 +219,15 @@ export function BookingFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setPendingOutsideHours(null);
+        }
+        onOpenChange(next);
+      }}
+    >
       <DialogContent>
         <form onSubmit={handleValidatedSubmit(onValid)} noValidate className="space-y-4">
           <DialogHeader>
@@ -259,12 +324,58 @@ export function BookingFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Guardando…" : "Crear reserva"}
+            <Button ref={submitButtonRef} type="submit" disabled={isSubmitting || creatingAnyway}>
+              {isSubmitting || creatingAnyway ? "Guardando…" : "Crear reserva"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
+
+      {/* Hito 9 fix (`09h`): out-of-hours warning. Radix nests it above the form
+          dialog: focus is trapped in it, Escape closes ONLY this layer (= "Volver"),
+          and focus returns to the "Crear reserva" button. `role="alertdialog"` +
+          the Title/Description pair give it its accessible name and description. */}
+      <Dialog
+        open={open && pendingOutsideHours !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setPendingOutsideHours(null);
+          }
+        }}
+      >
+        <DialogContent
+          role="alertdialog"
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            // Land on the SAFE action, not on "Crear de todas formas".
+            event.preventDefault();
+            backButtonRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            // The submit button was disabled while the warning opened, so Radix's own
+            // "restore previous focus" would land on <body>. Return to it explicitly
+            // (no-op if the whole form dialog closed, e.g. after "Crear de todas formas").
+            event.preventDefault();
+            submitButtonRef.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Esta reserva queda fuera del horario del negocio</DialogTitle>
+            <DialogDescription>
+              {pendingOutsideHours ? describeOutsideHours(pendingOutsideHours.assessment) : null} Las horas son las del
+              negocio{schedule ? ` (zona horaria ${schedule.timezone})` : ""}. Puedes crearla igualmente.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button ref={backButtonRef} type="button" variant="outline" onClick={() => setPendingOutsideHours(null)}>
+              Volver
+            </Button>
+            <Button type="button" onClick={() => void confirmOutsideHoursCreate()}>
+              Crear de todas formas
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

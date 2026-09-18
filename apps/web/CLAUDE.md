@@ -177,6 +177,84 @@ dependencias, endpoints ni tokens de color nuevos.
   VIO, nunca uno releído justo antes de enviar (eso anularía la protección). Ante `409` el
   comportamiento no cambia (relee `GET /api/bookings/:id`, muestra el estado real, sin toast).
 
+## Hito 9 (fix) — rango horario del Calendario (`docs/hitos/09f_fix_calendar_range.md`)
+
+La rejilla Día/Semana de `app/(dashboard)/booking-calendar-view.tsx` ya no lleva `min=07:00`/`max=21:00`
+fijos (una reserva fuera de ese rango se pintaba fuera de la rejilla). Cero dependencias, endpoints, cambios
+en `apps/api`/`prisma/` ni colores nuevos.
+
+- **Función pura:** `lib/calendar-range.ts#computeCalendarRange({ days, businessHours, bookings })` →
+  `{ startHour, endHour, scrollToMinutes }`. Rango = min(apertura)/max(cierre) de `Tenant.businessHours` sobre
+  los días visibles (`getVisibleDays`), redondeado a hora en punto; sin horario utilizable →
+  `DEFAULT_CALENDAR_HOURS` (07-21, constante nombrada). SIEMPRE se amplía para contener toda reserva (cualquier
+  estado) que toque un día visible. `toGridBounds` lo convierte en `min`/`max`/`scrollToTime` (24:00 =
+  `23:59:59.999`, el `max` por defecto de rbc). Tests: `TZ=Europe/Madrid npx tsx --test apps/web/lib/calendar-range.test.ts`
+  (18 casos, `node:test` vía el `tsx` ya presente en el monorepo; `apps/web` no tiene runner propio).
+- **De dónde sale `businessHours`:** `GET /api/tenants/:id` ya devuelve el `Tenant` completo; el layout del
+  dashboard ya lo pedía para el branding. `TenantBrandingInfo.businessHours: unknown` (Prisma `Json`) se reenvía
+  por `lib/tenant-schedule-context.tsx` (`TenantScheduleProvider`/`useTenantSchedule()`, mismo patrón que
+  `session-context`). Se valida en el punto de uso (`parseBusinessHours`), nunca se confía. Sin petición extra.
+- **Medianoche:** cada reserva se recorta POR DÍA visible a `[00:00, 24:00]` (un segmento por día) y
+  `showMultiDayTimes` está activo, así rbc la dibuja en la rejilla en vez de mandarla a la fila "Todo el día".
+  Un segmento que termina en 24:00 no puede ampliar la rejilla: `.rbc-event-continues-later` se ancla abajo en
+  `booking-calendar-view.css`. Un segmento se dimensiona como mínimo 30 min (`MIN_EVENT_VISUAL_MINUTES`, el
+  `min-height:20px` de rbc) para que un chip corto no sobresalga de la última fila.
+- **Scroll inicial:** primera reserva que EMPIEZA en los días visibles (una cola nocturna a las 00:00 no arrastra
+  el scroll arriba; si solo hay colas, la primera cola; sin reservas, la apertura). rbc aplica `scrollToTime`
+  solo al montar el grid, por eso el `<Calendar>` lleva `key={vista-primerDíaVisible}`: navegar lo remonta
+  (re-aplica scroll); un refresco de reservas o un repintado optimista NO.
+- **Zona horaria:** todo se calcula en la zona del navegador (la misma con la que rbc coloca los eventos);
+  `Tenant.businessHours` se interpreta ahí. Si el navegador no está en `Tenant.timezone`, solo puede
+  desviarse la parte "horario de apertura"; las reservas siempre quedan dentro.
+- **Regla:** cualquier cambio en cómo se dimensiona la rejilla se hace en `lib/calendar-range.ts` (con test),
+  nunca con `min`/`max` sueltos en la vista.
+
+## Hito 9 (fix) — nombre por reserva (`docs/hitos/09g_fix_booking_name.md`)
+
+`BookingDto.contactName: string | null` (mirror de `Booking.contactName`; `null` en reservas antiguas). Un
+`User` se comparte entre todas las reservas del mismo teléfono, así que `user.name` puede ser el de otra
+reserva. **Regla:** nunca pintar `user.name`/`getUserName` junto a una reserva; usar
+`lib/booking-lookups.ts#getBookingClientName(booking, userMap)` (`contactName ?? user.name`, en blanco =
+ausente, último recurso "Cliente no disponible"). Sitios: Agenda (`booking-agenda-view.tsx`), Calendario
+(título del evento y HoverCard, `booking-calendar-view.tsx`, cambio mínimo de 3 líneas + import).
+Sin cambios necesarios: KPIs/tarjetas del dashboard y sidebar (no muestran nombres), `/clients` (lista
+`User`s, no reservas), Paso 4 del portal (no muestra el nombre del cliente), formulario de reserva (elige
+un `User` existente; el backend guarda su nombre en `contactName`). Tests:
+`npx tsx --test apps/web/lib/booking-lookups.test.ts`.
+
+## Hito 9 (fix) — horario de apertura (`docs/hitos/09h_fix_business_hours.md`)
+
+El servidor rechaza las solicitudes del PORTAL fuera de `Tenant.businessHours` (en `Tenant.timezone`,
+`400 OUTSIDE_BUSINESS_HOURS`); el dashboard NO bloquea, avisa antes de crear. Cero dependencias, endpoints,
+migraciones ni colores nuevos.
+
+- **Zona horaria (`lib/zoned-time.ts`, nuevo, `Intl` puro):** `getZonedParts`, `zonedWallTimeToInstant`
+  (DST-aware), `isValidTimeZone`. Espejo de la lectura de `apps/api/src/validation/business-hours.rules.ts`
+  (MANTENER EN SINCRONÍA: `apps/web` y `apps/api` no comparten código de runtime).
+- **Portal (`lib/business-hours.ts`):** la rejilla del Paso 2 ya NO usa la zona del dispositivo. Hoy, weekday y
+  "ahora" se leen en el reloj de `tenant.timezone`; `generateTimeSlots(businessHours, durationMin, timeZone,
+  now?)` y `slotToIsoStartTime(slot, timeZone, now?)` (firmas cambiadas; llamadores: `step2-schedule.tsx` y
+  `app/(public)/[slug]/page.tsx`, una línea cada uno). Antes, un cliente con el móvil en otra zona veía horas
+  que el servidor rechazaría (hallazgo H8 de `10b`). Zona inválida => sin huecos. Tests:
+  `TZ=UTC npx tsx --tsconfig apps/web/tsconfig.json --test apps/web/lib/business-hours.test.ts` (idem `TZ=Europe/Madrid`).
+- **Copy del portal:** `lib/booking-error-copy.ts` mapea `OUTSIDE_BUSINESS_HOURS` (recuperación
+  "Elegir otro horario" -> Paso 2, igual que `VALIDATION_ERROR`; `handleErrorAction` en `page.tsx`).
+  **Título aprobado por el founder (2026-09-18)**; el resto del mensaje (descripción y etiqueta de la acción) es
+  texto de trabajo de Developers, sin firma de Marketing, escrito con la disciplina de `08c`: "solicitar", nunca
+  "reservar"/"confirmar", sin culpar.
+- **Dashboard (`lib/business-hours-check.ts`, `booking-form-dialog.tsx`):** al enviar el formulario de "Nueva
+  reserva", `assessBusinessHours(businessHours, timezone, start, end)` (misma semántica que el servidor,
+  evaluada en `Tenant.timezone`) devuelve `within` / `unknown` / `outside`. Si `outside`, un `Dialog`
+  anidado con `role="alertdialog"` muestra el motivo concreto y dos acciones: "Volver" (foco inicial; también
+  Escape; no crea nada) y "Crear de todas formas". Dentro de horario no hay aviso. `unknown` (sin horario
+  configurado, zona inválida, tenant no legible) => sin aviso: un aviso permanente en un tenant sin horario
+  sería ruido, no información. `TenantScheduleDto` (`types/tenant.ts`) gana `timezone` (el layout ya leía el
+  `Tenant` completo). Limitación: el `<input type="datetime-local">` está en la zona del NAVEGADOR y se compara
+  en la del tenant; si difieren, el Operator ve horas de su reloj evaluadas en el del negocio (el aviso
+  muestra las horas del negocio y su zona).
+- **Regla:** cualquier cambio de semántica del horario se hace a la vez en `business-hours.rules.ts` (API),
+  `lib/business-hours.ts` (rejilla) y `lib/business-hours-check.ts` (aviso), con sus tests.
+
 ## Pendiente / fuera de alcance de Hito 6
 
 - Cualquier pantalla de negocio (reservas, recursos, servicios, usuarios,

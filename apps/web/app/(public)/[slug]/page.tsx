@@ -131,7 +131,8 @@ export default function PublicPortalPage() {
       phoneNumber: values.phoneNumber,
       resourceId: effectiveResourceId,
       serviceId: service.id,
-      startTime: slotToIsoStartTime(selectedSlot),
+      // Hito 9 fix (`09h`): the slot is a `Tenant.timezone` wall-clock time.
+      startTime: slotToIsoStartTime(selectedSlot, tenant.timezone),
       ...(email.length > 0 ? { email } : {}),
       website: values.website,
     };
@@ -158,6 +159,8 @@ export default function PublicPortalPage() {
   function handleErrorAction() {
     switch (submitErrorCode) {
       case "VALIDATION_ERROR":
+      // Hito 9 fix (`09h`): same recovery as a stale slot — pick another time.
+      case "OUTSIDE_BUSINESS_HOURS":
         setSelectedSlot(null);
         setSubmitError(null);
         setSubmitErrorCode(null);

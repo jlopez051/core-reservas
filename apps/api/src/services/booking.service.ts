@@ -1,4 +1,4 @@
-import { BookingStatus, type Booking } from "@prisma/client";
+import { BookingStatus, type Booking, type User } from "@prisma/client";
 import {
   bookingRepository,
   type BookingCreateData,
@@ -9,6 +9,7 @@ import { resourceRepository } from "../repositories/resource.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
 import { isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
+import { resolveContactNameForCreate } from "../validation/booking-contact-name.rules";
 import { notificationService } from "./notification.service";
 import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
 
@@ -44,7 +45,7 @@ export const bookingService = {
       throw new ValidationError("endTime must be strictly after startTime.");
     }
 
-    await assertUserBelongsToTenant(input.userId, tenantId);
+    const user = await assertUserBelongsToTenant(input.userId, tenantId);
     const resource = await assertResourceBelongsToTenant(input.resourceId, tenantId);
     const service = await assertServiceBelongsToTenant(input.serviceId, tenantId);
 
@@ -77,6 +78,7 @@ export const bookingService = {
         userId: input.userId,
         resourceId: input.resourceId,
         serviceId: input.serviceId,
+        contactName: resolveContactNameForCreate(input.contactName, user.name),
         startTime: input.startTime,
         endTime: input.endTime,
         status: BookingStatus.PENDING,
@@ -181,6 +183,7 @@ export const bookingService = {
         tenantId,
         bookingId: updated.id,
         userId: updated.userId,
+        contactName: updated.contactName,
         serviceId: updated.serviceId,
         resourceId: updated.resourceId,
         startTime: updated.startTime,
@@ -211,13 +214,15 @@ async function findOwnBookingOrThrow(tenantId: string, id: string): Promise<Book
 }
 
 /** Throws {@link NotFoundError} (404) if no `User` exists with this id in
- * this `tenantId`. Same status code whether the user doesn't exist at all
+ * this `tenantId`; returns it otherwise (its `name` is the fallback snapshot
+ * for `Booking.contactName`). Same status code whether the user doesn't exist at all
  * or exists in a different tenant — see class-level doc comment. */
-async function assertUserBelongsToTenant(userId: string, tenantId: string): Promise<void> {
+async function assertUserBelongsToTenant(userId: string, tenantId: string): Promise<User> {
   const user = await userRepository.findById(userId);
   if (!user || user.tenantId !== tenantId) {
     throw new NotFoundError(`User '${userId}' not found.`);
   }
+  return user;
 }
 
 /** Throws {@link NotFoundError} (404) if no `Resource` exists with this id

@@ -84,3 +84,23 @@ export class DailyLimitError extends DomainError {
   readonly statusCode = 429;
   readonly code = "DAILY_LIMIT_REACHED";
 }
+
+/**
+ * Thrown by `services/public-booking.service.ts` (Hito 9, `docs/hitos/09h_fix_business_hours.md`)
+ * when a PUBLIC booking request's `[startTime, endTime)` does not fall inside
+ * the tenant's opening hours (`Tenant.businessHours`, read on
+ * `Tenant.timezone`), including a tenant with no opening hours configured.
+ * Maps to HTTP 400, the existing convention for "the input fails a
+ * business-rule validation performed by the service layer" (same class of
+ * failure as {@link ValidationError}: the request itself is what is wrong and
+ * retrying the same values can never succeed, unlike `409` where competing
+ * STATE, e.g. an overlap or a pending cap, is what blocks a valid request).
+ * A distinct subclass with its own code (rather than reusing
+ * {@link ValidationError}) is needed so the portal can tell it apart from
+ * `VALIDATION_ERROR` ("that time has passed") and show the right copy. Never
+ * thrown by the internal Operator-facing `POST /api/bookings`.
+ */
+export class OutsideBusinessHoursError extends DomainError {
+  readonly statusCode = 400;
+  readonly code = "OUTSIDE_BUSINESS_HOURS";
+}

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal público — direcciones visuales (maqueta de decisión)</title>
+<!--
+  MAQUETA DE DECISIÓN — Hito 10a. NO es código de producción. Vive fuera de apps/.
+  Autor: VP de Diseño. Sirve para que el founder compare 3 direcciones + el portal ACTUAL con
+  cualquier color primario. El mecanismo de contraste (getAccessibleBrandColors) está PORTADO 1:1
+  desde apps/web/lib/contrast.ts (mismo algoritmo, mismos umbrales) para que lo que se ve aquí sea
+  lo que producirá el portal real. Los tokens neutros son los hex aproximados de globals.css (08d §2.2).
+  Fuentes: Google Fonts SOLO en la maqueta; en producción irían por next/font (sin npm nuevo).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Fraunces:opsz,wght@9..144,400..600&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<style>
+:root{--surface:#fbfcfe;--ink:#0c1015;--ink-muted:#5f646b;--ink-disabled:#b4b8bd;--border:#dbdee3;--border-strong:#81868f;--ring:#8a9099;--muted:#f0f2f5;--destructive:#e7000b;--err:#ffedeb;--pend:#f3ae17;--pend-fg:#441d00}
+*{box-sizing:border-box}
+body{margin:0;font-family:Geist,system-ui,sans-serif;background:#dfe1e6;color:var(--ink)}
+button{font:inherit;color:inherit;cursor:pointer}
+.ctl{position:sticky;top:0;z-index:10;background:#14171c;color:#e8eaee;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;font-size:13px}
+.ctl label{display:flex;gap:6px;align-items:center}
+.ctl button{background:#262b33;color:#e8eaee;border:1px solid #3a414c;border-radius:6px;padding:6px 10px;font-size:13px}
+.ctl button[aria-pressed=true]{background:#e8eaee;color:#14171c}
+.ctl .sw{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid #3a414c}
+.ctl .sw[aria-pressed=true]{border-color:#fff;outline:2px solid #14171c;outline-offset:-4px}
+.ro{background:#1c2028;color:#cfd3da;padding:8px 16px;font:12px/1.5 'Geist Mono',monospace;display:flex;flex-wrap:wrap;gap:4px 18px}
+.ro b{color:#fff}.bad{color:#ff8a80}.ok{color:#8bd88f}
+.wrap{padding:24px 12px 64px}
+.stage{container-type:inline-size;background:var(--surface);color:var(--ink);margin:0 auto;min-height:640px;position:relative;overflow:clip;box-shadow:0 0 0 1px #0002,0 12px 40px #0003}
+.stage.phone{width:360px}.stage.desk{width:1120px}
+.stage :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.logo{display:grid;place-items:center;background:#fff;border-radius:8px;padding:4px;flex:none}
+.logo img{width:100%;height:100%;object-fit:contain}
+/* ---- shared step markup, baseline = ACTUAL portal (dir 0) ---- */
+.h2{font-size:20px;line-height:1.25;font-weight:600;margin:0}
+.sub{font-size:16px;color:var(--ink-muted);margin:4px 0 0}
+.list{display:flex;flex-direction:column;gap:12px;margin-top:24px}
+.card{display:flex;flex-direction:column;gap:4px;width:100%;min-height:72px;padding:16px;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.card .nm{font-size:16px;font-weight:600}
+.card .meta{font-size:14px;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.card .pay{font-size:13px;color:var(--ink-muted)}
+.card .go{align-self:flex-end;margin-top:8px;font-size:14px;font-weight:600;color:var(--brand-primary)}
+.rlab{margin:24px 0 0;font-size:13px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-muted)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding-bottom:4px}
+.chip{min-height:44px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:14px;font-weight:500;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:24px}
+.slot{height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;gap:4px}
+.slot .e,.grp{display:none}
+.chip[aria-pressed=true],.slot[aria-pressed=true]{background:var(--brand-primary);color:var(--brand-on-primary);border-color:transparent}
+.note{display:flex;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;color:var(--ink-muted)}
+.sum{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px;padding:16px;border-radius:8px;background:var(--muted);font-size:14px}
+.sum button{min-height:44px;padding:0 8px;background:none;border:0;text-decoration:underline;font-weight:500;font-size:14px}
+form{display:flex;flex-direction:column;gap:16px;margin-top:24px}
+.field label{font-size:14px;font-weight:500}
+.field input{height:48px;width:100%;margin-top:6px;border:1px solid var(--border);border-radius:8px;padding:0 12px;font:inherit;font-size:16px;background:var(--surface);color:var(--ink)}
+.hint{font-size:13px;color:var(--ink-muted);margin:4px 0 0}
+.btn{height:52px;width:100%;border:0;border-radius:8px;background:var(--brand-primary);color:var(--brand-on-primary);font-size:16px;font-weight:600}
+.btn:disabled{background:var(--muted);color:var(--ink-disabled);cursor:not-allowed}
+.fine{font-size:12px;color:var(--ink-muted);text-align:center;margin:0}
+.p4{text-align:center}.p4 .h2{font-size:24px;font-weight:700}
+.p4 p{margin:16px 0 0}
+.badge{display:inline-flex;gap:8px;align-items:center;margin-top:16px;padding:6px 12px;border:1px solid #441d0040;border-radius:8px;background:var(--pend);color:var(--pend-fg);font-weight:600;font-size:14px}
+.badge i{width:8px;height:8px;border-radius:50%;background:var(--pend-fg)}
+
+.lnk{min-height:44px;padding:0 4px 0 0;background:none;border:0;font-size:14px;font-weight:500;text-decoration:underline;margin-left:-2px}
+.day{margin:16px 0 0;font-size:14px;font-weight:600}
+.expect{margin:0;font-size:14px;line-height:1.4;color:var(--ink)}
+.sumb{display:flex;flex-direction:column;align-items:flex-end}
+.cta{display:flex;flex-direction:column;gap:12px}
+.stp{margin-left:auto;flex:none;font-size:13px;color:var(--ink-muted);white-space:nowrap;align-self:flex-start;padding-top:2px}
+.a-id{display:flex;flex-direction:column;min-width:0}.a-id .tr{font-size:13px;color:var(--ink-muted);line-height:1.3}
+.kc{display:flex;flex-direction:column;align-items:flex-start}.tk-l .chg{min-height:44px;background:none;border:0;padding:0;text-decoration:underline;font-size:14px;font-weight:500;margin-top:-8px}.cl2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.c-trust{margin:8px 16px 0;font-size:13px;color:var(--ink-muted)}
+[data-dir="A"] .lnk{display:none}
+[data-dir="A"] .sum{display:none}
+[data-dir="A"] .tk-l li.todo{display:none}
+@container (min-width:900px){[data-dir="A"] .tk-l li.todo{display:grid}}
+.pips{display:flex;gap:4px}
+/* ---- 0 ACTUAL ---- */
+[data-dir="0"] .hd{padding:32px 16px 0}
+[data-dir="0"] .hd .row{display:flex;gap:12px;align-items:center}
+[data-dir="0"] .hd .nm{font-size:16px;font-weight:600;margin:0}
+[data-dir="0"] .hd .trust{font-size:13px;color:var(--ink-muted);margin:12px 0 0}
+[data-dir="0"] .hd hr{border:0;border-top:1px solid var(--border);margin:16px 0 0}
+[data-dir="0"] .hd .bar{height:3px;background:var(--border);border-radius:9px;overflow:hidden}
+[data-dir="0"] .hd .bar i{display:block;height:100%;background:var(--brand-primary)}
+[data-dir="0"] .hd h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.01em;margin:24px 0 0}
+[data-dir="0"] .hd .lead{font-size:16px;color:var(--ink-muted);margin:12px 0 0}
+[data-dir="0"] .mn{padding:32px 16px 112px}
+/* ---- A RECIBO ---- */
+[data-dir="A"]{background:var(--muted)}
+A,.a-stripe{display:block}
+.a-stripe{height:4px;background:var(--border)}
+.a-stripe i{display:block;height:100%;background:var(--brand-primary);transition:width .2s ease-out}
+@media (prefers-reduced-motion:reduce){.a-stripe i{transition:none}}
+.a-bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.a-bar .nm{font-weight:600;font-size:15px;line-height:1.25;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.a-intro{padding:20px 16px 0}
+.a-intro h1{font-size:24px;line-height:1.15;font-weight:700;letter-spacing:-.01em;margin:0}
+.a-intro .trust{font-size:14px;color:var(--ink-muted);margin:8px 0 0}
+.a-body{padding:16px;display:grid;gap:16px}
+.ticket{background:var(--surface);border:1px solid var(--border);border-top:4px solid var(--brand-primary);border-radius:10px}
+.tk-h{padding:12px 16px 0;font:500 13px/1.2 'Geist Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted)}
+.tk-l{list-style:none;margin:0;padding:4px 0 8px}
+.tk-l li{display:grid;grid-template-columns:72px 1fr auto;gap:8px;padding:6px 16px;font-size:14px;align-items:baseline}
+.tk-l .k{font:400 13px 'Geist Mono',monospace;color:var(--ink-muted)}
+.tk-l .v{font-weight:600;min-width:0}
+.tk-l .p{font:500 14px 'Geist Mono',monospace}
+.tk-l .todo .v{font-weight:400;color:var(--ink-muted)}
+.tk-l button{min-height:44px;background:none;border:0;padding:0 4px;text-decoration:underline;font-size:14px;font-weight:500}
+.tk-perf{position:relative;border-top:2px dashed var(--border);margin:8px 0 0}
+.tk-perf::before,.tk-perf::after{content:"";position:absolute;top:-9px;width:16px;height:16px;border-radius:50%;background:var(--muted);border:1px solid var(--border)}
+.tk-perf::before{left:-9px;clip-path:inset(0 0 0 50%)}.tk-perf::after{right:-9px;clip-path:inset(0 50% 0 0)}
+.tk-f{padding:10px 16px 14px;font-size:13px;color:var(--ink-muted)}
+[data-dir="A"] .h2{font-size:18px}
+[data-dir="A"] .sub{font-size:15px}
+[data-dir="A"] .list{gap:8px;margin-top:16px}
+[data-dir="A"] .card{display:grid;grid-template-columns:1fr auto;gap:2px 12px;border-color:var(--border-strong);border-radius:8px;padding:12px 16px}
+[data-dir="A"] .card .meta{display:contents}
+[data-dir="A"] .card .sep{display:none}
+[data-dir="A"] .card .price{grid-column:2;grid-row:1;font:500 15px 'Geist Mono',monospace;color:var(--ink)}
+[data-dir="A"] .card .dur{grid-column:1;font:400 13px 'Geist Mono',monospace}
+[data-dir="A"] .card .pay{grid-column:1/-1;font-size:13px}
+[data-dir="A"] .card .go{display:none}
+[data-dir="A"] .grid{grid-template-columns:repeat(4,1fr);margin-top:16px}
+[data-dir="A"] .slot{border-color:var(--border-strong);border-radius:6px;font:500 15px 'Geist Mono',monospace}
+[data-dir="A"] .chip{border-color:var(--border-strong);border-radius:6px}
+[data-dir="A"] .field input{border-color:var(--border-strong);border-radius:6px}
+[data-dir="A"] .btn{border-radius:6px}
+[data-dir="A"] .sum{display:none}
+[data-dir="A"] .fine{font-size:13px}
+[data-dir="A"] .p4 .h2{font-size:20px}
+[data-dir="A"] .p4{text-align:left}
+@container (min-width:900px){
+ [data-dir="A"] .a-body{grid-template-columns:minmax(0,1fr) 320px;max-width:960px;margin:0 auto;padding:32px 16px}
+ [data-dir="A"] .a-intro{max-width:960px;margin:0 auto}
+ [data-dir="A"] .ticket{order:2;position:sticky;top:16px;align-self:start}
+ [data-dir="A"] .grid{grid-template-columns:repeat(5,1fr)}
+}
+[data-dir="A"] .ticket.t1{display:none}
+@container (min-width:900px){[data-dir="A"] .ticket.t1{display:block}}
+/* ---- B CARTEL ---- */
+[data-dir="B"] .b-band{background:var(--brand-primary);color:var(--brand-on-primary);padding:24px 16px 48px}
+[data-dir="B"] .b-band.compact{padding:14px 16px 38px}
+[data-dir="B"] .b-id{display:flex;align-items:center;gap:12px}
+[data-dir="B"] .b-id .logo{border-radius:16px}
+[data-dir="B"] .b-name{font:700 22px/1.1 'Bricolage Grotesque',Geist,sans-serif;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+[data-dir="B"] .compact .b-name{font-size:18px;-webkit-line-clamp:1}
+[data-dir="B"] .b-prog{margin-top:14px;display:flex;gap:12px;align-items:center;font-size:14px;font-weight:600}
+[data-dir="B"] .pips{display:flex;gap:4px}
+[data-dir="B"] .pips i{width:28px;height:5px;border-radius:3px;box-shadow:inset 0 0 0 1.5px currentColor}
+[data-dir="B"] .pips i.on{background:currentColor}
+[data-dir="B"] .b-band .trust{margin:12px 0 0;font-size:14px}
+[data-dir="B"] .b-band :focus-visible{outline-color:var(--brand-on-primary)}
+[data-dir="B"] .b-sheet{position:relative;margin:-26px auto 0;background:var(--surface);border-radius:26px 26px 0 0;padding:28px 16px 40px;box-shadow:0 -12px 32px color-mix(in oklab,var(--brand-primary) 22%,transparent)}
+[data-dir="B"] h1{font:700 26px/1.1 'Bricolage Grotesque',Geist,sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+[data-dir="B"] .h2{font:650 22px/1.15 'Bricolage Grotesque',Geist,sans-serif;letter-spacing:-.015em}
+[data-dir="B"] .list{gap:12px}
+[data-dir="B"] .card{display:grid;grid-template-columns:1fr auto;column-gap:12px;align-items:center;border:0;border-radius:18px;background:color-mix(in oklab,var(--brand-primary) 8%,var(--surface));min-height:88px}
+[data-dir="B"] .card>*{grid-column:1}
+[data-dir="B"] .card .nm{font:600 18px/1.2 'Bricolage Grotesque',Geist,sans-serif}
+[data-dir="B"] .card .meta{font-size:15px}
+[data-dir="B"] .card .price{font-weight:600;color:var(--ink)}
+[data-dir="B"] .card .pay{font-size:14px}
+[data-dir="B"] .card .go{grid-column:2;grid-row:1/span 3;align-self:center;margin:0;width:40px;height:40px;border-radius:50%;background:var(--brand-primary);color:var(--brand-on-primary);font-size:0;display:grid;place-items:center}
+[data-dir="B"] .card .go::after{content:"→";font-size:18px;font-weight:600}
+[data-dir="B"] .chip,[data-dir="B"] .slot{border-radius:999px;border:1.5px solid var(--border-strong);min-height:48px;height:48px}
+[data-dir="B"] .chip[aria-pressed=true],[data-dir="B"] .slot[aria-pressed=true]{border-color:transparent}
+[data-dir="B"] .sum{background:color-mix(in oklab,var(--brand-primary) 8%,var(--surface));border-radius:18px}
+[data-dir="B"] .field input{height:56px;border:1.5px solid var(--border-strong);border-radius:14px}
+[data-dir="B"] .btn{height:56px;border-radius:14px;box-shadow:0 6px 16px color-mix(in oklab,var(--brand-primary) 30%,transparent)}
+[data-dir="B"] .fine{font-size:13px}
+@container (min-width:900px){
+ [data-dir="B"] .b-band{padding:40px calc(50% - 320px) 72px}
+ [data-dir="B"] .b-sheet{max-width:640px;border-radius:26px;margin-top:-40px}
+ [data-dir="B"] .b-band .b-id .logo{width:72px!important;height:72px!important}
+ [data-dir="B"] .b-name{font-size:30px}
+}
+/* ---- C SERENO ---- */
+[data-dir="C"] .c-top{display:flex;align-items:center;gap:10px;padding:16px 16px 0}
+[data-dir="C"] .c-top .nm{font-size:14px;line-height:1.25;font-weight:600;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+[data-dir="C"] .c-nav{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 0 4px;min-height:44px;font-size:14px;color:var(--ink-muted)}
+[data-dir="C"] .c-nav button{min-height:44px;padding:0 12px;border:0;background:none;font-size:15px;font-weight:500;color:var(--ink)}
+[data-dir="C"] .c-line{height:2px;background:var(--border);margin:0 16px}
+[data-dir="C"] .c-line i{display:block;height:100%;background:var(--brand-primary)}
+[data-dir="C"] .c-main{padding:28px 16px 40px}
+[data-dir="C"] h1{font:500 30px/1.12 Fraunces,Georgia,serif;letter-spacing:-.02em;margin:0}
+[data-dir="C"] .lead{font-size:16px;color:var(--ink-muted);margin:12px 0 0}
+[data-dir="C"] .h2{font:500 26px/1.15 Fraunces,Georgia,serif;letter-spacing:-.015em}
+[data-dir="C"] h1+.h2{margin-top:32px}
+[data-dir="C"] .list{gap:0;margin-top:16px;border-top:1px solid var(--border)}
+[data-dir="C"] .card{display:grid;grid-template-columns:1fr auto;align-items:center;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;padding:16px 0;min-height:76px}
+[data-dir="C"] .card>*{grid-column:1}
+[data-dir="C"] .card .nm{font-size:17px}
+[data-dir="C"] .card .meta{font-size:15px}
+[data-dir="C"] .card .price{color:var(--ink);font-weight:600}
+[data-dir="C"] .card .pay{font-size:14px}
+[data-dir="C"] .card .go{grid-column:2;grid-row:1/span 3;margin:0;font-size:0;color:var(--ink-muted)}
+[data-dir="C"] .card .go::after{content:"›";font-size:28px}
+[data-dir="C"] .grid{grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+[data-dir="C"] .grp{display:block;grid-column:1/-1;margin-top:12px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted)}
+[data-dir="C"] .grp:first-child{margin-top:0}
+[data-dir="C"] .slot{height:60px;flex-direction:column;gap:0;border:1px solid var(--border-strong);border-radius:10px;font-size:18px}
+[data-dir="C"] .slot .e{display:block;font-size:13px;font-weight:400;color:var(--ink-muted)}
+[data-dir="C"] .slot[aria-pressed=true] .e{color:var(--brand-on-primary)}
+[data-dir="C"] .chip{border-color:var(--border-strong);border-radius:10px}
+[data-dir="C"] .sum{background:none;border-top:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0;padding:12px 0}
+[data-dir="C"] .field input{height:52px;border-color:var(--border-strong);border-radius:10px}
+[data-dir="C"] .cta{position:sticky;bottom:0;margin:8px -16px -40px;padding:12px 16px calc(16px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
+[data-dir="C"] .btn{height:56px;border-radius:10px}
+[data-dir="C"] .fine{font-size:13px}
+[data-dir="C"] .p4{text-align:left}
+[data-dir="C"] .p4 .h2{font-size:32px}
+@container (min-width:900px){
+ [data-dir="C"] .c-top,[data-dir="C"] .c-nav,[data-dir="C"] .c-line,[data-dir="C"] .c-main{max-width:560px;margin-left:auto;margin-right:auto}
+ [data-dir="C"] .c-top,[data-dir="C"] .c-nav{padding-left:16px}
+ [data-dir="C"] h1{font-size:40px}
+}
+</style>
+</head>
+<body>
+<div class="ctl" id="ctl"></div>
+<div class="ro" id="ro"></div>
+<div class="wrap"><div class="stage phone" id="stage" data-dir="A"></div></div>
+<pre id="m" hidden></pre>
+<script>
+/* ===== PORT 1:1 de apps/web/lib/contrast.ts ===== */
+const NEUTRAL_SURFACE_HEX="#fcfcfe",MIN_UI=3;
+const nx=h=>{h=h.trim().replace('#','');if(h.length===3)h=[...h].map(c=>c+c).join('');return '#'+h.toLowerCase()};
+const h2r=h=>{const v=parseInt(nx(h).slice(1),16);return{r:v>>16&255,g:v>>8&255,b:v&255}};
+const cl=(v,a,b)=>Math.min(b,Math.max(a,v));
+const r2h=({r,g,b})=>'#'+[r,g,b].map(c=>Math.round(cl(c,0,255)).toString(16).padStart(2,'0')).join('');
+const lin=c=>{c/=255;return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4)};
+const lum=({r,g,b})=>.2126*lin(r)+.7152*lin(g)+.0722*lin(b);
+const cr=(a,b)=>{const A=lum(h2r(a)),B=lum(h2r(b));return(Math.max(A,B)+.05)/(Math.min(A,B)+.05)};
+function r2hsl({r,g,b}){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),l=(M+m)/2;if(M===m)return{h:0,s:0,l};const d=M-m,s=l>.5?d/(2-M-m):d/(M+m);let h=M===r?(g-b)/d+(g<b?6:0):M===g?(b-r)/d+2:(r-g)/d+4;return{h:h*60,s,l}}
+function hue(p,q,t){if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p}
+function hsl2r({h,s,l}){if(s===0){const v=l*255;return{r:v,g:v,b:v}}const q=l<.5?l*(1+s):l+s-l*s,p=2*l-q,hn=h/360;return{r:hue(p,q,hn+1/3)*255,g:hue(p,q,hn)*255,b:hue(p,q,hn-1/3)*255}}
+function accessible(hex,surface=NEUTRAL_SURFACE_HEX){let rgb=h2r(hex);const light=lum(h2r(surface))>=.5;let c=cr(r2h(rgb),surface),adj=false;
+ if(c<MIN_UI){adj=true;const hsl=r2hsl(rgb);let l=hsl.l;for(let i=0;i<50;i++){l=light?Math.max(0,l-.02):Math.min(1,l+.02);rgb=hsl2r({h:hsl.h,s:hsl.s,l});c=cr(r2h(rgb),surface);if(c>=MIN_UI)break;if(l<=0||l>=1)break}}
+ const p=r2h(rgb),w=cr(p,'#ffffff'),k=cr(p,'#000000');return{p,on:w>=k?'#ffffff':'#000000',adj,vs:c,vt:Math.max(w,k)}}
+/* ===== fin del port ===== */
+
+const LOGO='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path d="M20 3c9 4 15 11 15 20 0 8-6 14-15 14S5 31 5 23C5 14 11 7 20 3z" fill="#1c2b3a"/><path d="M20 12v20M20 22l7-6M20 27l-6-5" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>');
+const NAMES={short:'Estudio Alba',long:'Centro Integral Los Alpes S.L. — Atención y Bienestar',xl:'Centro Integral de Atención y Bienestar Los Alpes S.L. Sucursal Norte'};
+const SVC=[
+ {n:'Sesión completa con revisión de seguimiento (modalidad extendida)',d:60,p:'35,00'},
+ {n:'Sesión express',d:20,p:'15,00'},
+ {n:'Tratamiento integral de larga duración con extras incluidos',d:90,p:'78,50'},
+ {n:'Consulta inicial',d:30,p:'0,00'}];
+const RES=['Marta R.','Sala 2','Andrés'];
+const BRANDS=[['#2F5BFF','Azul medio'],['#FFF3A8','Muy claro'],['#F2F2F7','Casi blanco'],['#0A0F2C','Muy oscuro'],['#FF0080','Saturado magenta'],['#00D5FF','Saturado cian'],['#FF6A00','Naranja'],['#000000','Negro']];
+const S={h1:'full',dir:'A',step:1,brand:'#2F5BFF',name:'short',logo:true,view:'phone',svc:0,slot:'11:00',res:0,touched:false};
+const q=new URLSearchParams(location.hash.slice(1));for(const[k,v]of q)S[k]=(k==='step'||k==='svc'||k==='res')?+v:(k==='logo'?v==='1':(k==='brand'?'#'+v.replace('#',''):v));
+const $=s=>document.querySelector(s);
+const slots=()=>{const o=[];for(let m=600;m<=1050;m+=30){if(m+SVC[S.svc].d<=1080)o.push(m)}return o.map(m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'))};
+const endT=t=>{const[h,m]=t.split(':').map(Number),e=h*60+m+SVC[S.svc].d;return String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0')};
+const nm=()=>NAMES[S.name];
+const logo=(sz,extra='')=>S.logo?`<div class="logo" style="width:${sz}px;height:${sz}px;${extra}"><img alt="${nm()}" src="${LOGO}"></div>`:'';
+const trust='Sin registro. Sin contraseña. Solo tu nombre y tu teléfono.';
+const h1txt=()=>S.h1==='noname'?'Reserva con solo 2 datos: tu nombre y tu teléfono':`Reserva en ${nm()} con solo 2 datos: tu nombre y tu teléfono`;
+const leadOld='Elige tu servicio y tu horario. Te confirmamos en cuanto lo revisemos.';
+const lead0=()=>S.dir==='0'?leadOld:'Elige tu servicio y tu horario de hoy. Te confirmamos en cuanto lo revisemos.';
+
+const NEW=()=>S.dir!=='0';
+const total=()=>NEW()?3:4;
+const showProg=()=>NEW()?S.step<4:true;
+const svcMeta=sv=>NEW()&&sv.p==='0,00'?`<span class="dur">${sv.d} min</span>`:`<span class="dur">${sv.d} min</span><span class="sep"> · </span><span class="price">${sv.p} €</span>`;
+function step1(){return `<h2 class="h2" tabindex="-1">¿Qué quieres reservar?</h2>${NEW()?'<p class="sub">Se paga en el negocio, no aquí.</p>':'<p class="sub">Elige un servicio para ver los horarios disponibles.</p>'}<div class="list">${SVC.map((v,i)=>`<button class="card" data-svc="${i}"><span class="nm">${v.n}</span><span class="meta">${svcMeta(v)}</span>${NEW()?'':'<span class="pay">Se paga en el negocio, no aquí.</span>'}<span class="go">Elegir</span></button>`).join('')}</div>`}
+const back=(to,txt)=>NEW()?`<button class="lnk" data-go="${to}">← ${txt}</button>`:'';
+function step2(){const ss=slots();const morning=ss.filter(t=>+t.slice(0,2)<14),aft=ss.filter(t=>+t.slice(0,2)>=14);
+ const b=t=>`<button class="slot" data-slot="${t}" aria-pressed="${t===S.slot}"><span class="t">${t}</span><span class="e">hasta ${endT(t)}</span></button>`;
+ const grid=S.dir==='C'?`<span class="grp">Mañana</span>${morning.map(b).join('')}<span class="grp">Tarde</span>${aft.map(b).join('')}`:ss.map(b).join('');
+ return `${back(1,'Cambiar servicio')}<h2 class="h2" tabindex="-1">${NEW()?'Elige tu horario de hoy':'Elige el horario que prefieras'}</h2><p class="sub">Comprobaremos que siga libre en el momento de enviar tu solicitud.</p>
+ ${NEW()?'<p class="day">Hoy, viernes 18 de septiembre</p>':''}<p class="rlab">${NEW()?'¿Con quién o dónde?':'Disponibilidad'}</p><div class="chips">${RES.map((r,i)=>`<button class="chip" data-res="${i}" aria-pressed="${i===S.res}">${r}</button>`).join('')}</div>
+ <div class="grid">${grid}</div>
+ <div class="note"><span aria-hidden="true">ⓘ</span><p style="margin:0">${NEW()?'Estos horarios son los del horario del negocio. Al enviar tu solicitud comprobamos que siga libre; si alguien se adelanta, podrás elegir otro al momento.':'Estos horarios están libres según el horario del negocio. Si tarda en enviar tu solicitud, alguien podría adelantarse — puedes elegir otro al momento.'}</p></div>`}
+const sumTxt=()=>`${SVC[S.svc].n} · ${RES[S.res]} · ${NEW()?'hoy ':''}a las ${S.slot}`;
+function step3(){const bad=S.touched;const exp=`Al enviarla, tu horario queda solicitado. ${nm()} la confirmará después de revisarla.`;return `<h2 class="h2" tabindex="-1">Casi listo — solo dos datos</h2>
+ <div class="sum"><p style="margin:0">${sumTxt()}</p><span class="sumb"><button data-go="2" aria-label="Cambiar servicio y horario elegidos">Cambiar</button>${NEW()?'<button data-go="1">Cambiar servicio</button>':''}</span></div>
+ <form novalidate id="f" style="position:relative">
+ <div class="field"><label for="n">Tu nombre</label><input id="n" autocomplete="name" ${bad?'aria-invalid="true" style="border-color:var(--destructive)"':''}>${bad?'<p class="hint" style="color:var(--destructive)">Escribe tu nombre para continuar.</p>':''}</div>
+ <div class="field"><label for="t">Tu teléfono</label><input id="t" type="tel" inputmode="tel" autocomplete="tel"><p class="hint">Te contactaremos a este número si el negocio necesita confirmar algo contigo.</p></div>
+ <div class="field"><label for="e">Tu email (opcional)</label><input id="e" type="email" inputmode="email" autocomplete="email"><p class="hint">Te avisamos por aquí en cuanto ${nm()} confirme o no pueda con tu horario.</p></div>
+ <p class="hint" style="margin:0">No necesitas crear ninguna cuenta. Tu teléfono es cómo ${nm()} te identifica.</p>
+ <p class="hint" style="margin:0">Tu número solo lo verá ${nm()} para gestionar tu reserva.</p>
+ <div class="cta">${NEW()?`<p class="expect">${exp}</p>`:''}<button class="btn" type="submit">Enviar solicitud de reserva</button>${NEW()?'':`<p class="fine">${exp}</p>`}</div></form>`}
+function step4(){return `<div class="p4"><h2 class="h2" tabindex="-1">¡Solicitud enviada!</h2><span class="badge"><i></i>Pendiente de confirmación</span>
+ <p>${nm()} ha recibido tu solicitud para ${SVC[S.svc].n} · ${RES[S.res]} ${NEW()?'hoy ':''}a las ${S.slot}.</p>
+ <p>Un responsable del negocio la revisará y se pondrá en contacto contigo al <span style="font-variant-numeric:tabular-nums">+34 600 123 456</span> en cuanto quede confirmada.</p>
+ <p style="color:var(--ink-muted);font-size:14px">No hace falta que hagas nada más por ahora.</p></div>`}
+const body=()=>[step1,step2,step3,step4][S.step-1]();
+const pbar=(cls,inner)=>`<div class="${cls}" role="progressbar" aria-valuenow="${S.step}" aria-valuemin="1" aria-valuemax="${total()}" aria-label="Paso ${S.step} de ${total()}">${inner}</div>`;
+
+function shell0(){return `<header class="hd"><div class="row">${logo(44,'border-radius:6px')}<p class="nm" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${nm()}</p></div><p class="trust">${trust}</p><hr>${pbar('bar',`<i style="width:${S.step*25}%"></i>`)}${S.step===1?`<h1>${h1txt()}</h1><p class="lead">${lead0()}</p>`:''}</header><main class="mn">${body()}</main>`}
+function shellA(){const s=S.step,sv=SVC[S.svc];
+ const ticket=`<aside class="ticket ${s===1?'t1':''}" aria-label="Tu solicitud"><div class="tk-h">Tu solicitud</div><div class="tk-perf"></div><ol class="tk-l">
+ <li class="${s>=2?'':'todo'}"><span class="kc"><span class="k">Servicio</span>${s===2||s===3?'<button class="chg" data-go="1" aria-label="Cambiar servicio">Cambiar</button>':''}</span><span class="v cl2" title="${s>=2?sv.n:''}">${s>=2?sv.n:'—'}</span><span class="p">${s>=2?(sv.p==='0,00'?'':sv.p+' €'):''}</span></li>
+ <li class="${s>=3?'':'todo'}"><span class="kc"><span class="k">Horario</span>${s===3?'<button class="chg" data-go="2" aria-label="Cambiar horario">Cambiar</button>':''}</span><span class="v">${s>=3?`${RES[S.res]} · hoy ${S.slot}`:'—'}</span><span class="p"></span></li>
+ <li class="${s>=4?'':'todo'}"><span class="kc"><span class="k">Contacto</span></span><span class="v">${s>=4?'+34 600 123 456':'—'}</span><span class="p"></span></li></ol></aside>`;
+ const stripe=s<4?pbar('a-stripe',`<i style="width:${Math.round(s/3*100)}%"></i>`):'<div class="a-stripe"></div>';
+ return `${stripe}<div class="a-bar">${logo(48,'border-radius:6px;border:1px solid var(--border)')}<div class="a-id"><span class="nm" title="${nm()}">${nm()}</span>${s>1?`<span class="tr">${trust}</span>`:''}</div>${s<4?`<span class="stp">Paso ${s} de 3</span>`:''}</div>
+ ${s===1?`<div class="a-intro"><h1>${h1txt()}</h1><p class="trust">${lead0()}</p></div>`:''}<div class="a-body">${ticket}<main>${body()}</main></div>`}
+function shellB(){const s=S.step,compact=s>1;
+ return `<header class="b-band ${compact?'compact':''}"><div class="b-id">${logo(compact?40:56,'')}<p class="b-name" title="${nm()}">${nm()}</p></div>
+ ${showProg()?`<div class="b-prog"><span>Paso ${s} de ${total()}</span>${pbar('pips',[1,2,3].map(i=>`<i class="${i<=s?'on':''}"></i>`).join(''))}</div>`:''}
+ ${s>1?`<p class="trust">${trust}</p>`:''}</header><main class="b-sheet">${s===1?`<h1>${h1txt()}</h1><p class="sub" style="margin:0 0 20px">${lead0()}</p>`:''}${body()}</main>`}
+function shellC(){const s=S.step;
+ return `<div class="c-top">${logo(32,'border:1px solid var(--border)')}<span class="nm" title="${nm()}">${nm()}</span></div>
+ ${s>1?`<p class="c-trust">${trust}</p>`:''}
+ <div class="c-nav">${s>1&&s<4?`<button data-go="${s-1}" aria-label="Volver al paso anterior">← Atrás</button>`:'<span></span>'}${showProg()?`<span>Paso ${s} de ${total()}</span>`:'<span></span>'}</div>
+ ${showProg()?pbar('c-line',`<i style="width:${Math.round(s/3*100)}%"></i>`):'<div class="c-line"></div>'}
+ <main class="c-main">${s===1?`<h1>${h1txt()}</h1><p class="lead">${lead0()}</p>`:''}${body()}</main>`}
+
+function applyBrand(){const a=accessible(S.brand);const st=$('#stage');st.style.setProperty('--brand-primary',a.p);st.style.setProperty('--brand-on-primary',a.on);return a}
+function readout(a){const surf='#fbfcfe',tint=(p,pct)=>{const A=h2r(p),B=h2r(surf),k=pct/100;return r2h({r:A.r*k+B.r*(1-k),g:A.g*k+B.g*(1-k),b:A.b*k+B.b*(1-k)})};
+ const t8=tint(a.p,8),ink='#0c1015',mut='#5f646b',f=x=>x.toFixed(2);
+ const asText=cr(a.p,surf);
+ $('#ro').innerHTML=`<span>entrada <b>${S.brand}</b> → primario <b>${a.p}</b> ${a.adj?'<span class=bad>(AJUSTADO por lib/contrast.ts)</span>':'<span class=ok>(sin ajuste)</span>'}</span>
+ <span>primario/superficie <b>${f(a.vs)}</b>:1 (≥3 UI)</span><span>on-primary <b>${a.on}</b> ${f(a.vt)}:1 (≥4.5 texto)</span>
+ <span>marca COMO TEXTO sobre superficie: <b class="${asText>=4.5?'ok':'bad'}">${f(asText)}:1 ${asText>=4.5?'AA':'FALLA AA (regla R1: nunca usar la marca como texto)'}</b></span>
+ <span>tinte 8%: ink <b>${f(cr(ink,t8))}</b> · ink-muted <b class="${cr(mut,t8)>=4.5?'ok':'bad'}">${f(cr(mut,t8))}</b></span>`}
+function render(){const st=$('#stage');st.className='stage '+S.view;st.dataset.dir=S.dir;const a=applyBrand();
+ st.innerHTML={0:shell0,A:shellA,B:shellB,C:shellC}[S.dir]();readout(a);
+ st.querySelectorAll('[data-svc]').forEach(b=>b.onclick=()=>{S.svc=+b.dataset.svc;S.step=2;render();scrollTo(0,0)});
+ st.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{S.res=+b.dataset.res;render()});
+ st.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{S.slot=b.dataset.slot;S.step=3;S.touched=false;render()});
+ st.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{S.step=+b.dataset.go;render()});
+ const f=st.querySelector('#f');if(f)f.onsubmit=e=>{e.preventDefault();if(!$('#n').value.trim()||!$('#t').value.trim()){S.touched=true;render();return}S.step=4;render()};
+ const ctl=$('#ctl');
+ ctl.innerHTML=`<span>Dirección</span>${[['0','Actual'],['A','1 · Recibo'],['B','2 · Cartel'],['C','3 · Sereno']].map(([k,l])=>`<button data-d="${k}" aria-pressed="${S.dir===k}">${l}</button>`).join('')}
+ <span>Paso</span>${[1,2,3,4].map(k=>`<button data-s="${k}" aria-pressed="${S.step===k}">${k}</button>`).join('')}
+ <span>Marca</span>${BRANDS.map(([c,l])=>`<button class="sw" title="${l} ${c}" data-b="${c}" style="background:${c}" aria-label="${l}" aria-pressed="${S.brand.toLowerCase()===c.toLowerCase()}"></button>`).join('')}<label>otro <input type="color" id="cp" value="${S.brand.length===7?S.brand:'#2f5bff'}"></label>
+ <button data-n="${S.name==='short'?'long':S.name==='long'?'xl':'short'}">Nombre: ${S.name==='short'?'corto (12)':S.name==='long'?'largo (54)':'XL (68)'}</button><button data-l="1" aria-pressed="${S.logo}">Logo</button><button data-h="${S.h1==='full'?'noname':'full'}">H1: ${S.h1==='full'?'actual (con nombre)':'sin nombre (propuesta)'}</button>
+ <button data-v="${S.view==='phone'?'desk':'phone'}">Vista: ${S.view==='phone'?'móvil 360':'escritorio 1120'}</button>`;
+ ctl.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{S.dir=b.dataset.d;render()});
+ ctl.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.step=+b.dataset.s;render()});
+ ctl.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{S.brand=b.dataset.b;render()});
+ ctl.querySelector('#cp').oninput=e=>{S.brand=e.target.value;render()};
+ ctl.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{S.name=b.dataset.n;render()});
+ ctl.querySelector('[data-h]').onclick=e=>{S.h1=e.target.dataset.h;render()};
+ ctl.querySelector('[data-l]').onclick=()=>{S.logo=!S.logo;render()};
+ ctl.querySelector('[data-v]').onclick=e=>{S.view=e.target.dataset.v;render()};
+ const fc=st.querySelector('.card'),fs=st.querySelector('.slot');const m=$('#m');m.textContent=JSON.stringify({dir:S.dir,step:S.step,firstActionTop:Math.round((fc||fs||{getBoundingClientRect:()=>({top:0})}).getBoundingClientRect().top-st.getBoundingClientRect().top),stageHeight:st.offsetHeight,primary:a.p,on:a.on,adjusted:a.adj})}
+render();
+</script>
+</body>
+</html>

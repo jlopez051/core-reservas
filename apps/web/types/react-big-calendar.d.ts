@@ -134,6 +134,15 @@ declare module "react-big-calendar" {
     onSelectEvent?: (event: TEvent) => void;
     min?: Date;
     max?: Date;
+    /** Only the time-of-day is used: the grid is scrolled there ONCE, when the
+     * time grid mounts (verified in `lib/TimeGrid.js#componentDidMount` ->
+     * `calculateScroll`/`applyScroll` — a later prop change does not re-scroll,
+     * so callers that need a re-scroll must remount via `key`). */
+    scrollToTime?: Date;
+    /** `true` draws a booking that crosses midnight in the time grid, split
+     * into one segment per day; `false` (default) sends it to the all-day row
+     * (verified in `lib/TimeGrid.js#renderEvents`). */
+    showMultiDayTimes?: boolean;
     step?: number;
     timeslots?: number;
     culture?: string;

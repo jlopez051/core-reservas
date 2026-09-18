@@ -39,7 +39,7 @@ export function Step2Schedule({
     headingRef.current?.focus();
   }, []);
 
-  const slots = useMemo(() => generateTimeSlots(tenant.businessHours, service.durationMin), [tenant, service]);
+  const slots = useMemo(() => generateTimeSlots(tenant.businessHours, service.durationMin, tenant.timezone), [tenant, service]);
 
   const selectedResource = resources?.find((r) => r.id === selectedResourceId) ?? null;
   const showResourceRow = !loading && resources !== null && resources.length > 1;

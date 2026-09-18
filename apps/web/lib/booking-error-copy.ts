@@ -23,6 +23,7 @@ export type BookingErrorCode =
   | "DAILY_LIMIT_REACHED"
   | "RATE_LIMITED"
   | "VALIDATION_ERROR"
+  | "OUTSIDE_BUSINESS_HOURS"
   | "NOT_FOUND"
   | "NETWORK_ERROR"
   | "UNKNOWN";
@@ -82,6 +83,18 @@ const BOOKING_ERROR_COPY: Record<BookingErrorCode, BookingErrorCopy> = {
   VALIDATION_ERROR: {
     title: "Ese horario ya ha pasado.",
     body: "Ha pasado algo de tiempo desde que lo elegiste. Elige un horario nuevo para continuar.",
+    actionLabel: "Elegir otro horario",
+    recovery: "secondary",
+    severity: "error",
+  },
+  // Hito 9 fix (`09h`, server rejects public requests outside `Tenant.businessHours`).
+  // Title APPROVED by the founder (2026-09-18). The rest of the message (description,
+  // action label) is still working text by Developers, written to `08c`'s rules
+  // (never "reservar"/"confirmar" before submit; "solicitar" only; no blame; honest
+  // about the cause; one clear way forward) and has NOT been signed off by Marketing.
+  OUTSIDE_BUSINESS_HOURS: {
+    title: "Ese horario queda fuera del horario del negocio.",
+    body: "El negocio no recibe solicitudes a esa hora; puede que haya cambiado su horario desde que la elegiste. Elige otra y sigue con tu solicitud — tus datos no se han perdido.",
     actionLabel: "Elegir otro horario",
     recovery: "secondary",
     severity: "error",

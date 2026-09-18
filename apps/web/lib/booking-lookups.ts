@@ -49,6 +49,28 @@ export function getUserName(userMap: Map<string, UserDto>, userId: string): stri
   return userMap.get(userId)?.name ?? FALLBACK_USER_NAME;
 }
 
+/**
+ * Name to show for a booking's client: the name typed in THAT booking's own
+ * form (`Booking.contactName`) or, for rows created before that column
+ * existed (`null`), the `User`'s name — `contactName ?? user.name` (Hito 9
+ * fix, `09g`). Needed because a `User` is unique per phone number and is
+ * shared by every booking made with it, so `user.name` alone may belong to an
+ * earlier booking. A blank `contactName` counts as absent. Every view that
+ * shows a client's name next to a booking (Agenda, Calendario evento +
+ * HoverCard) must use this, never `getUserName` directly.
+ *
+ * @param booking - the booking (only `contactName`/`userId` are read).
+ * @param userMap - `Map<id, UserDto>` built by `buildUserMap`.
+ * @returns the booking's own name, else the user's name, else the generic placeholder.
+ */
+export function getBookingClientName(
+  booking: Pick<BookingDto, "contactName" | "userId">,
+  userMap: Map<string, UserDto>,
+): string {
+  const contactName = booking.contactName?.trim();
+  return contactName ? contactName : getUserName(userMap, booking.userId);
+}
+
 export function getResourceName(resourceMap: Map<string, ResourceDto>, resourceId: string): string {
   return resourceMap.get(resourceId)?.name ?? FALLBACK_RESOURCE_NAME;
 }

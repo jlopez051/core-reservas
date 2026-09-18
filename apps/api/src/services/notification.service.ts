@@ -1,4 +1,4 @@
-import { BookingStatus, OperatorRole, type Service, type Tenant, type User } from "@prisma/client";
+import { BookingStatus, OperatorRole, type Service, type Tenant } from "@prisma/client";
 import { resendClient } from "../infrastructure/email/resend-client";
 import { renderNewBookingPendingEmail } from "../infrastructure/email/templates/new-booking-pending.template";
 import { renderBookingConfirmedEmail } from "../infrastructure/email/templates/booking-confirmed.template";
@@ -8,6 +8,7 @@ import { tenantRepository } from "../repositories/tenant.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { resourceRepository } from "../repositories/resource.repository";
 import { userRepository } from "../repositories/user.repository";
+import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 
 /** Shared sandbox sender Resend provisions for every account (works without
  * a verified domain) — used unless `RESEND_FROM_EMAIL` overrides it, see
@@ -27,7 +28,10 @@ const DEFAULT_PORTAL_BASE_URL = "http://localhost:3000";
 export interface NewBookingPendingNotificationInput {
   tenant: Tenant;
   service: Service;
-  customer: User;
+  /** Name of THIS booking (`Booking.contactName ?? User.name`, resolved by the
+   * caller) — never `User.name` directly, which may belong to an earlier booking
+   * made with the same phone number (Hito 9 fix, `09g`). */
+  customerName: string;
   bookingId: string;
   startTime: Date;
 }
@@ -45,6 +49,9 @@ export interface BookingStatusUpdateNotificationInput {
   tenantId: string;
   bookingId: string;
   userId: string;
+  /** `Booking.contactName` of the booking being notified (`null` for rows created
+   * before the column existed) — the greeting uses `contactName ?? user.name`. */
+  contactName: string | null;
   serviceId: string;
   resourceId: string;
   startTime: Date;
@@ -100,7 +107,7 @@ export const notificationService = {
       const { subject, html } = renderNewBookingPendingEmail({
         tenantName: input.tenant.name,
         serviceName: input.service.name,
-        customerName: input.customer.name,
+        customerName: input.customerName,
         startTime: input.startTime,
         timezone: input.tenant.timezone,
       });
@@ -161,6 +168,8 @@ export const notificationService = {
         return;
       }
 
+      const bookingName = resolveBookingContactName({ contactName: input.contactName }, customer.name);
+
       if (!customer.email) {
         console.log(
           `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping status-update email`,
@@ -180,7 +189,7 @@ export const notificationService = {
           ? renderBookingConfirmedEmail({
               tenantName: tenant.name,
               serviceName: service.name,
-              customerName: customer.name,
+              customerName: bookingName,
               startTime: input.startTime,
               timezone: tenant.timezone,
               resourceName,
@@ -188,7 +197,7 @@ export const notificationService = {
           : renderBookingCancelledEmail({
               tenantName: tenant.name,
               serviceName: service.name,
-              customerName: customer.name,
+              customerName: bookingName,
               startTime: input.startTime,
               timezone: tenant.timezone,
               portalUrl: buildRejectedRecoveryPortalUrl(tenant.slug),

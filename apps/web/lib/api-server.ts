@@ -53,6 +53,12 @@ export interface TenantBrandingInfo {
   primaryColor: string;
   secondaryColor: string;
   logoUrl: string | null;
+  /** Prisma `Json` column, hence `unknown`: the full `Tenant` row comes back
+   * from this same endpoint, and `app/(dashboard)/layout.tsx` forwards this to
+   * the Calendario, which validates it (`lib/calendar-range.ts#parseBusinessHours`). */
+  businessHours: unknown;
+  /** `Tenant.timezone` (IANA): the clock `businessHours` is expressed in (Hito 9 fix, `09h`). */
+  timezone: string;
 }
 
 /**
