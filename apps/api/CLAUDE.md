@@ -117,6 +117,32 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
     diseño declaradas, y el fast-follow de gobernanza/honeypot que cerró
     la segunda pasada de `appsec-review`).
 
+- **Notificación por email de nueva reserva pendiente** (Hito 8, Fase 4) —
+  `services/notification.service.ts#sendNewBookingPendingNotification`,
+  disparada de forma **no bloqueante** (`void`, sin `await`) desde
+  `public-booking.service.ts#createPublicBooking` justo tras crear el
+  `Booking` público. Destinatario: todos los `Operator` activos con `role:
+  TENANT_ADMIN` del tenant del booking (`operatorRepository.findMany({
+  tenantId, role: 'TENANT_ADMIN', isActive: true })` — sin campo
+  `Tenant.contactEmail`, decisión del founder para evitar migración). Sin
+  destinatarios, no es un error: se loguea y se sigue. Proveedor: Resend
+  (`resend`, ver `docs/hitos/cto-memo-hito8-fase4-email-provider.md` para
+  la selección) vía `infrastructure/email/resend-client.ts` — único módulo
+  autorizado a importar `resend`, mismo patrón que `prisma-client.ts` para
+  `@prisma/client`. Plantilla HTML en
+  `infrastructure/email/templates/new-booking-pending.template.ts`,
+  genérica/sin theming por `Tenant` (decisión explícita de alcance, no un
+  descuido), con `serviceName`/`customerName`/`tenantName` escapados
+  (`escapeHtml`) porque llegan de input público no autenticado. Nunca
+  relanza: cualquier fallo (key inválida, red, rechazo de Resend) se
+  captura y se loguea sin PII ni la propia `RESEND_API_KEY` — el `201` de
+  la reserva no depende del resultado del envío. `RESEND_API_KEY`/
+  `RESEND_FROM_EMAIL` nuevas en `.env`/`.env.example`. Ver
+  `docs/hitos/08f_fase4_email_notification.md` para el detalle completo,
+  incluida la plantilla renderizada con datos de ejemplo y el estado
+  pendiente de una prueba de entrega real (bloqueado en dominio/dirección
+  de prueba a confirmar por el founder).
+
 ## Flujo de una request (Tenant / Resource / Service / User / Booking / Operator)
 
 ```

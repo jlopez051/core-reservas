@@ -1,4 +1,4 @@
-import { BookingStatus, type User } from "@prisma/client";
+import { BookingStatus, type Tenant, type User } from "@prisma/client";
 import { bookingService } from "./booking.service";
 import { bookingRepository } from "../repositories/booking.repository";
 import { userRepository, type UserCreateData } from "../repositories/user.repository";
@@ -6,6 +6,7 @@ import { serviceRepository } from "../repositories/service.repository";
 import { DailyLimitError, NotFoundError, PendingLimitError, ValidationError } from "../errors/domain-error";
 import { isHoneypotFilled, isNotBeforeClockTolerance } from "../validation/public-booking.rules";
 import { maskPhoneNumber } from "../utils/pii";
+import { notificationService } from "./notification.service";
 import type { CreatePublicBookingInput } from "../schemas/public-booking.schema";
 
 /** Max simultaneous `PENDING` bookings a single `(tenantId, phoneNumber)`
@@ -73,7 +74,17 @@ const FAKE_SUCCESS_RESULT: PublicBookingResult = { status: BookingStatus.PENDING
  * unilaterally.
  */
 export const publicBookingService = {
-  async createPublicBooking(tenantId: string, input: CreatePublicBookingInput): Promise<PublicBookingResult> {
+  /**
+   * Hito 8, Fase 4: now takes the full `tenant` (not just `tenantId`) —
+   * `tenant.name`/`tenant.timezone` are needed, read-only, to populate the
+   * new-booking-pending notification email after a successful create (see
+   * the trigger at the bottom of this function). `tenantId` below is kept
+   * as a local alias so every existing internal usage stays byte-identical
+   * to before this phase.
+   */
+  async createPublicBooking(tenant: Tenant, input: CreatePublicBookingInput): Promise<PublicBookingResult> {
+    const tenantId = tenant.id;
+
     if (!isNotBeforeClockTolerance(input.startTime)) {
       throw new ValidationError("La fecha y hora de la reserva debe ser futura.");
     }
@@ -123,6 +134,20 @@ export const publicBookingService = {
       serviceId: input.serviceId,
       startTime: input.startTime,
       endTime,
+    });
+
+    // Hito 8, Fase 4 — fire-and-forget: intentionally NOT awaited. A
+    // slow/failing/misconfigured Resend send must never delay or fail this
+    // 201 response; `notificationService.sendNewBookingPendingNotification`
+    // never throws (catches every failure internally and logs it without
+    // PII), so there is no unhandled-rejection risk either. `void` makes
+    // the "deliberately not awaited" intent explicit for readers/linters.
+    void notificationService.sendNewBookingPendingNotification({
+      tenant,
+      service,
+      customer: user,
+      bookingId: booking.id,
+      startTime: booking.startTime,
     });
 
     return { status: booking.status };

@@ -27,7 +27,7 @@ export async function createPublicBooking(
   const tenant = requirePublicTenant(req);
   const input = req.body as CreatePublicBookingInput;
 
-  const result = await publicBookingService.createPublicBooking(tenant.id, input);
+  const result = await publicBookingService.createPublicBooking(tenant, input);
 
   res.status(201).json({ success: true, data: result });
 }

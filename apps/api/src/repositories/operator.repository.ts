@@ -1,4 +1,4 @@
-import type { Operator, Prisma } from "@prisma/client";
+import type { Operator, OperatorRole, Prisma } from "@prisma/client";
 import { prisma } from "./prisma-client";
 
 /** Data accepted by `create`/`update`. Uses the "unchecked" input variant so
@@ -13,6 +13,14 @@ export interface FindManyOperatorOptions {
    * `Operator` listing is always scoped to the authenticated admin's own
    * tenant (see `operator.service.ts`). */
   tenantId?: string;
+  /** Restrict results to a single role. Added for
+   * `services/notification.service.ts` (Hito 8, Fase 4), which only wants
+   * the `TENANT_ADMIN`s of a tenant — same optional-filter shape as
+   * `service.repository.ts#FindManyServiceOptions.tenantId`. */
+  role?: OperatorRole;
+  /** Restrict results to `isActive: true`/`false`. Left unset (no filter,
+   * matching every existing caller's behavior) unless explicitly passed. */
+  isActive?: boolean;
 }
 
 /**
@@ -46,7 +54,11 @@ export const operatorRepository = {
 
   findMany(options: FindManyOperatorOptions = {}): Promise<Operator[]> {
     return prisma.operator.findMany({
-      where: options.tenantId !== undefined ? { tenantId: options.tenantId } : undefined,
+      where: {
+        ...(options.tenantId !== undefined ? { tenantId: options.tenantId } : {}),
+        ...(options.role !== undefined ? { role: options.role } : {}),
+        ...(options.isActive !== undefined ? { isActive: options.isActive } : {}),
+      },
       orderBy: { createdAt: "desc" },
     });
   },
