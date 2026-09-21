@@ -1,0 +1,56 @@
+# =============================================================================
+# CI de Core Reservas -- Hito 12, M1 (docs/hitos/12a_m1_ci_test_scripts.md)
+#
+# ESTADO: NO PROBADO.
+#   Este repo no tiene remoto de git, asi que este workflow NUNCA se ha
+#   ejecutado en GitHub Actions. Lo unico verificado es lo que hace por
+#   dentro, en local: `npm run verify` (typecheck + lint + test + build).
+#   No hay evidencia de que la sintaxis del workflow, las versiones de las
+#   actions ni `npm ci` en un runner limpio funcionen. Tratar el primer run
+#   real como la prueba y corregir lo que falle.
+#
+# Alcance deliberado:
+#   - Sin Postgres ni servicios: solo pruebas unitarias (funciones puras).
+#     Cuando M2 anada pruebas de integracion, habra que anadir un service
+#     `postgres` aqui (y DATABASE_URL) -- decision de ese hito.
+#   - Node 24: el repo no declara `engines`; 24 es la version con la que se
+#     verifico todo (v24.21.0) y es LTS. Sustituir por el valor de `engines`
+#     cuando el Hito de despliegue (11a, item 6) lo fije.
+# =============================================================================
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias (lockfile exacto)
+        run: npm ci
+
+      # Genera el cliente Prisma que necesitan `tsc` y `next build`.
+      # No conecta a ninguna base de datos.
+      - name: Prisma generate
+        run: npm run prisma:generate
+
+      # typecheck + lint:server + lint:client + test + build:server +
+      # build:client; falla en el primer error.
+      - name: Verificar
+        run: npm run verify

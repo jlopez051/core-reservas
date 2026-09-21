@@ -4,6 +4,7 @@ import { bookingRepository } from "../repositories/booking.repository";
 import { userRepository, type UserCreateData } from "../repositories/user.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import {
+  BookingTooFarAheadError,
   DailyLimitError,
   NotFoundError,
   OutsideBusinessHoursError,
@@ -12,6 +13,8 @@ import {
 } from "../errors/domain-error";
 import { isHoneypotFilled, isNotBeforeClockTolerance } from "../validation/public-booking.rules";
 import { checkWithinBusinessHours } from "../validation/business-hours.rules";
+import { checkWithinAdvanceLimit } from "../validation/booking-advance.rules";
+import { parseMaxAdvanceDays } from "../config/security-config";
 import { maskPhoneNumber } from "../utils/pii";
 import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 import { notificationService } from "./notification.service";
@@ -28,6 +31,11 @@ const MAX_PENDING_BOOKINGS_PER_PHONE = 3;
 const MAX_DAILY_BOOKINGS_PER_PHONE = 5;
 
 const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Max advance, in local days of `Tenant.timezone`, of a public booking
+ * (Hito 12 M2, F-1). `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`, default 14 (founder
+ * approved). Read once at import: an unusable value fails the process start. */
+const MAX_ADVANCE_DAYS = parseMaxAdvanceDays(process.env.PUBLIC_BOOKING_MAX_ADVANCE_DAYS);
 
 /** Deliberately narrower than the internal `Booking` DTO: exactly
  * `{status: "PENDING"}`, nothing else — see the class-level doc comment
@@ -52,6 +60,10 @@ const FAKE_SUCCESS_RESULT: PublicBookingResult = { status: BookingStatus.PENDING
  * 1. `startTime` clock tolerance (pure, no DB).
  * 2. Honeypot (pure, no DB) — returns the fake-success result immediately,
  *    with ZERO `User`/`Booking` reads or writes, if triggered.
+ * 2b. (Hito 12 M2) Advance cap (pure, no DB): `startTime` may be at most
+ *    `PUBLIC_BOOKING_MAX_ADVANCE_DAYS` (default 14) local days ahead in
+ *    `Tenant.timezone`, else `400 BOOKING_TOO_FAR_AHEAD`
+ *    (`validation/booking-advance.rules.ts`).
  * 3. `Service` exists and belongs to this tenant (1 read) — needed this
  *    early because, unlike the internal `/api/bookings` contract, the
  *    public contract has no `endTime` field: it is derived here from
@@ -108,6 +120,21 @@ export const publicBookingService = {
         `[public-booking] honeypot triggered tenantId=${tenantId} phone=${maskPhoneNumber(input.phoneNumber)}`,
       );
       return FAKE_SUCCESS_RESULT;
+    }
+
+    // Hito 12 M2 (F-1): advance cap. Pure (no DB), after the honeypot (a bot
+    // cannot probe it) and BEFORE the `Service` read, `findOrCreatePublicUser`
+    // and the abuse caps, so a rejected far-future request creates nothing and
+    // counts against no cap.
+    const advanceCheck = checkWithinAdvanceLimit(input.startTime, new Date(), tenant.timezone, MAX_ADVANCE_DAYS);
+    if (!advanceCheck.within) {
+      // No PII: tenant id, days ahead and the configured limit only.
+      console.warn(
+        `[public-booking] too far ahead tenantId=${tenantId} daysAhead=${advanceCheck.daysAhead} maxDays=${MAX_ADVANCE_DAYS}`,
+      );
+      throw new BookingTooFarAheadError(
+        "La fecha elegida queda demasiado lejos para solicitarla ahora. Elige un horario más próximo.",
+      );
     }
 
     const service = await serviceRepository.findById(input.serviceId);

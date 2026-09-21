@@ -1,6 +1,7 @@
 import type { Booking, BookingStatus, Prisma } from "@prisma/client";
 import { prisma } from "./prisma-client";
 import { ACTIVE_BOOKING_STATUSES } from "../validation/booking.rules";
+import { resourceLockKeys } from "../utils/advisory-lock-key";
 
 /** Data accepted by `create` — this repository only ever touches the
  * `Booking` table itself. Uses the "unchecked" input variant so
@@ -23,6 +24,11 @@ export interface FindManyBookingOptions {
  * anti-overlap transaction. */
 type BookingClient = Pick<Prisma.TransactionClient, "booking">;
 
+/** The handle passed to a {@link bookingRepository.transaction} callback:
+ * `BookingClient` plus raw execution, needed only to take the per-Resource
+ * advisory lock ({@link bookingRepository.lockResourceForBooking}). */
+type BookingTransactionClient = Pick<Prisma.TransactionClient, "booking" | "$executeRaw">;
+
 /**
  * Prisma-based data access for the `Booking` entity. This is the only
  * module allowed to import `@prisma/client` for bookings —
@@ -42,8 +48,44 @@ export const bookingRepository = {
    * `booking.service.ts` only ever sees `bookingRepository.*`, never
    * `prisma` directly (see `src/repositories/README.md`).
    */
-  transaction<T>(fn: (client: BookingClient) => Promise<T>): Promise<T> {
+  transaction<T>(fn: (client: BookingTransactionClient) => Promise<T>): Promise<T> {
     return prisma.$transaction((tx) => fn(tx));
+  },
+
+  /**
+   * Serializes booking creation PER `Resource` (Hito 12 M2, finding F-3): takes
+   * a transaction-scoped Postgres advisory lock (`pg_advisory_xact_lock`) keyed
+   * on the resource id (`utils/advisory-lock-key.ts`). MUST be the first call
+   * inside {@link bookingRepository.transaction}, before `findOverlapping`.
+   *
+   * Why it closes the race: two concurrent creations for the same resource now
+   * queue on the lock; the second runs its overlap read only after the first
+   * COMMITTED, and under `READ COMMITTED` each statement takes a fresh
+   * snapshot, so it sees the first booking and gets a `409`. The lock is
+   * released automatically at COMMIT/ROLLBACK, including on error, and needs no
+   * migration or schema change.
+   *
+   * Scope and limits (see `docs/hitos/12b_m2_prepilot_hardening.md`):
+   * - Only code that takes this lock is serialized. Every booking CREATION path
+   *   in this app goes through `bookingService.createBooking` (public portal and
+   *   Operator `POST /api/bookings`), and `PATCH` cannot introduce a new active
+   *   booking (`CANCELLED`/`COMPLETED` are terminal). A future writer that
+   *   inserts bookings by another route (raw SQL, a bot that bypasses the
+   *   service) is NOT protected: a real exclusion constraint would be.
+   * - It waits without a timeout of its own; Prisma's interactive-transaction
+   *   timeout (default 5 s) applies, so extreme contention on one resource
+   *   surfaces as a 500, not as a double booking.
+   * - Advisory locks are per database, and work with transaction-mode poolers
+   *   (unlike session-level ones).
+   *
+   * @param resourceId - `Resource.id` of the booking being created.
+   * @param client - The `tx` handle of the enclosing transaction.
+   */
+  async lockResourceForBooking(resourceId: string, client: BookingTransactionClient): Promise<void> {
+    const [namespace, key] = resourceLockKeys(resourceId);
+    // `$executeRaw` (not `$queryRaw`): the function returns `void`, which
+    // Prisma cannot deserialize as a result set.
+    await client.$executeRaw`SELECT pg_advisory_xact_lock(${namespace}::int, ${key}::int)`;
   },
 
   create(data: BookingCreateData, client: BookingClient = prisma): Promise<Booking> {
@@ -113,14 +155,16 @@ export const bookingRepository = {
    * exactly when the other starts) does NOT count as an overlap, since the
    * comparison is strict on both sides.
    *
-   * KNOWN RACE CONDITION (accepted by the founder for this MVP): this
-   * check and the subsequent `create` run inside the same
-   * `prisma.$transaction`, but Postgres's default `READ COMMITTED`
-   * isolation does not itself prevent two concurrent transactions from
-   * both reading "no overlap" and then both inserting — a genuine
-   * exclusion constraint (explicitly out of scope for Hito 4) would be
-   * needed to close that window completely. Acceptable for this MVP's
-   * expected load; documented again in `docs/hitos/04_user_booking_crud.md`.
+   * RACE CONDITION (Hito 4: known and accepted; CLOSED in Hito 12 M2 for every
+   * creation path of this app): this check and the subsequent `create` run
+   * inside the same `prisma.$transaction`, but Postgres's default `READ
+   * COMMITTED` isolation does not by itself stop two concurrent transactions
+   * from both reading "no overlap" and both inserting. Callers now take
+   * {@link bookingRepository.lockResourceForBooking} first, which serializes
+   * them per resource (measured: 15/15 rounds of 12 parallel creations
+   * double-booked before, see `docs/hitos/12b_m2_prepilot_hardening.md`). A
+   * writer that does NOT take the lock is still unprotected; only a Postgres
+   * exclusion constraint would cover it.
    */
   findOverlapping(
     resourceId: string,

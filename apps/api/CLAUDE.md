@@ -3,7 +3,7 @@
 Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architecture.md`
 (layout completo del monorepo y decisiones de arquitectura).
 
-## Estado actual (Hito 5)
+## Estado actual (Hito 5, + Hito 12 M2: ver sección «Endurecimiento previo al piloto»)
 
 - `GET /health` (Hito 1) — liveness check trivial, público.
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
@@ -49,8 +49,8 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   pertenezcan al mismo `tenantId` (404 uniforme para "no existe" y "existe
   en otro tenant"), que `Resource`/`Service` estén activos (409 si no), y
   anti-solapes a nivel de aplicación dentro de un `prisma.$transaction`
-  (409 si hay solape; condición de carrera conocida y aceptada por el
-  founder, ver doc de cierre). Todos los verbos requieren `authenticate`
+  (409 si hay solape; la condición de carrera de Hito 4 quedó cerrada en Hito 12 M2 con un
+  bloqueo por `Resource`, ver «Endurecimiento previo al piloto»). Todos los verbos requieren `authenticate`
   (cualquier rol). Ver `docs/hitos/04_user_booking_crud.md` y
   `docs/hitos/05_auth_rbac.md`.
 
@@ -77,30 +77,19 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
   `publicBookingRateLimit` → `resolvePublicTenant` (Fase 1, reutilizado) →
   `validateBody(createPublicBookingSchema)` → controller. Reutiliza
   `bookingService.createBooking` (Hito 4) sin modificarlo.
-  - **`trust proxy` = `false`** (`app.set("trust proxy", false)` en
-    `app.ts`, antes de montar cualquier middleware/ruta). Valor explícito,
-    no el default implícito de Express — el rate-limiter de este endpoint
-    clava sus contadores a `req.ip`, y ese valor depende enteramente de
-    este setting. `false` es correcto porque **ningún entorno actual tiene
-    un proxy real delante de `apps/api`**: `docker-compose.yml` solo
-    contiene el servicio `db` (`postgres:16`); `apps/api` se arranca
-    directo vía `npm run dev:server`, sin reverse proxy ni load balancer
-    en ningún punto de la topología de este repo. Con `false`, Express
-    ignora `X-Forwarded-For` por completo y usa la dirección real del
-    socket — un caller no puede spoofear una IP nueva (y resetear su
-    propio cupo) mandando esa cabecera. Si algún día se despliega detrás
-    de un proxy real, este valor DEBE cambiar al número exacto de saltos
-    (típicamente `1`).
-  - **Errores nuevos** (`src/errors/domain-error.ts`): `PendingLimitError`
+  - **`trust proxy` configurable por `TRUST_PROXY`** (Hito 12 M2; en Hito 8 estaba fijo a `false` con
+    la premisa «ningún proxy», que era falsa vía `apps/web`). **Leer la sección «Endurecimiento previo al
+    piloto» más abajo**: default seguro `false`, `1` solo con proxy de borde y API no expuesta.
+  - **Errores nuevos** (`src/errors/domain-error.ts`, del Hito 8; en M2 se añadió `BookingTooFarAheadError`): `PendingLimitError`
     (`409`, código `PENDING_LIMIT_REACHED`) y `DailyLimitError` (`429`,
     código `DAILY_LIMIT_REACHED`) — ambas subclases de `DomainError`,
     mismo patrón que las 5 preexistentes, cero líneas de las clases
     existentes tocadas.
   - **Los 4 números de control** (`CTO memo`, "Números exactos"):
-    - Rate-limit por IP (`middleware/public-booking-rate-limit.ts`): 5
-      requests / 10 min (ráfaga) + 20 requests / 24h (sostenido), mismo
-      código/mensaje `429 RATE_LIMITED` para ambas ventanas (para que un
-      caller no pueda distinguir cuál saltó).
+    - Rate-limit por cliente (`middleware/public-booking-rate-limit.ts`, clave =
+      `clientKeyFromIp(req.ip)`, ver «Endurecimiento»): 5 requests / 10 min (ráfaga)
+      + 20 requests / 24h (sostenido), mismo código/mensaje `429 RATE_LIMITED` para
+      ambas ventanas (para que un caller no pueda distinguir cuál saltó).
     - Tope de `PENDING` simultáneos: 3 por `(tenantId, phoneNumber)` — el
       4º intento devuelve `409 PENDING_LIMIT_REACHED`.
     - Tope de creación: 5 `Booking` creados en una ventana móvil de 24h
@@ -193,7 +182,7 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
     reservas públicas (coherente: el portal ya no le ofrece huecos). `Tenant.timezone` inválida (es texto
     libre en BD) también falla cerrado (`INVALID_TIMEZONE`).
   - **Orden en `createPublicBooking`:** tolerancia de reloj -> honeypot (éxito falso, antes de cualquier
-    lectura: un bot no puede sondear el horario) -> `Service` existe (necesario para `endTime`) -> **horario**
+    lectura: un bot no puede sondear el horario) -> **tope de antelación (M2, puro, sin BD)** -> `Service` existe (necesario para `endTime`) -> **horario**
     -> `findOrCreatePublicUser` -> topes `PENDING`/24h -> `createBooking`. Un rechazo por horario no crea `User`
     ni cuenta contra los topes (verificado en Postgres). Nota: el rate limit POR IP
     (`public-booking-rate-limit.ts`, sin tocar) sí cuenta toda petición, también las rechazadas.
@@ -201,6 +190,76 @@ Ver también `/CLAUDE.md` (raíz, constitución del sistema) y `/docs/architectu
     reintentar el mismo valor nunca funcionará (a diferencia de `409`, donde ES el estado ajeno lo que
     bloquea). Código propio (no `VALIDATION_ERROR`) para que el portal distinga el copy. Mensaje genérico sin
     PII; el log lleva solo `tenantId` y el motivo (`CLOSED_DAY`, `BEFORE_OPENING`...).
+
+## Endurecimiento previo al piloto (Hito 12 M2, `docs/hitos/12b_m2_prepilot_hardening.md`)
+
+Cambios en autenticación/middlewares de seguridad aprobados por el founder (gate 4.3) SOLO para esta lista:
+S-1 (clave del rate limit + `trust proxy`), límite de login, guardia de secretos JWT; más, sin gate, el tope
+de antelación y el bloqueo por `Resource`. Cero dependencias, migraciones, endpoints o cambios de contrato
+(salvo el código de error nuevo `BOOKING_TOO_FAR_AHEAD` y `429 RATE_LIMITED` en el login).
+
+Variables de entorno nuevas, todas opcionales (parser puro y testeado: `src/config/security-config.ts`; un
+valor puesto pero inválido HACE FALLAR el arranque en vez de ignorarse):
+
+| Variable | Default | Efecto |
+|---|---|---|
+| `TRUST_PROXY` | sin definir = `false` | saltos de proxy de confianza (enteros `1..5`; `true`/listas se rechazan) |
+| `LOGIN_RATE_WINDOW_MINUTES` | `15` | ventana móvil del límite de login |
+| `LOGIN_MAX_ATTEMPTS_PER_IDENTITY` | `8` | fallos por `(tenantSlug, email)` por ventana |
+| `LOGIN_MAX_ATTEMPTS_PER_IP` | `30` | fallos por IP cliente por ventana |
+| `PUBLIC_BOOKING_MAX_ADVANCE_DAYS` | `14` | antelación máxima del POST público, en días naturales del tenant (`0` = mismo día) |
+| `NODE_ENV=production` | — | activa la guardia de `JWT_SECRET` |
+
+- **`req.ip` y `TRUST_PROXY` (S-1).** El limitador cuenta `clientKeyFromIp(req.ip)` (`utils/client-key.ts`: IPv4
+  tal cual, IPv4-mapeada -> IPv4, IPv6 -> prefijo `/64`); `app.ts` fija `trust proxy` desde `TRUST_PROXY`.
+  **Medido (Next 16.3.5, `next dev` y `next start`):** el rewrite de `apps/web` NO añade `X-Forwarded-For` y deja
+  pasar sin tocar el que traiga el cliente (solo añade `X-Forwarded-Host`). Consecuencias:
+  - `TRUST_PROXY` sin definir: `req.ip` = socket = el servidor Next; todos los clientes del portal comparten
+    cupo (síntoma S-1; correcto y aceptable solo en desarrollo). Ninguna cabecera falsificada sirve para evadir.
+  - `TRUST_PROXY=1`: `req.ip` = ÚLTIMA entrada de `X-Forwarded-For` (la que añade el proxy pegado a `apps/api`).
+    Correcto SOLO con topología `proxy de borde -> Next -> API` donde el borde AÑADE la IP real. **Requisito duro:
+    el puerto de `apps/api` no debe ser alcanzable salvo por esa cadena** (red privada/firewall); si lo es, quien
+    llegue directo rota `X-Forwarded-For` y obtiene un cupo nuevo por petición (demostrado, escenario 3 del doc de
+    cierre). Un valor basura en la cabecera cae en un cupo compartido `unknown` (falla cerrado).
+  - Next expuesto directamente a Internet SIN proxy de borde: no hay forma de conocer la IP real sin servidor
+    custom; dejar `TRUST_PROXY` sin definir (cupo compartido; ver riesgo de DoS abajo).
+  - `apps/web`: `API_ORIGIN` se evalúa en `next build` (el destino del rewrite queda en el build), no al arrancar.
+  - En producción el arranque avisa (`console.warn`) si `TRUST_PROXY` no está definido.
+- **Límite de login (S-2)** (`middleware/login-rate-limit.ts`, tras `validateBody`, antes del controller/BD/bcrypt).
+  Dos contadores en memoria (ventana móvil): por IP cliente y por identidad (`sha256(tenantSlug + "\n" + email en
+  minúsculas)`; hash para acotar memoria: el body no limita `email`). Cada intento toma un hueco ANTES de comprobar
+  la contraseña y lo DEVUELVE si la respuesta no es `401` (login correcto o 5xx): solo cuentan los fallos reales. Un
+  login correcto no borra otros huecos (evita resetear el contador de IP entrando a una cuenta propia). Lleno ->
+  `429 RATE_LIMITED` con cuerpo FIJO (mismo para IP, identidad, cuenta existente o inexistente) y `Retry-After` =
+  la espera más larga; con el límite lleno ni siquiera se evalúa una contraseña correcta. Sin logs.
+  **Compromiso de DoS (aceptado):** quien conozca slug+email de un Operator puede mantenerlo fuera enviando
+  `maxPerIdentity` fallos por ventana. Es una ventana móvil (nunca bloqueo permanente), las denegaciones no la
+  extienden, otras identidades no se ven afectadas, y el atacante está acotado por el contador de IP. Emparejar
+  identidad+IP evitaría ese DoS pero dejaría adivinar sin límite a un atacante distribuido: descartado. Recuperación:
+  esperar la ventana o reiniciar el proceso (estado en memoria). **Con `TRUST_PROXY` sin definir detrás del rewrite,
+  el contador de IP es GLOBAL: 30 fallos/15 min de cualquiera bloquean el login de todos** -> en cualquier despliegue
+  real definir `TRUST_PROXY` bien (o subir `LOGIN_MAX_ATTEMPTS_PER_IP`).
+- **Guardia de `JWT_SECRET` (S-5)** (`config/security-config.ts#assertProductionJwtSecret`, llamada en `server.ts` antes
+  de `listen` y, como defensa en profundidad, en `utils/jwt.ts`): con `NODE_ENV=production` el proceso sale con código
+  1 si el secreto falta, tiene <32 caracteres, <10 caracteres distintos o coincide (sin mayúsculas ni espacios) con
+  valores de ejemplo conocidos o contiene `placeholder`/`change-me`/`example`/`dev-local`. Un test lee `.env.example` y
+  exige que su valor sea rechazado. El mensaje nombra la regla, nunca el valor. Desarrollo: sin cambios.
+  **`PLATFORM_API_KEY` NO está cubierta** (fuera de la lista aprobada): sigue aceptando el valor de ejemplo.
+- **Tope de antelación (F-1)** (`validation/booking-advance.rules.ts`, `services/public-booking.service.ts`):
+  `400 BOOKING_TOO_FAR_AHEAD` si el día natural local (`Tenant.timezone`) de `startTime` supera hoy+N. Días naturales,
+  no horas móviles (la última fecha ofrecida se acepta hasta las 23:59); aritmética de días sobre Y/M/D locales, sin
+  deriva por DST; zona inválida -> se evalúa en UTC (el chequeo de horario, siguiente, la rechaza). Va tras el honeypot
+  y ANTES de `Service`, `findOrCreatePublicUser` y los topes: un rechazo no crea `User` ni cuenta contra ningún tope.
+  `POST /api/bookings` (Operator) no tiene tope.
+- **Bloqueo por `Resource` (F-3)** (`bookingRepository.lockResourceForBooking`, primera llamada dentro de
+  `bookingService.createBooking`'s transacción): `pg_advisory_xact_lock(int, int)` con clave derivada del `resourceId`
+  (`utils/advisory-lock-key.ts`, SHA-256 en JS, sin `hashtext`). Serializa las creaciones de un mismo recurso; la segunda
+  lee el solape tras el COMMIT de la primera (READ COMMITTED, snapshot por sentencia) y recibe `409`. Sin migración.
+  **Alcance:** solo protege a quien toma el bloqueo (todas las rutas de CREACIÓN de esta app pasan por
+  `createBooking`; `PATCH` no puede crear reservas activas nuevas). Un escritor futuro que inserte por otra vía (SQL
+  directo, un bot que se salte el servicio) NO queda cubierto: solo una exclusion constraint lo haría. Sin timeout
+  propio: aplica el de la transacción interactiva de Prisma (5 s por defecto) y una contención extrema saldría como
+  `500`, no como doble reserva. Falsos positivos de hash (dos recursos, misma clave de 32 bits) solo generan espera.
 
 ## Flujo de una request (Tenant / Resource / Service / User / Booking / Operator)
 
@@ -241,10 +300,11 @@ manteniendo el import de `@prisma/client` confinado al repositorio). Su
 `PATCH` solo acepta `{ status, expectedStatus }` y pasa por una máquina de estados
 estricta (`validation/booking.rules.ts#isValidStatusTransition`) — ver
 `docs/hitos/04_user_booking_crud.md` para el diagrama completo y la
-condición de carrera conocida/aceptada del anti-solapes.
+condición de carrera del anti-solapes (cerrada en Hito 12 M2 con un bloqueo por `Resource`).
 
 Errores: los servicios lanzan `NotFoundError` / `ConflictError` / `ValidationError` (y, en el portal
-público, `PendingLimitError` / `DailyLimitError` / `OutsideBusinessHoursError`)
+público, `PendingLimitError` / `DailyLimitError` / `OutsideBusinessHoursError` /
+`BookingTooFarAheadError`)
 (`src/errors/domain-error.ts`, todas subclases de `DomainError`).
 `middleware/error-handler.ts` las mapea a 404 / 409 / 400 respectivamente; cualquier
 otro error no capturado cae a un 500 genérico (sin filtrar el mensaje interno).
@@ -269,6 +329,9 @@ referencias son siempre por `id`/`tenantId` (root CLAUDE.md, sección 4).
 npm run dev:server        # tsx watch, puerto 4000 por defecto (PORT en .env)
 npm run build:server      # tsc -p apps/api/tsconfig.json
 npm run lint:server       # eslint src
+npm run typecheck --workspace=apps/api   # tsc --noEmit -p apps/api/tsconfig.json
+npm test                  # (raíz) TODOS los *.test.ts del monorepo, ver abajo
+npm run verify            # (raíz) typecheck + lint + test + build, falla al primer error
 npx prisma migrate dev    # requiere aprobación explícita (ver CLAUDE.md raíz, sección 4)
                            # nota (Hito 4/5): en shells sin TTY, `migrate dev` fallback
                            # documentado en docs/hitos/04_user_booking_crud.md y
@@ -280,6 +343,21 @@ SEED_TENANT_SLUG=<slug> SEED_OPERATOR_EMAIL=<email> SEED_OPERATOR_PASSWORD=<pwd>
                            # de un tenant (ver docs/hitos/05_auth_rbac.md sección 7).
 ```
 
+### Pruebas (Hito 12, M1)
+
+Runner: `node:test` (integrado en Node) ejecutado con `tsx` (ya instalado). No
+hay Jest/Vitest. El script `test` de la **raíz** descubre por glob
+(`apps/**/*.test.ts`, `packages/**/*.test.ts`; Node excluye `node_modules`) y
+ejecuta a la vez api y web, así que **una prueba nueva entra con solo crear
+`algo.test.ts`, sin editar ningún script**. Los tests de api son funciones puras (`src/validation/*.rules.test.ts`, `src/config/`,
+`src/utils/`) y, desde M2, pruebas de los limitadores con un servidor Express real en proceso
+(`src/middleware/*-rate-limit.test.ts`: `app.listen(0)` + `fetch`, reloj inyectable); ninguno necesita Postgres.
+Se ejecutan con `--tsconfig apps/web/tsconfig.json` (los tests de web
+necesitan el alias `@/*`; para los de api es inocuo: usan imports relativos).
+Una prueba de api que necesitara aliases propios o Postgres es decisión de M2.
+Un solo archivo: `npx tsx --tsconfig apps/web/tsconfig.json --test apps/api/src/validation/business-hours.rules.test.ts`.
+Zona horaria: los 129 (62 de M1 + 67 de M2) pasan con `TZ=UTC`, `Europe/Madrid` y `America/Los_Angeles`.
+
 ## Pendiente / fuera de alcance de Hito 5
 
 - `DELETE` en `User`/`Operator`; `DELETE` físico en `Booking` (cancelar =
@@ -287,10 +365,11 @@ SEED_TENANT_SLUG=<slug> SEED_OPERATOR_EMAIL=<email> SEED_OPERATOR_PASSWORD=<pwd>
 - Reprogramación de bookings (cambiar horario/recurso de una reserva
   existente) — el MVP es cancelar + crear una nueva.
 - Exclusion constraints de Postgres para el anti-solapes de `Booking`
-  (cerraría la condición de carrera documentada en Hito 4).
-- Refresh tokens, blacklist/revocación de JWT, rate-limiting de
-  `/api/auth/login` — decisión firme del founder para este hito, ver
-  `docs/hitos/05_auth_rbac.md` sección 9.
+  (Hito 12 M2 cerró la carrera con un bloqueo por `Resource` para las rutas de creación de esta app; la
+  constraint sigue siendo la única defensa frente a un escritor que no pase por `createBooking`).
+- Refresh tokens, blacklist/revocación de JWT — decisión firme del founder para este hito, ver
+  `docs/hitos/05_auth_rbac.md` sección 9. (El rate-limiting de `/api/auth/login` que se dejó fuera
+  aquí se añadió en Hito 12 M2 por decisión posterior del founder.)
 - Páginas de login / cualquier UI de auth en `apps/web` (Hito 6).
 - Tests automatizados (Hitos 2-5 se validaron con pruebas manuales vía curl
   contra Postgres local — ver `docs/hitos/02_tenant_crud.md`,

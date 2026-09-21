@@ -14,6 +14,9 @@
     "build:server": "npm run build -w apps/api",
     "lint:client": "npm run lint -w apps/web",
     "lint:server": "npm run lint -w apps/api",
+    "test": "tsx --tsconfig apps/web/tsconfig.json --test \"apps/**/*.test.ts\" \"packages/**/*.test.ts\"",
+    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
+    "verify": "npm run typecheck && npm run lint:server && npm run lint:client && npm test && npm run build:server && npm run build:client",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:studio": "prisma studio"

@@ -104,3 +104,19 @@ export class OutsideBusinessHoursError extends DomainError {
   readonly statusCode = 400;
   readonly code = "OUTSIDE_BUSINESS_HOURS";
 }
+
+/**
+ * Thrown by `services/public-booking.service.ts` (Hito 12 M2, finding F-1 of
+ * `docs/hitos/11a_pulido_developers.md`) when a PUBLIC booking request's
+ * `startTime` falls on a local calendar day (in `Tenant.timezone`) more than
+ * `PUBLIC_BOOKING_MAX_ADVANCE_DAYS` (default 14) after today. Maps to HTTP 400,
+ * same convention and reasoning as {@link OutsideBusinessHoursError}: the
+ * request itself is what is wrong and the same value can never succeed later
+ * this week, unlike a `409` where competing state blocks a valid request. Own
+ * code so the portal can show its own copy. Never thrown by the internal
+ * Operator-facing `POST /api/bookings` (an Operator may book any date).
+ */
+export class BookingTooFarAheadError extends DomainError {
+  readonly statusCode = 400;
+  readonly code = "BOOKING_TOO_FAR_AHEAD";
+}

@@ -30,7 +30,8 @@ import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.
  * 3. `Resource`/`Service` are `isActive: true` -> `409 CONFLICT` otherwise.
  * 4. No overlapping `PENDING`/`CONFIRMED` booking on the same `resourceId`
  *    -> `409 CONFLICT` otherwise (see `bookingRepository.findOverlapping`
- *    for the exact range comparison and the accepted race condition).
+ *    for the exact range comparison; the check runs behind a per-Resource
+ *    advisory lock, `bookingRepository.lockResourceForBooking`, Hito 12 M2).
  *
  * Hito 5: every method now takes the acting Operator's `tenantId` as an
  * explicit parameter (always sourced from `req.auth.tenantId` by
@@ -56,11 +57,15 @@ export const bookingService = {
       throw new ConflictError(`Service '${input.serviceId}' is not active.`);
     }
 
-    // Anti-overlap check + create run in the same transaction so no other
-    // request can slip a conflicting booking in between the check and the
-    // insert under normal (non-exact-boundary-race) conditions — see the
-    // KNOWN RACE CONDITION note on `bookingRepository.findOverlapping`.
+    // Anti-overlap check + create run in the same transaction, behind a
+    // per-Resource advisory lock (Hito 12 M2) that closes the Hito 4 race — see
+    // `bookingRepository.lockResourceForBooking` for scope and limits.
     return bookingRepository.transaction(async (tx) => {
+      // Hito 12 M2 (F-3): serialize per Resource BEFORE the overlap read, so a
+      // concurrent creation for the same resource waits for this one to commit
+      // and then sees it. Released automatically at commit/rollback.
+      await bookingRepository.lockResourceForBooking(input.resourceId, tx);
+
       const overlapping = await bookingRepository.findOverlapping(
         input.resourceId,
         input.startTime,

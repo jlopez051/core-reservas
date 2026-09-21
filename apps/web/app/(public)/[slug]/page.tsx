@@ -161,6 +161,8 @@ export default function PublicPortalPage() {
       case "VALIDATION_ERROR":
       // Hito 9 fix (`09h`): same recovery as a stale slot — pick another time.
       case "OUTSIDE_BUSINESS_HOURS":
+      // Hito 12 M2 (F-1): request beyond the advance limit — same recovery.
+      case "BOOKING_TOO_FAR_AHEAD":
         setSelectedSlot(null);
         setSubmitError(null);
         setSubmitErrorCode(null);

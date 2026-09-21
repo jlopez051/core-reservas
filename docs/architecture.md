@@ -242,9 +242,12 @@ al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:
   simultáneos → `409 PENDING_LIMIT_REACHED`; 5 creaciones/24h → `429
   DAILY_LIMIT_REACHED`, ambos en `errors/domain-error.ts`). Incluye un honeypot
   (`website`, `z.unknown().optional()` + `validation/public-booking.rules.ts#isHoneypotFilled`)
-  que produce un éxito falso indistinguible sin tocar la base de datos. Requiere
-  `app.set("trust proxy", false)` en `app.ts` (ningún entorno actual tiene un proxy real
-  delante de `apps/api` — ver `docker-compose.yml`, solo contiene `db`). Reutiliza
+  que produce un éxito falso indistinguible sin tocar la base de datos. La clave del
+  limitador es `req.ip`, que depende de `app.set("trust proxy", ...)` en `app.ts`. **Corregido en Hito 12
+  M1/M2:** el rewrite `/api/*` de `apps/web/next.config.ts` sí es un proxy y el navegador pasa siempre
+  por él, pero (medido en Next 16.3.5) NO añade `X-Forwarded-For`; por eso `trust proxy` es ahora
+  configurable (`TRUST_PROXY`, default `false`, `1` solo con proxy de borde y API no expuesta). Ver la
+  sección «Hito 12, M2» de este documento, `apps/api/CLAUDE.md` y `11a` S-1). Reutiliza
   `bookingService.createBooking` (Hito 4) sin modificarlo. Ver
   `apps/api/CLAUDE.md` (detalle operativo) y `docs/hitos/08b_public_portal_fase2_write.md`
   (evidencia de pruebas completa contra Postgres real).
@@ -289,6 +292,24 @@ al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:
   `apps/web/lib/zoned-time.ts` + `lib/business-hours.ts` (la rejilla del portal ya usa la zona del
   tenant, no la del dispositivo) y `lib/business-hours-check.ts` (aviso "Volver / Crear de todas
   formas" en `booking-form-dialog.tsx`). Sin migración, dependencias, endpoints ni cambios de auth.
+
+## Endurecimiento previo al piloto (Hito 12, M2)
+
+Aprobado por el founder (gate 4.3 solo para la lista cerrada; el resto sin gate). Detalle, decisiones,
+riesgos residuales y verificación: `docs/hitos/12b_m2_prepilot_hardening.md` y `apps/api/CLAUDE.md`.
+
+- **Configuración de seguridad** — `apps/api/src/config/security-config.ts`: parsers puros (`TRUST_PROXY`,
+  límites de login, `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`) y guardia de `JWT_SECRET` en producción. Valor puesto pero
+  inválido = el proceso no arranca.
+- **Limitadores en memoria** — `utils/sliding-window-limiter.ts` (núcleo compartido, reloj inyectable, tope LRU),
+  `utils/client-key.ts` (IPv4 / IPv4-mapeada / IPv6 `/64`), `middleware/public-booking-rate-limit.ts` (clave corregida)
+  y `middleware/login-rate-limit.ts` (nuevo, por IP e identidad). Limitación heredada: estado por proceso.
+- **Topología de `req.ip`:** navegador -> [proxy de borde que AÑADE la IP real] -> Next (rewrite, transparente para
+  `X-Forwarded-For`) -> API con `TRUST_PROXY=1`. Sin proxy de borde, `TRUST_PROXY` sin definir (cupo compartido).
+  El puerto de la API no debe ser público.
+- **Reservas públicas:** tope de antelación en días naturales del tenant (`validation/booking-advance.rules.ts`,
+  error `BOOKING_TOO_FAR_AHEAD`) y bloqueo por `Resource` en la transacción de creación
+  (`bookingRepository.lockResourceForBooking`, `pg_advisory_xact_lock`, sin migración).
 
 ## Base de datos — Prisma
 
@@ -346,6 +367,20 @@ al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:
 - Prohibido `any` en `apps/api` (`@typescript-eslint/no-explicit-any: error` en
   `apps/api/eslint.config.mjs`).
 
+## Pruebas, typecheck y CI (Hito 12, M1)
+
+Comandos desde la raíz (`docs/hitos/12a_m1_ci_test_scripts.md`):
+
+| Comando | Qué hace |
+|---|---|
+| `npm test` | `tsx --tsconfig apps/web/tsconfig.json --test "apps/**/*.test.ts" "packages/**/*.test.ts"`: todos los `*.test.ts` con `node:test`, descubiertos por glob (Node excluye `node_modules`; `.next`/`dist` no contienen `*.test.ts`). 129 tests hoy (62 de M1 + 67 de M2); sin Postgres. |
+| `npm run typecheck` | `tsc --noEmit` en `apps/api` y, tras `next typegen`, en `apps/web`. |
+| `npm run verify` | `typecheck` + `lint:server` + `lint:client` + `test` + `build:server` + `build:client`, encadenados con `&&` (falla en el primero). Nota: `build:client` reescribe `apps/web/.next`. |
+
+`.github/workflows/ci.yml` ejecuta `npm ci`, `npm run prisma:generate` y
+`npm run verify` en Node 24 sin Postgres. **NO PROBADO**: el repo no tiene
+remoto de git y el workflow nunca se ha ejecutado en GitHub Actions.
+
 ## Pendiente (fuera de alcance de Hitos 1-5)
 
 - `DELETE` para `User`/`Operator`; `DELETE` físico para `Booking` (cancelar
@@ -361,4 +396,4 @@ al cliente final en vez de a un `Operator`. El tenant se resuelve siempre por `:
   usuarios, operadores); sin selector de tenant en la UI (Hito 6 usa
   siempre el tenant del Operator autenticado).
 - Bot de WhatsApp (rate limiting, fallback a humano, rechazo de multimedia).
-- CI.
+- CI: workflow preparado pero NO PROBADO (Hito 12 M1, ver sección "Pruebas, typecheck y CI"); pruebas de integración/aislamiento entre tenants (M2).

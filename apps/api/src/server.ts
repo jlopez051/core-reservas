@@ -1,10 +1,34 @@
 import { createApp } from "./app";
+import { assertProductionJwtSecret, isProduction, parseTrustProxy, SecurityConfigError } from "./config/security-config";
 
 const PORT = Number(process.env.PORT ?? 4000);
+
+// Hito 12 M2 (finding S-5): in production refuse to start with a missing,
+// short, example or low-variety JWT_SECRET. The message names the rule, never
+// the value. Development is unchanged. Runs after the imports above, i.e.
+// after Prisma's client has already loaded the local `.env` (dev only; a real
+// deployment supplies the variables through the process environment).
+try {
+  assertProductionJwtSecret(process.env);
+} catch (error) {
+  if (error instanceof SecurityConfigError) {
+    console.error(`[api] FATAL: ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
 
 const app = createApp();
 
 app.listen(PORT, () => {
-  // No PII/secrets here: just the listening port.
+  // No PII/secrets here: just the listening port and the proxy hop count.
   console.log(`[api] listening on port ${PORT}`);
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+  console.log(`[api] trust proxy hops: ${trustProxy === false ? "0 (X-Forwarded-For ignored)" : trustProxy}`);
+  if (isProduction(process.env) && trustProxy === false) {
+    console.warn(
+      "[api] WARNING: TRUST_PROXY is not set in production. Behind a reverse proxy or the apps/web rewrite every " +
+        "client shares one rate-limit key (public booking and login). See apps/api/CLAUDE.md.",
+    );
+  }
 });

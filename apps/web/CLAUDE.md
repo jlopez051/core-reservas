@@ -69,8 +69,24 @@ y no estar en la lista aprobada).
 npm run dev:client         # next dev (Turbopack), puerto 3000
 npm run build --workspace=apps/web
 npm run lint --workspace=apps/web
+npm run typecheck --workspace=apps/web   # next typegen && tsc --noEmit
+npm test                   # (raíz) TODOS los *.test.ts del monorepo (api + web)
+npm run verify             # (raíz) typecheck + lint + test + build, falla al primer error
 npx shadcn@latest add <componente>   # añade más componentes shadcn/ui
 ```
+
+### Pruebas y typecheck (Hito 12, M1)
+
+- `npm test` (raíz) ejecuta `node:test` vía `tsx` con `--tsconfig
+  apps/web/tsconfig.json`: sin ese flag los tests de `lib/` fallan con
+  `Cannot find module '@/types/public'` (alias `@/*`). El script ya lo lleva.
+  Tests nuevos: `lib/**/algo.test.ts` (o cualquier `*.test.ts` bajo `apps/`);
+  se descubren por glob. Detalle en `apps/api/CLAUDE.md` § Pruebas.
+- `typecheck` de web es `next typegen && tsc --noEmit`, no solo `tsc`: los
+  tipos globales `LayoutProps`/`PageProps` (usados en `app/layout.tsx`) los
+  genera Next en `.next/types`. Verificado: sin `.next` ni `next-env.d.ts`
+  (clon limpio) un `tsc --noEmit` a secas falla con `TS2304: Cannot find name
+  'LayoutProps'`; con `next typegen` delante pasa.
 
 ## Hito 8, Fase 3 — Portal Público de Reservas (`app/(public)/[slug]/`)
 
@@ -254,6 +270,24 @@ migraciones ni colores nuevos.
   muestra las horas del negocio y su zona).
 - **Regla:** cualquier cambio de semántica del horario se hace a la vez en `business-hours.rules.ts` (API),
   `lib/business-hours.ts` (rejilla) y `lib/business-hours-check.ts` (aviso), con sus tests.
+
+## Hito 12 M2 — tope de antelación y rewrite (`docs/hitos/12b_m2_prepilot_hardening.md`)
+
+- **Copy nuevo `BOOKING_TOO_FAR_AHEAD`** (`lib/booking-error-copy.ts`; el API responde `400` cuando el día natural de
+  `startTime` (zona del tenant) supera hoy + `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`, 14 por defecto). Recuperación
+  «Elegir otro horario» -> Paso 2, igual que `VALIDATION_ERROR`/`OUTSIDE_BUSINESS_HOURS` (`handleErrorAction` en
+  `app/(public)/[slug]/page.tsx`). **Título, cuerpo y acción son texto de trabajo de Developers, SIN FIRMA DE
+  MARKETING**, escrito con la disciplina de `08c` («solicitar», nunca «reservar»/«confirmar», sin culpar, sin cifras: el
+  límite es configurable y el API no lo envía). Test: `apps/web/lib/booking-error-copy.test.ts`. Hoy el portal solo
+  ofrece «hoy», así que el código no se dispara desde la UI; queda listo para el selector de fechas (M6).
+- **El rewrite `/api/:path*` NO propaga la IP del cliente** (medido en Next 16.3.5, `dev` y `start`): no añade
+  `X-Forwarded-For` y deja pasar el que traiga la petición. Para que el rate limit distinga clientes hace falta un
+  proxy de borde delante de Next que añada la IP real y `TRUST_PROXY=1` en `apps/api` (ver `apps/api/CLAUDE.md`,
+  «Endurecimiento previo al piloto»). `API_ORIGIN` se evalúa en `next build`, no en `next start`.
+- **Login:** `apps/web/app/(auth)/login/page.tsx` NO se modificó. Un `429` del nuevo límite de intentos cae en su rama
+  genérica «No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo.» (no distingue del `401`). Es seguro
+  pero poco claro para un Operator legítimo bloqueado; un mensaje específico para `429` queda como mejora pendiente
+  (fuera de la lista aprobada).
 
 ## Pendiente / fuera de alcance de Hito 6
 

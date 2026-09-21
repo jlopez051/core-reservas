@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import type { AuthenticatedOperator, OperatorRole } from "@core-reservas/types";
+import { assertProductionJwtSecret } from "../config/security-config";
 
 /**
  * Operator session JWT helpers (Hito 5). A single JWT of fixed 8h lifetime
@@ -27,6 +28,10 @@ function getJwtSecret(): string {
   if (!secret || secret.length === 0) {
     throw new Error("JWT_SECRET environment variable is not set.");
   }
+  // Hito 12 M2 (S-5): defense in depth behind the startup guard in `server.ts`.
+  // In production a weak/example secret can neither sign nor verify, even if
+  // some other entrypoint skipped the boot check. No-op outside production.
+  assertProductionJwtSecret(process.env);
   return secret;
 }
 

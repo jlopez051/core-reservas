@@ -24,6 +24,7 @@ export type BookingErrorCode =
   | "RATE_LIMITED"
   | "VALIDATION_ERROR"
   | "OUTSIDE_BUSINESS_HOURS"
+  | "BOOKING_TOO_FAR_AHEAD"
   | "NOT_FOUND"
   | "NETWORK_ERROR"
   | "UNKNOWN";
@@ -95,6 +96,19 @@ const BOOKING_ERROR_COPY: Record<BookingErrorCode, BookingErrorCopy> = {
   OUTSIDE_BUSINESS_HOURS: {
     title: "Ese horario queda fuera del horario del negocio.",
     body: "El negocio no recibe solicitudes a esa hora; puede que haya cambiado su horario desde que la elegiste. Elige otra y sigue con tu solicitud — tus datos no se han perdido.",
+    actionLabel: "Elegir otro horario",
+    recovery: "secondary",
+    severity: "error",
+  },
+  // Hito 12 M2 (F-1, server rejects public requests beyond
+  // `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`). SIN FIRMA DE MARKETING: title, body and
+  // action are working text by Developers, written to `08c`'s rules ("solicitar",
+  // never "reservar"/"confirmar" before submit; no blame; honest about the cause;
+  // one clear way forward). The body deliberately does NOT hardcode "14 días":
+  // the limit is configurable per deployment and the API does not send it.
+  BOOKING_TOO_FAR_AHEAD: {
+    title: "Todavía no aceptamos solicitudes para esa fecha.",
+    body: "El negocio solo recibe solicitudes con pocos días de antelación. Elige un horario más cercano y sigue con tu solicitud — tus datos no se han perdido.",
     actionLabel: "Elegir otro horario",
     recovery: "secondary",
     severity: "error",
