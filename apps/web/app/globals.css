@@ -85,6 +85,10 @@
    * (already exposed as `--color-destructive`) as-is. */
   --color-error-surface: var(--error-surface);
   --color-status-pending-ring: var(--status-pending-ring);
+
+  /* Portal v2 (Hito 12 M5, `10a` section 2.1): the ONLY new token. Border of controls
+   * whose sole visual identifier is their border (inputs, slots, chips, service rows). */
+  --color-border-strong: var(--border-strong);
 }
 
 :root {
@@ -167,6 +171,12 @@
    * light backgrounds on the public-facing surface — additive, does not
    * change the existing dashboard badge's fill. */
   --status-pending-ring: color-mix(in oklch, var(--status-pending-foreground) 25%, transparent);
+
+  /* Portal v2 (Hito 12 M5, WCAG 1.4.11): `--border` is 1.31:1 on `--surface`, too faint to
+   * delimit a control. `oklch(0.62 0.014 260)` ~ `#81868f` = 3.56:1 on `--surface` and
+   * 3.26:1 on `--muted` (`10a` A3/R5). No `.dark` value: the portal is light-only (R6) and a
+   * token without one falls back to this. */
+  --border-strong: oklch(0.62 0.014 260);
 }
 
 .dark {

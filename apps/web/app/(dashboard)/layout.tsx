@@ -54,7 +54,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             `Tenant.businessHours`, read off the same response as the branding. */}
         <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
           <div style={brandStyle} className="flex h-svh w-full">
-            <DashboardSidebar tenantName={tenant?.name ?? "Core Reservas"} logoUrl={tenant?.logoUrl ?? null} />
+            <DashboardSidebar
+              tenantName={tenant?.name ?? "Core Reservas"}
+              logoUrl={tenant?.logoUrl ?? null}
+              portalSlug={tenant?.slug ?? null}
+            />
             <main className="flex-1 overflow-y-auto p-6">{children}</main>
           </div>
         </TenantScheduleProvider>

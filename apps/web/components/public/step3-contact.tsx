@@ -3,28 +3,40 @@ import { PrimaryButton } from "@/components/public/primary-button";
 import { HoneypotField } from "@/components/public/honeypot-field";
 import { ErrorBanner } from "@/components/public/error-banner";
 import { stepHeadingClassName } from "@/components/public/portal-header";
+import { FOCUS_OUTLINE } from "@/components/public/styles";
+import { cn } from "@/lib/utils";
 import { isValidEmailFormat } from "@/lib/email-format";
+import { copy } from "@/lib/public-copy";
 import type { BookingErrorCopy } from "@/lib/booking-error-copy";
-import type { PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
+import type { PublicTenantDto } from "@/types/public";
 
 export interface ContactFormValues {
   name: string;
   phoneNumber: string;
   /** Hito 9, Fase B: OPTIONAL. Empty string = not provided (the caller omits
-   * the key from the POST body). Never required — the "solo 2 datos"
+   * the key from the POST body). Never required - the "solo 2 datos"
    * promise (`08c` H1) stays intact. */
   email: string;
   website: string;
 }
 
-/** Paso 3 — Formulario de contacto (`08c`/`08d` section 8; optional email
- * field added in Hito 9, Fase B with the exact copy of `09b` section 0.2). */
+/** Text input: 48px, 6px radius, `--border-strong` edge (>= 3:1, `10a` A3/R5), outline focus + brand border (R4). */
+const INPUT_CLASS = cn(
+  "mt-1.5 h-12 w-full rounded-sm border border-border-strong bg-surface px-3 text-base text-ink hover:border-ink-muted focus:border-brand-primary aria-invalid:border-destructive",
+  FOCUS_OUTLINE,
+);
+
+/**
+ * Step 3 - contact form (`10a` 3.3, Hito 12 M5; optional email field of Hito 9 Fase B with the exact copy
+ * of `09b` section 0.2). The service/schedule summary is NOT drawn here any more: it is the persistent
+ * receipt ("Tu solicitud", `ticket-summary.tsx`) with a "Cambiar" per line. The expectation sentence
+ * ("Al enviarla, tu horario queda solicitado...") sits ABOVE the CTA at 14px `--ink` (`10a` K8: it is read
+ * before pressing, which is what stops the customer believing the booking is already made), and the CTA
+ * block is `position: sticky` to the bottom edge on mobile (not `fixed`, so it does not fight the iOS
+ * virtual keyboard). The `<form>` is `relative`: the honeypot is `position: absolute`.
+ */
 export function Step3Contact({
   tenant,
-  service,
-  resource,
-  slot,
-  onChangeSelection,
   submitting,
   submitError,
   onErrorAction,
@@ -34,17 +46,13 @@ export function Step3Contact({
   onSubmit,
 }: {
   tenant: PublicTenantDto;
-  service: PublicServiceDto;
-  resource: PublicResourceDto | null;
-  slot: string;
-  onChangeSelection: () => void;
   submitting: boolean;
   submitError: BookingErrorCopy | null;
   /** Click handler for the case-specific recovery button (primary/secondary
-   * levels) — its actual effect (retry in place / go to Paso 2 / go to
+   * levels) - its actual effect (retry in place / go to Paso 2 / go to
    * Paso 1) is decided by the caller based on the error code. */
   onErrorAction: () => void;
-  /** Click handler for the tertiary "Entendido" dismiss-only cases — always
+  /** Click handler for the tertiary "Entendido" dismiss-only cases - always
    * just clears the error, no navigation. */
   onDismissError: () => void;
   values: ContactFormValues;
@@ -53,9 +61,10 @@ export function Step3Contact({
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const tenantName = tenant.name;
   const { name, phoneNumber, email, website } = values;
   const [touched, setTouched] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
@@ -83,34 +92,17 @@ export function Step3Contact({
   }
 
   return (
-    <section className="mt-8">
+    <section>
       <h2 ref={headingRef} tabIndex={-1} className={stepHeadingClassName()}>
-        Casi listo — solo dos datos
+        {copy("step3.h2")}
       </h2>
 
-      <div className="mt-6 flex items-center justify-between gap-3 rounded-md bg-muted p-4">
-        <p className="text-sm text-ink">
-          {service.name}
-          {resource ? ` · ${resource.name}` : ""} · a las {slot}
-        </p>
-        <button
-          type="button"
-          onClick={onChangeSelection}
-          aria-label="Cambiar servicio y horario elegidos"
-          className="min-h-11 shrink-0 px-2 text-sm font-medium text-ink underline outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-        >
-          Cambiar
-        </button>
-      </div>
+      {submitError ? <ErrorBanner copy={submitError} onAction={onErrorAction} onDismiss={onDismissError} /> : null}
 
-      {submitError ? (
-        <ErrorBanner copy={submitError} onAction={onErrorAction} onDismiss={onDismissError} />
-      ) : null}
-
-      <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-4">
+      <form onSubmit={handleSubmit} noValidate className="relative mt-4 flex flex-col gap-4">
         <div>
           <label htmlFor="portal-name" className="text-sm font-medium text-ink">
-            Tu nombre
+            {copy("step3.name.label")}
           </label>
           <input
             id="portal-name"
@@ -121,18 +113,14 @@ export function Step3Contact({
             onChange={(e) => onChangeValues({ ...values, name: e.target.value })}
             aria-invalid={nameError || undefined}
             aria-describedby={nameError ? "portal-name-error" : undefined}
-            className="mt-1.5 h-12 w-full rounded-md border border-border bg-surface px-3 text-base text-ink outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
+            className={INPUT_CLASS}
           />
-          {nameError ? (
-            <p id="portal-name-error" className="mt-1 text-[13px] text-destructive">
-              Escribe tu nombre para continuar.
-            </p>
-          ) : null}
+          {nameError ? <FieldError id="portal-name-error">{copy("step3.name.error")}</FieldError> : null}
         </div>
 
         <div>
           <label htmlFor="portal-phone" className="text-sm font-medium text-ink">
-            Tu teléfono
+            {copy("step3.phone.label")}
           </label>
           <input
             id="portal-phone"
@@ -143,20 +131,18 @@ export function Step3Contact({
             value={phoneNumber}
             onChange={(e) => onChangeValues({ ...values, phoneNumber: e.target.value })}
             aria-invalid={phoneError || undefined}
-            aria-describedby="portal-phone-hint"
-            className="mt-1.5 h-12 w-full rounded-md border border-border bg-surface px-3 text-base text-ink outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
+            aria-describedby={phoneError ? "portal-phone-hint portal-phone-error" : "portal-phone-hint"}
+            className={INPUT_CLASS}
           />
           <p id="portal-phone-hint" className="mt-1 text-[13px] text-ink-muted">
-            Te contactaremos a este número si el negocio necesita confirmar algo contigo.
+            {copy("step3.phone.hint")}
           </p>
-          {phoneError ? (
-            <p className="mt-1 text-[13px] text-destructive">Escribe tu teléfono para continuar.</p>
-          ) : null}
+          {phoneError ? <FieldError id="portal-phone-error">{copy("step3.phone.error")}</FieldError> : null}
         </div>
 
         <div>
           <label htmlFor="portal-email" className="text-sm font-medium text-ink">
-            Tu email (opcional)
+            {copy("step3.email.label")}
           </label>
           <input
             id="portal-email"
@@ -170,35 +156,48 @@ export function Step3Contact({
             onBlur={() => setEmailTouched(true)}
             aria-invalid={emailError || undefined}
             aria-describedby={emailError ? "portal-email-hint portal-email-error" : "portal-email-hint"}
-            className="mt-1.5 h-12 w-full rounded-md border border-border bg-surface px-3 text-base text-ink outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
+            className={INPUT_CLASS}
           />
           <p id="portal-email-hint" className="mt-1 text-[13px] text-ink-muted">
-            Te avisamos por aquí en cuanto {tenant.name} confirme o no pueda con tu horario.
+            {copy("step3.email.hint", { tenantName })}
           </p>
-          {emailError ? (
-            <p id="portal-email-error" className="mt-1 text-[13px] text-destructive">
-              Revisa tu email (por ejemplo, nombre@correo.com) o déjalo en blanco.
-            </p>
-          ) : null}
+          {emailError ? <FieldError id="portal-email-error">{copy("step3.email.error")}</FieldError> : null}
         </div>
 
-        <p className="text-[13px] text-ink-muted">
-          No necesitas crear ninguna cuenta. Tu teléfono es cómo {tenant.name} te identifica.
-        </p>
-        <p className="text-[13px] text-ink-muted">
-          Tu número solo lo verá {tenant.name} para gestionar tu reserva.
-        </p>
+        <p className="text-[13px] text-ink-muted">{copy("step3.noAccount", { tenantName })}</p>
+        <p className="-mt-2 text-[13px] text-ink-muted">{copy("step3.privacy", { tenantName })}</p>
 
         <HoneypotField value={website} onChange={(next) => onChangeValues({ ...values, website: next })} />
 
-        <PrimaryButton type="submit" loading={submitting} disabled={!canSubmit}>
-          Enviar solicitud de reserva
-        </PrimaryButton>
-
-        <p className="text-center text-xs text-ink-muted">
-          Al enviarla, tu horario queda solicitado. {tenant.name} la confirmará después de revisarla.
-        </p>
+        {/*
+          Mobile: sticky to the bottom edge, full-bleed (-mx cancels the page gutters; -mb-8 cancels the
+          container's bottom padding so the bar ends flush with the page). From 1024px it is just the end of the form.
+        */}
+        <div className="sticky bottom-0 z-10 -mx-4 -mb-8 flex flex-col gap-3 border-t border-border bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mb-0 lg:border-0 lg:bg-transparent lg:p-0">
+          <p className="text-sm leading-[1.4] text-ink">{copy("step3.expectation", { tenantName })}</p>
+          <PrimaryButton type="submit" loading={submitting} loadingLabel={copy("step3.cta.loading")} disabled={!canSubmit}>
+            {copy("step3.cta")}
+          </PrimaryButton>
+        </div>
       </form>
     </section>
+  );
+}
+
+/**
+ * Inline field error (`10a` 7). The message is `--ink`, NOT `--destructive`: on the portal's `--muted` page
+ * background `--destructive` text measures 4.38:1 (< 4.5:1, WCAG 1.4.3) - 10a specified it against `--surface`
+ * (4.78:1) but the form sits on `--muted`. The error is still signalled without relying on text colour: the
+ * destructive border of the field (`aria-invalid`) and this icon (non-text, needs 3:1 - it has 4.38:1).
+ */
+function FieldError({ id, children }: { id: string; children: string }) {
+  return (
+    <p id={id} className="mt-1 flex items-start gap-1.5 text-[13px] font-medium text-ink">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" className="mt-px shrink-0 text-destructive">
+        <circle cx="8" cy="8" r="7" fill="currentColor" />
+        <path d="M8 4.5v4.2M8 11v.2" stroke="white" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+      {children}
+    </p>
   );
 }

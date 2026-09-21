@@ -1,3 +1,4 @@
+import { isValidEmailFormat } from "@/lib/email-format";
 import type { BookingDto, BookingStatus } from "@/types/booking";
 import type { ResourceDto } from "@/types/resource";
 import type { ServiceDto } from "@/types/service";
@@ -71,6 +72,63 @@ export function getBookingClientName(
   return contactName ? contactName : getUserName(userMap, booking.userId);
 }
 
+/** What the Operator sees to reach a booking's customer (Hito 12, M3 / B5). */
+export interface BookingContact {
+  /** `User.phoneNumber`, as stored. `null` when the user is not in the map. */
+  phone: string | null;
+  /** `tel:` URL for `phone`, or `null` when nothing dialable is left after cleaning it. */
+  phoneHref: string | null;
+  /** `User.email`, trimmed; `null` when the customer never gave one (optional field). */
+  email: string | null;
+  /** `mailto:` URL for `email`, or `null` when it is absent or not a well-formed address. */
+  emailHref: string | null;
+}
+
+/**
+ * Keeps only what a dialer needs from a stored phone number (digits and a
+ * leading `+`) so nothing else (spaces, parentheses, a stray `;`/`,` that could
+ * act as a dial modifier) ends up in the `tel:` URL.
+ *
+ * @returns the `tel:` URL, or `null` when fewer than 6 digits remain.
+ */
+export function buildTelHref(phone: string): string | null {
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length < 6) return null;
+  return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
+}
+
+/**
+ * `mailto:` URL for a customer email, only when it passes the same format
+ * check the portal applies (`lib/email-format.ts`) — a value with `?`, `&`,
+ * spaces or commas could otherwise smuggle extra `mailto` fields (`?bcc=`).
+ */
+export function buildMailtoHref(email: string): string | null {
+  const trimmed = email.trim();
+  return isValidEmailFormat(trimmed) ? `mailto:${trimmed}` : null;
+}
+
+/**
+ * The customer's contact data for a booking, from the ALREADY loaded
+ * `userMap` (no request of its own; `GET /api/users` returns `phoneNumber` and
+ * `email` — Hito 9). PII: for on-screen use by the Operator only, never log it.
+ *
+ * @param booking - only `userId` is read.
+ * @param userMap - `Map<id, UserDto>` built by `buildUserMap`.
+ */
+export function getBookingContact(booking: Pick<BookingDto, "userId">, userMap: Map<string, UserDto>): BookingContact {
+  const user = userMap.get(booking.userId);
+  if (!user) return { phone: null, phoneHref: null, email: null, emailHref: null };
+  const phone = user.phoneNumber.trim() || null;
+  const email = user.email?.trim() || null;
+  return {
+    phone,
+    phoneHref: phone ? buildTelHref(phone) : null,
+    email,
+    emailHref: email ? buildMailtoHref(email) : null,
+  };
+}
+
 export function getResourceName(resourceMap: Map<string, ResourceDto>, resourceId: string): string {
   return resourceMap.get(resourceId)?.name ?? FALLBACK_RESOURCE_NAME;
 }
@@ -111,7 +169,7 @@ export interface DashboardKpis {
   todayBookingsCount: number;
   /** Sum of `Service.price` across non-cancelled bookings on the selected
    * day. A cancelled booking never happened, so it counts toward neither
-   * "citas" nor "ingresos proyectados". */
+   * reservations nor "ingresos proyectados". */
   projectedRevenueToday: number;
   /** Count of bookings on the selected day whose CURRENT status is
    * `PENDING` (a booking that was `PENDING` and is now `CANCELLED` no
@@ -248,10 +306,10 @@ export function getTransitionAction(from: BookingStatus, to: BookingStatus): Boo
     return { label: "Rechazar", accessibleName: "Rechazar solicitud", variant: "destructive", requiresConfirmation: true };
   }
   if (from === "CONFIRMED" && to === "CANCELLED") {
-    return { label: "Cancelar", accessibleName: "Cancelar cita", variant: "destructive", requiresConfirmation: false };
+    return { label: "Cancelar", accessibleName: "Cancelar reserva", variant: "destructive", requiresConfirmation: false };
   }
   if (from === "CONFIRMED" && to === "COMPLETED") {
-    return { label: "Completar", accessibleName: "Completar cita", variant: "outline", requiresConfirmation: false };
+    return { label: "Completar", accessibleName: "Completar reserva", variant: "outline", requiresConfirmation: false };
   }
   // Unreachable through `getValidNextStatuses`; kept total for exhaustiveness.
   return { label: BOOKING_STATUS_LABELS[to], accessibleName: BOOKING_STATUS_LABELS[to], variant: "outline", requiresConfirmation: false };

@@ -1,40 +1,37 @@
+import { cn } from "@/lib/utils";
+import { FOCUS_OUTLINE, HOVER_TINT } from "@/components/public/styles";
+import { copy } from "@/lib/public-copy";
+import { formatServicePrice } from "@/lib/public-format";
 import type { PublicServiceDto } from "@/types/public";
 
-const PRICE_FORMATTER = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** `08c`/`08d` Paso 1: `{{service.durationMin}} min · {{service.price}} €`. */
-function formatPrice(price: string): string {
-  const value = Number.parseFloat(price);
-  return Number.isFinite(value) ? `${PRICE_FORMATTER.format(value)} €` : price;
-}
-
 /**
- * Paso 1 service card (`08d` section 6). The ENTIRE card is the tap target
- * (`<button>` wrapping everything, not just the visible "Elegir" label) —
- * avoids the "large visual area, small hit area" anti-pattern, comfortably
- * over the 44px minimum (real area: full width × ~72px+).
- *
- * Copy is verbatim from `08c` — "Se paga en el negocio, no aquí." always on
- * its own line, never collapsed next to the price (deliberate trust
- * signal, never omitted).
+ * Step 1 service row (`10a` 3.3/7, Hito 12 M5). The ENTIRE row is the `<button>` (no separate "Elegir"
+ * label: `10b` S3), so the tap target is the full width x at least 64px. Name 16/600 (2 lines max),
+ * price and duration in Geist Mono, a `--border-strong` outline so the control's edge is >= 3:1
+ * (`10a` A3). The price is omitted when it is 0 (`10b` S4). The "Se paga en el negocio, no aquí."
+ * guarantee is shown ONCE above the list (`step1.payNote`), not per row (`10b` S2/`10a` K11).
  */
 export function ServiceCard({ service, onSelect }: { service: PublicServiceDto; onSelect: () => void }) {
+  const price = formatServicePrice(service.price);
   return (
     <button
       type="button"
       onClick={onSelect}
-      className="flex w-full min-h-[72px] flex-col gap-1 rounded-lg border border-border bg-surface p-4 text-left outline-none transition-colors hover:border-brand-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-muted"
+      className={cn(
+        "grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 rounded-md border border-border-strong bg-surface px-4 py-3 text-left transition-colors active:bg-muted",
+        HOVER_TINT,
+        FOCUS_OUTLINE,
+      )}
     >
-      <span className="line-clamp-2 text-base font-semibold text-ink">{service.name}</span>
-      <span className="text-sm text-ink-muted tabular-nums">
-        {service.durationMin} min · {formatPrice(service.price)}
+      <span className="line-clamp-2 text-base font-semibold text-ink" title={service.name}>
+        {service.name}
       </span>
-      <span className="text-[13px] text-ink-muted">Se paga en el negocio, no aquí.</span>
-      <span className="mt-2 self-end text-sm font-semibold text-brand-primary">Elegir</span>
+      {price ? <span className="font-mono text-[15px] font-medium text-ink">{copy("service.price", { price })}</span> : <span />}
+      <span className="font-mono text-[13px] text-ink-muted">{copy("service.durationMin", { durationMin: service.durationMin })}</span>
     </button>
   );
 }
 
 export function ServiceCardSkeleton() {
-  return <div aria-hidden="true" className="h-[72px] w-full animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />;
+  return <div aria-hidden="true" className="h-16 w-full animate-pulse rounded-md bg-border motion-reduce:animate-none" />;
 }

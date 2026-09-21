@@ -2,8 +2,9 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPublicTenant } from "@/lib/public-api";
-import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
+import { getPortalBrandColors } from "@/lib/public-theme";
 import { PublicTenantProvider } from "@/lib/public-tenant-context";
+import { copy } from "@/lib/public-copy";
 
 /**
  * Server Component root of the public booking portal (Hito 8, Fase 3 —
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const tenant = await getPublicTenant(slug);
   return {
-    title: tenant ? `Reserva en ${tenant.name}` : "Reserva no encontrada",
+    title: tenant ? copy("meta.title", { tenantName: tenant.name }) : "Reserva no encontrada",
   };
 }
 
@@ -47,18 +48,23 @@ export default async function PublicPortalLayout({
     notFound();
   }
 
-  const accessible = getAccessibleBrandColors(tenant.primaryColor, NEUTRAL_SURFACE_HEX);
+  const accessible = getPortalBrandColors(tenant.primaryColor);
 
   const brandStyle: CSSProperties & Record<`--${string}`, string> = {
     "--brand-primary": accessible.brandPrimary,
     "--brand-on-primary": accessible.brandOnPrimary,
     "--primary": accessible.brandPrimary,
     "--primary-foreground": accessible.brandOnPrimary,
+    // The portal is light-only (Hito 12 M5, `10a` R6/7.3): `getAccessibleBrandColors` is evaluated against the
+    // LIGHT surface, so a dark scheme would break the contrast guarantee.
+    colorScheme: "light",
   };
 
+  // Direction 1 "Recibo" (Hito 12 M5): the page background is `--muted`, the top bar/receipt/cards are `--surface`.
+  // The old `pb-16` is gone (it stacked with the page's own bottom padding: 112px of dead space).
   return (
     <PublicTenantProvider tenant={tenant}>
-      <div style={brandStyle} className="min-h-svh bg-surface pb-16">
+      <div style={brandStyle} className="min-h-svh bg-muted">
         {children}
       </div>
     </PublicTenantProvider>

@@ -3,11 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { OperatorRole } from "@core-reservas/types";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session-context";
 import { useCan } from "@/hooks/use-can";
 import { usePendingBookings } from "@/lib/pending-bookings-context";
 import { LogoutButton } from "@/components/dashboard/logout-button";
+import { PortalLink } from "@/components/dashboard/portal-link";
 
 /**
  * Dashboard shell nav items. `Resources`/`Services` were added in Hito 7
@@ -55,13 +57,18 @@ import { LogoutButton } from "@/components/dashboard/logout-button";
  * Agenda/Calendario actions update optimistically.
  */
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", adminOnly: false },
+  { href: "/", label: "Panel", adminOnly: false },
   { href: "/clients", label: "Clientes", adminOnly: false },
   { href: "/resources", label: "Recursos", adminOnly: false },
   { href: "/services", label: "Servicios", adminOnly: false },
   { href: "/team", label: "Equipo", adminOnly: true },
   { href: "/settings", label: "Ajustes", adminOnly: false },
 ] as const;
+
+const ROLE_LABELS: Record<OperatorRole, string> = {
+  TENANT_ADMIN: "Administrador",
+  TENANT_STAFF: "Personal",
+};
 
 /**
  * Structural dashboard shell — collapsible, dense, keyboard-accessible.
@@ -80,8 +87,12 @@ const NAV_ITEMS = [
 export function DashboardSidebar({
   tenantName,
   logoUrl,
+  portalSlug = null,
 }: {
   tenantName: string;
+  /** `Tenant.slug`, to show the public portal link (`PortalLink`) at the bottom of the
+   * expanded sidebar (Hito 12, M3 / B5). `null` (tenant fetch failed) hides it. */
+  portalSlug?: string | null;
   /** `TenantBrandingInfo["logoUrl"]` (`lib/api-server.ts`) resolved
    * server-side by `app/(dashboard)/layout.tsx`. `null`/empty falls back to
    * the plain-text `tenantName` already rendered here — no regression for
@@ -169,7 +180,9 @@ export function DashboardSidebar({
       </nav>
 
       <div className="border-t border-sidebar-border p-2">
-        {!collapsed && <p className="mb-2 truncate px-1 text-xs text-ink-muted">Rol: {role}</p>}
+        {!collapsed && portalSlug && <PortalLink slug={portalSlug} />}
+        {/* Role label in the owner's language (Hito 12, M3; same labels as `/team`) — sin firma de Marketing. */}
+        {!collapsed && <p className="mb-2 truncate px-1 text-xs text-ink-muted">Rol: {ROLE_LABELS[role]}</p>}
         <LogoutButton />
       </div>
     </aside>

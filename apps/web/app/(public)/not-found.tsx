@@ -17,13 +17,13 @@
  * repro): a `not-found.tsx` placed at `[slug]/not-found.tsx` was silently
  * never used and the framework's generic 404 rendered instead.
  */
+import { copy } from "@/lib/public-copy";
+
 export default function PublicTenantNotFound() {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[640px] flex-col items-center justify-center px-4 text-center">
-      <h1 className="text-xl font-semibold text-ink">No encontramos esta página de reservas.</h1>
-      <p className="mt-2 text-base text-ink-muted">
-        Comprueba el enlace que te compartieron, o vuelve a intentarlo más tarde.
-      </p>
+      <h1 className="text-xl font-semibold text-ink">{copy("notFound.title")}</h1>
+      <p className="mt-2 text-base text-ink-muted">{copy("notFound.body")}</p>
     </div>
   );
 }

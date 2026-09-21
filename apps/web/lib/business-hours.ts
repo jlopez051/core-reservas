@@ -99,6 +99,73 @@ export function generateTimeSlots(
 }
 
 /**
+ * Why a service has no bookable slot today (Hito 12 M5, `10b` H2/S5). The
+ * portal only offers TODAY, so an empty grid has three different real causes
+ * that need three different messages (the old single "No hay horarios
+ * suficientes..." was wrong for two of them):
+ *
+ * - `closed`   - the business does not open today (day absent/`null`, an unusable
+ *                `close <= open` window, no hours at all, or an unknown zone).
+ * - `pastLast` - it opens today but the last possible start has already passed
+ *                (nothing of ANY duration can start any more).
+ * - `noFit`    - time remains (or the window is just too short for a start) but
+ *                THIS service does not fit: a shorter one might.
+ */
+export type TodayStatus = "open" | "closed" | "pastLast";
+
+/** Diagnosis of today's grid for one service: the slots, or the cause of having none. */
+export type SlotDiagnosis = { kind: "ok"; slots: string[] } | { kind: "closed" } | { kind: "pastLast" } | { kind: "noFit" };
+
+/**
+ * Duration-independent status of TODAY on the tenant's clock: is the business
+ * closed, is everything already past, or can a start still happen? (`open` does
+ * NOT promise a given service fits - see {@link diagnoseSlots}). Uses the same
+ * 30-minute cadence and 5-minute clock tolerance as {@link generateTimeSlots}.
+ *
+ * @param now - Injectable for tests.
+ */
+export function getTodayStatus(businessHours: PublicBusinessHours, timeZone: string, now: Date = new Date()): TodayStatus {
+  if (!isValidTimeZone(timeZone)) {
+    return "closed";
+  }
+  const local = getZonedParts(now, timeZone);
+  const window = businessHours[local.weekday];
+  if (!window) {
+    return "closed";
+  }
+  const openMin = parseHHmm(window.open);
+  const closeMin = parseHHmm(window.close);
+  if (!(closeMin > openMin)) {
+    return "closed";
+  }
+  const CLOCK_TOLERANCE_MIN = 5;
+  const earliestStart = local.minuteOfDay - CLOCK_TOLERANCE_MIN;
+  const firstSlot = Math.ceil(Math.max(openMin, earliestStart) / SLOT_STEP_MIN) * SLOT_STEP_MIN;
+  // "Past" only when the CLOCK is what pushed the first start to/after closing;
+  // a window that is merely too short for any 30-minute-aligned start (e.g.
+  // 23:45-23:59) is not "the last hour already passed".
+  return firstSlot >= closeMin && earliestStart > openMin ? "pastLast" : "open";
+}
+
+/**
+ * Slots for `durationMin` today, or WHY there are none ({@link SlotDiagnosis}).
+ * `kind: "ok"` always carries a non-empty `slots` list.
+ */
+export function diagnoseSlots(
+  businessHours: PublicBusinessHours,
+  durationMin: number,
+  timeZone: string,
+  now: Date = new Date(),
+): SlotDiagnosis {
+  const status = getTodayStatus(businessHours, timeZone, now);
+  if (status !== "open") {
+    return { kind: status };
+  }
+  const slots = generateTimeSlots(businessHours, durationMin, timeZone, now);
+  return slots.length > 0 ? { kind: "ok", slots } : { kind: "noFit" };
+}
+
+/**
  * Combines a tenant-wall-clock `"HH:mm"` slot with TODAY'S date on that same
  * clock into the ISO 8601 `startTime` for `POST .../bookings`. DST-aware
  * (see `lib/zoned-time.ts#zonedWallTimeToInstant`).

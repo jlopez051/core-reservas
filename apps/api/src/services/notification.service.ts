@@ -1,5 +1,6 @@
 import { BookingStatus, OperatorRole, type Service, type Tenant } from "@prisma/client";
 import { resendClient } from "../infrastructure/email/resend-client";
+import { composeCustomerEnvelope, composePlatformSender, resolvePlatformName } from "../infrastructure/email/email-identity";
 import { renderNewBookingPendingEmail } from "../infrastructure/email/templates/new-booking-pending.template";
 import { renderBookingConfirmedEmail } from "../infrastructure/email/templates/booking-confirmed.template";
 import { renderBookingCancelledEmail } from "../infrastructure/email/templates/booking-cancelled.template";
@@ -10,11 +11,6 @@ import { resourceRepository } from "../repositories/resource.repository";
 import { userRepository } from "../repositories/user.repository";
 import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 
-/** Shared sandbox sender Resend provisions for every account (works without
- * a verified domain) — used unless `RESEND_FROM_EMAIL` overrides it, see
- * `.env.example`. */
-const DEFAULT_FROM_EMAIL = "Core Reservas <onboarding@resend.dev>";
-
 /** Base URL of the public booking portal (`apps/web`'s `(public)/[slug]`
  * route, see `apps/web/CLAUDE.md`) used to build the "search another slot"
  * CTA link in the booking-cancelled email (Hito 9, Fase A). Overridable via
@@ -22,7 +18,7 @@ const DEFAULT_FROM_EMAIL = "Core Reservas <onboarding@resend.dev>";
  * domain (e.g. `https://core-reservas.com`); defaults to the local Next.js
  * dev server so the link is correct out of the box in this repo's current
  * (dev-only) topology, same "safe local default, override via env for a
- * real deployment" pattern as `DEFAULT_FROM_EMAIL` above. */
+ * real deployment" pattern as `DEFAULT_FROM_ADDRESS` (`infrastructure/email/email-identity.ts`). */
 const DEFAULT_PORTAL_BASE_URL = "http://localhost:3000";
 
 export interface NewBookingPendingNotificationInput {
@@ -110,10 +106,12 @@ export const notificationService = {
         customerName: input.customerName,
         startTime: input.startTime,
         timezone: input.tenant.timezone,
+        platformName: resolvePlatformName(),
       });
 
+      // Operator email: platform brand (the Operator knows the platform).
       const { error } = await resendClient.emails.send({
-        from: process.env.RESEND_FROM_EMAIL ?? DEFAULT_FROM_EMAIL,
+        from: composePlatformSender(),
         to: admins.map((admin) => admin.email),
         subject,
         html,
@@ -203,8 +201,16 @@ export const notificationService = {
               portalUrl: buildRejectedRecoveryPortalUrl(tenant.slug),
             });
 
+      // White-label sender (Hito 12, M3 / B2): visible name = tenant, address =
+      // the platform's verified one. `Tenant` has no contact-email column
+      // (no schema change was approved for it, see the class-level doc), so
+      // there is NO `replyTo` yet — `composeCustomerEnvelope({ replyTo })`
+      // already accepts and validates one the day the data model has it.
+      const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
+
       const { error } = await resendClient.emails.send({
-        from: process.env.RESEND_FROM_EMAIL ?? DEFAULT_FROM_EMAIL,
+        from,
+        ...(replyTo ? { replyTo } : {}),
         to: [customer.email],
         subject,
         html,

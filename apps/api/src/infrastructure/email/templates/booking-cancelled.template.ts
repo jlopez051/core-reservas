@@ -8,8 +8,15 @@
  * `booking-confirmed.template.ts` for why (both new templates make the
  * same scope decision).
  *
- * Copy is the EXACT text from `docs/hitos/09b_blueprint_marketing.md`,
- * section 4 (subject/preheader/body) — not paraphrased. Per that document:
+ * Hito 12 (M3 / B2, `docs/hitos/11b_pulido_marketing.md`): WHITE-LABEL — header
+ * and footer carry `tenant.name` (never the platform's name); no IANA zone id
+ * in the date; and the unsupported claim "menos de un minuto" (already
+ * ordered out by `10b` R4, no data behind it) is gone from preheader and body
+ * — the two replacement sentences are WITHOUT Marketing sign-off.
+ *
+ * Copy is the text from `docs/hitos/09b_blueprint_marketing.md`,
+ * section 4 (subject/preheader/body) — not paraphrased, except for the
+ * points above. Per that document:
  * neither "Rechazada" nor "Cancelada" appears anywhere in customer-facing
  * copy (section 4's rationale), the CTA button/accent is neutral (NEVER
  * red — section 4, "notes for Developers"), and the summary
@@ -18,7 +25,7 @@
  * document exactly.
  */
 
-import { escapeHtml, formatBookingStartTime } from "../format-email";
+import { escapeHtml, formatBookingStartTime, toSingleLineText } from "../format-email";
 
 export interface BookingCancelledEmailData {
   /** `Tenant.name`. */
@@ -29,7 +36,7 @@ export interface BookingCancelledEmailData {
   customerName: string;
   /** `Booking.startTime`, rendered in `tenant.timezone`. */
   startTime: Date;
-  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`). */
+  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`); used to format the time, never shown. */
   timezone: string;
   /**
    * Full, absolute URL to the tenant's public booking portal, with the
@@ -55,7 +62,7 @@ export interface RenderedEmail {
  * pass as `resend.emails.send({ html, ... })`).
  */
 export function renderBookingCancelledEmail(data: BookingCancelledEmailData): RenderedEmail {
-  const formattedStartTime = formatBookingStartTime(data.startTime, data.timezone);
+  const formattedStartTime = escapeHtml(formatBookingStartTime(data.startTime, data.timezone));
   const serviceName = escapeHtml(data.serviceName);
   const customerName = escapeHtml(data.customerName);
   const tenantName = escapeHtml(data.tenantName);
@@ -65,15 +72,15 @@ export function renderBookingCancelledEmail(data: BookingCancelledEmailData): Re
   // discipline as every other interpolated value in this file.
   const portalUrl = escapeHtml(data.portalUrl);
 
-  const subject = `No hemos podido confirmar tu solicitud en ${data.tenantName}`;
-  const preheader = "Este horario ya no está disponible, pero puedes elegir otro en menos de un minuto.";
+  const subject = `No hemos podido confirmar tu solicitud en ${toSingleLineText(data.tenantName)}`;
+  const preheader = "Este horario ya no está disponible, pero puedes elegir otro.";
 
   const html = `<!DOCTYPE html>
 <html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${subject}</title>
+    <title>${escapeHtml(subject)}</title>
   </head>
   <body style="margin:0; padding:0; background-color:#f4f5f7; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <div style="display:none; max-height:0; overflow:hidden; opacity:0;">${escapeHtml(preheader)}</div>
@@ -83,12 +90,11 @@ export function renderBookingCancelledEmail(data: BookingCancelledEmailData): Re
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; background-color:#ffffff; border-radius:8px; overflow:hidden; border:1px solid #e5e7eb;">
             <tr>
               <td style="background-color:#111827; padding:20px 32px;">
-                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">Core Reservas</span>
+                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">${tenantName}</span>
               </td>
             </tr>
             <tr>
               <td style="padding:32px;">
-                <p style="margin:0 0 4px 0; color:#6b7280; font-size:13px; text-transform:uppercase; letter-spacing:0.5px;">${tenantName}</p>
                 <h1 style="margin:0 0 16px 0; color:#111827; font-size:20px; font-weight:700;">No hemos podido confirmar tu solicitud en ${tenantName}</h1>
                 <p style="margin:0 0 16px 0; color:#374151; font-size:14px; line-height:1.6;">
                   Hola ${customerName},<br /><br />
@@ -109,8 +115,7 @@ export function renderBookingCancelledEmail(data: BookingCancelledEmailData): Re
                   — a veces la agenda del negocio no encaja con la hora solicitada.
                 </p>
                 <p style="margin:0 0 20px 0; color:#374151; font-size:14px; line-height:1.6;">
-                  Puedes elegir otro horario en ${tenantName} ahora mismo. Sigue tardando menos de un minuto: solo
-                  tu nombre y tu teléfono.
+                  Puedes elegir otro horario en ${tenantName} ahora mismo: solo necesitas tu nombre y tu teléfono.
                 </p>
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px 0;">
                   <tr>
@@ -120,7 +125,7 @@ export function renderBookingCancelledEmail(data: BookingCancelledEmailData): Re
                   </tr>
                 </table>
                 <p style="margin:0; color:#9ca3af; font-size:12px; line-height:1.6;">
-                  Este es un aviso automático de Core Reservas. No respondas a este email.
+                  Este es un aviso automático de ${tenantName}. No respondas a este email.
                 </p>
               </td>
             </tr>

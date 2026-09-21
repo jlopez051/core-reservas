@@ -375,3 +375,28 @@ Zona horaria: los 129 (62 de M1 + 67 de M2) pasan con `TZ=UTC`, `Europe/Madrid` 
   contra Postgres local — ver `docs/hitos/02_tenant_crud.md`,
   `docs/hitos/03_resource_service_crud.md`,
   `docs/hitos/04_user_booking_crud.md` y `docs/hitos/05_auth_rbac.md`).
+
+## Emails: marca blanca e identidad del remitente (Hito 12 M3, `docs/hitos/12c_m3_emails_operator.md`)
+
+Sin migración, dependencia ni endpoint nuevos; el alcance de los avisos NO cambia (solo `PENDING -> CONFIRMED` /
+`PENDING -> CANCELLED` al cliente final, decisión del founder).
+
+- **Emails al cliente final** (`booking-confirmed`, `booking-cancelled`): cabecera y pie llevan `tenant.name`, nunca la
+  marca de plataforma. La etiqueta con el nombre del negocio sobre el H1 se quitó (la cabecera ya lo dice). La fecha se
+  formatea `"{fecha} a las {hora}"` en la zona del tenant SIN el identificador IANA (`format-email.ts#formatBookingStartTime`,
+  compartido con el email al Operator). El rechazo ya no dice "menos de un minuto" (10b R4). El `<title>` y el asunto
+  también se sanean (`escapeHtml` / `toSingleLineText`): el nombre del negocio es texto libre.
+- **Email al Operator** (`new-booking-pending`): mantiene la marca de plataforma, ahora desde `email-identity.ts`
+  (`resolvePlatformName()`, override `PLATFORM_NAME`, por defecto "Core Reservas") en vez de un literal repetido.
+- **`infrastructure/email/email-identity.ts`** (puro, con tests `email-identity.test.ts`): `composeCustomerEnvelope({ tenantName,
+  replyTo? })` -> `{ from, replyTo? }` con nombre visible = `Tenant.name` SANEADO y dirección = la de `RESEND_FROM_EMAIL`
+  (acepta `Nombre <dir>` o dirección desnuda; sin definir = `onboarding@resend.dev`). Saneado (`sanitizeDisplayName`): fuera
+  controles/CR/LF/NUL/U+2028-9/bidi/ancho cero, fuera `" < > \ @`, espacios colapsados, máx. 64 puntos de código; si queda
+  vacío, cae al nombre de plataforma; entrecomillado solo si contiene comas/puntos/etc. Un `RESEND_FROM_EMAIL` mal formado
+  LANZA `EmailIdentityError` (sin el valor en el mensaje): `notification.service.ts` lo captura y no envía (falla cerrado).
+- **`Reply-To`**: `composeCustomerEnvelope` lo acepta y valida (solo una dirección desnuda válida; listas, `Nombre <a@b>`, CR/LF
+  o basura se DESCARTAN, no se reparan). **Hoy `Tenant` no tiene ningún campo de email de contacto** (`configJson` no tiene
+  convención ni se expone), así que el servicio no pasa `replyTo` y los emails salen sin él. Si se añade el campo (migración,
+  gate 4.1), basta pasarlo en `notification.service.ts`; revisar entonces el pie "No respondas a este email".
+- Variables: `RESEND_FROM_EMAIL` (comentada en `.env.example`) y `PLATFORM_NAME` (nueva, opcional).
+- Tests: `npx tsx --tsconfig apps/web/tsconfig.json --test "apps/api/src/infrastructure/email/**/*.test.ts"`.

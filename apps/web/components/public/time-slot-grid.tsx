@@ -1,11 +1,17 @@
 import { cn } from "@/lib/utils";
+import { CheckIcon } from "@/components/public/check-icon";
+import { FOCUS_OUTLINE, HOVER_TINT } from "@/components/public/styles";
+import { copy } from "@/lib/public-copy";
+import { splitSlotsByPartOfDay } from "@/lib/public-format";
 
 /**
- * Paso 2 time-of-day grid (`08d` section 7.2) — 3 columns mobile, 4 tablet,
- * 6 desktop, `44px` chips, `8px` gap (anti-mis-tap spacing, spec's own
- * numeric justification). `aria-label` includes the resource name whenever
- * there's more than one, so a screen reader never announces a bare "11:00"
- * with no context of which resource it belongs to (`08d` section 11).
+ * Step 2 time grid (`10a` 3.1/3.3/7, Hito 12 M5): 4 columns on mobile (5 from 640px), chips at least 44px
+ * tall with an 8px gap, Geist Mono 15px. When there are slots both before and after 14:00 they are grouped
+ * under "Mañana" / "Tarde" (`10a` 5.4; SIN FIRMA DE MARKETING); a single group needs no heading. A SELECTED slot
+ * is the brand fill + a check (never colour alone, `10a` R8) + `aria-pressed`. `aria-label` includes the
+ * resource name whenever there is more than one, so a screen reader never announces a bare "11:00"
+ * (`08d` section 11). The empty cases are NOT rendered here: `step2-schedule.tsx` picks the right one of the
+ * three empty states from `diagnoseSlots`.
  */
 export function TimeSlotGrid({
   slots,
@@ -16,25 +22,15 @@ export function TimeSlotGrid({
   slots: string[];
   selected: string | null;
   onSelect: (slot: string) => void;
-  /** Present only when `resources.length > 1` — see
-   * `08d` section 11's `aria-label` rule. */
+  /** Present only when `resources.length > 1` - see `08d` section 11's `aria-label` rule. */
   resourceNameForLabel: string | null;
 }) {
-  if (slots.length === 0) {
-    return (
-      <div className="rounded-lg border border-border bg-surface p-6 text-center">
-        <p className="text-sm text-ink-muted">
-          No hay horarios suficientes para este servicio hoy.
-          <br />
-          Prueba con un servicio más corto, o vuelve a intentarlo otro día.
-        </p>
-      </div>
-    );
-  }
+  const { morning, afternoon } = splitSlotsByPartOfDay(slots);
+  const grouped = morning.length > 0 && afternoon.length > 0;
 
-  return (
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-      {slots.map((slot) => {
+  const renderGrid = (list: string[]) => (
+    <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+      {list.map((slot) => {
         const isSelected = slot === selected;
         return (
           <button
@@ -44,11 +40,11 @@ export function TimeSlotGrid({
             aria-label={resourceNameForLabel ? `${slot}, ${resourceNameForLabel}` : undefined}
             onClick={() => onSelect(slot)}
             className={cn(
-              "flex h-11 items-center justify-center rounded-md border text-[15px] font-semibold tabular-nums outline-none transition-colors",
-              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+              "flex min-h-11 items-center justify-center rounded-sm border font-mono text-[15px] font-medium transition-colors",
+              FOCUS_OUTLINE,
               isSelected
                 ? "border-transparent bg-brand-primary text-brand-on-primary"
-                : "border-border bg-surface text-ink hover:border-brand-primary/40",
+                : cn("border-border-strong bg-surface text-ink", HOVER_TINT),
             )}
           >
             {isSelected ? <CheckIcon /> : null}
@@ -58,22 +54,35 @@ export function TimeSlotGrid({
       })}
     </div>
   );
-}
 
-export function TimeSlotGridSkeleton() {
+  if (!grouped) {
+    return renderGrid(slots);
+  }
+
   return (
-    <div aria-hidden="true" className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-      {Array.from({ length: 12 }, (_, i) => (
-        <div key={i} className="h-11 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
-      ))}
+    <div className="flex flex-col gap-4">
+      <div role="group" aria-label={copy("step2.group.morning")}>
+        <p aria-hidden="true" className="mb-2 font-mono text-[13px] tracking-[0.08em] text-ink-muted uppercase">
+          {copy("step2.group.morning")}
+        </p>
+        {renderGrid(morning)}
+      </div>
+      <div role="group" aria-label={copy("step2.group.afternoon")}>
+        <p aria-hidden="true" className="mb-2 font-mono text-[13px] tracking-[0.08em] text-ink-muted uppercase">
+          {copy("step2.group.afternoon")}
+        </p>
+        {renderGrid(afternoon)}
+      </div>
     </div>
   );
 }
 
-function CheckIcon() {
+export function TimeSlotGridSkeleton() {
   return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" className="mr-1 inline-block">
-      <path d="M2 6.5L4.5 9L10 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div aria-hidden="true" className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i} className="h-11 animate-pulse rounded-sm bg-border motion-reduce:animate-none" />
+      ))}
+    </div>
   );
 }

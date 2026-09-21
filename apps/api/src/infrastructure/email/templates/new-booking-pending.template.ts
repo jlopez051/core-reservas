@@ -17,7 +17,7 @@
  * that hito) — behavior unchanged, pure extraction.
  */
 
-import { escapeHtml, formatBookingStartTime } from "../format-email";
+import { escapeHtml, formatBookingStartTime, toSingleLineText } from "../format-email";
 
 /** The exact three variables the founder asked to see in the email body
  * (2026-09-18 approval, point 3), plus the tenant/timezone context needed
@@ -35,8 +35,12 @@ export interface NewBookingPendingEmailData {
   /** `Booking.startTime`, rendered in `tenant.timezone` — see
    * {@link formatBookingStartTime}. */
   startTime: Date;
-  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`). */
+  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`); used to format the time, never shown. */
   timezone: string;
+  /** The platform's name for header/footer (`email-identity.ts#resolvePlatformName`,
+   * override `PLATFORM_NAME`). This email goes to the `Operator`, who knows the
+   * platform, so it keeps the platform brand (Hito 12, M3). */
+  platformName: string;
 }
 
 export interface RenderedEmail {
@@ -52,19 +56,20 @@ export interface RenderedEmail {
  * pass as `resend.emails.send({ html, ... })`).
  */
 export function renderNewBookingPendingEmail(data: NewBookingPendingEmailData): RenderedEmail {
-  const formattedStartTime = formatBookingStartTime(data.startTime, data.timezone);
+  const formattedStartTime = escapeHtml(formatBookingStartTime(data.startTime, data.timezone));
+  const platformName = escapeHtml(data.platformName);
   const serviceName = escapeHtml(data.serviceName);
   const customerName = escapeHtml(data.customerName);
   const tenantName = escapeHtml(data.tenantName);
 
-  const subject = `Nueva solicitud de reserva pendiente — ${data.serviceName}`;
+  const subject = `Nueva solicitud de reserva pendiente — ${toSingleLineText(data.serviceName)}`;
 
   const html = `<!DOCTYPE html>
 <html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${subject}</title>
+    <title>${escapeHtml(subject)}</title>
   </head>
   <body style="margin:0; padding:0; background-color:#f4f5f7; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7; padding:32px 16px;">
@@ -73,7 +78,7 @@ export function renderNewBookingPendingEmail(data: NewBookingPendingEmailData): 
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; background-color:#ffffff; border-radius:8px; overflow:hidden; border:1px solid #e5e7eb;">
             <tr>
               <td style="background-color:#111827; padding:20px 32px;">
-                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">Core Reservas</span>
+                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">${platformName}</span>
               </td>
             </tr>
             <tr>
@@ -99,7 +104,7 @@ export function renderNewBookingPendingEmail(data: NewBookingPendingEmailData): 
                   </tr>
                 </table>
                 <p style="margin:24px 0 0 0; color:#9ca3af; font-size:12px; line-height:1.6;">
-                  Este es un aviso automático de Core Reservas. No respondas a este email.
+                  Este es un aviso automático de ${platformName}. No respondas a este email.
                 </p>
               </td>
             </tr>

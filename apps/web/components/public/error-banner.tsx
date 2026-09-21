@@ -46,7 +46,10 @@ export function ErrorBanner({
       )}
       style={{ background: "var(--error-surface)", borderColor: "var(--border)" }}
     >
-      <p className={cn("text-base font-semibold", attenuated ? "text-ink" : "text-destructive")}>{copy.title}</p>
+      {/* Title in `--ink` (18:1), not `--destructive` (4.22-4.35:1 on this surface): a 16px semibold title is NOT
+          "large text" for WCAG (that is >= 24px, or >= 18.66px bold), so it needs 4.5:1 (`10a` 1.3). The error is
+          signalled by the left bar (`--destructive`, non-text) instead. */}
+      <p className="text-base font-semibold text-ink">{copy.title}</p>
       <p className="mt-1 text-sm text-ink-muted">{copy.body}</p>
 
       {copy.actionLabel ? (

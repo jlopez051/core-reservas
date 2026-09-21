@@ -299,3 +299,62 @@ migraciones ni colores nuevos.
 - Refresh tokens (ya fuera de alcance desde Hito 5).
 - Verificación de la firma del JWT en `proxy.ts` (decisión firme, ver
   `docs/hitos/06_dashboard_skeleton.md`).
+
+## Visibilidad del Operator y copy del panel (Hito 12 M3, `docs/hitos/12c_m3_emails_operator.md`)
+
+Sin endpoints, dependencias ni migraciones nuevas: todo sale de datos que el panel ya cargaba.
+
+- **Contacto del cliente en la reserva (B5).** La tarjeta de la Agenda y el HoverCard del Calendario muestran el teléfono
+  del cliente y, solo si existe, su email, como enlaces `tel:` / `mailto:` (`components/dashboard/booking-contact.tsx`,
+  `BookingContactInfo`). Datos de `userMap` vía `lib/booking-lookups.ts#getBookingContact` (`GET /api/users` ya devolvía
+  `phoneNumber` y `email`); el nombre sigue siendo `contactName ?? user.name`. `buildTelHref` deja solo dígitos y un `+`
+  inicial (sin modificadores de marcado); `buildMailtoHref` solo enlaza si pasa `lib/email-format.ts` (nada de `?bcc=`).
+  PII: solo en pantalla, NUNCA en logs. El HoverCard sigue siendo solo-ratón: la Agenda es la vía de teclado/táctil.
+- **Enlace público del portal (B5).** `components/dashboard/portal-link.tsx` (pie de la barra lateral, solo expandida) muestra
+  `{origen}/{slug}` con "Copiar" y "Abrir". El origen sale de `window.location.origin` (`useSyncExternalStore`, sin
+  dominios fijos y sin desajuste de hidratación); el slug llega de `layout.tsx` (`getTenantBranding` ahora incluye `slug`).
+  Confirmación no intrusiva: el botón pasa a "Copiado" 2 s y una región `role="status"` lo anuncia; si el portapapeles falla
+  se selecciona el campo y se avisa. Barra colapsada: no se muestra.
+- **Copy (11b):** "Citas de hoy/del día" -> "Reservas de hoy/del día"; el subtítulo con texto de especificación interna se
+  sustituyó por uno neutro; menú "Dashboard" -> "Panel"; "Cancelar/Completar cita" (nombre accesible) -> "reserva"; el rol
+  se muestra como "Administrador"/"Personal". Login: sin "Tenant"/"Operator" ni `acme-salon`; el `429` del límite de M2 muestra
+  "Demasiados intentos. Espera unos minutos y vuelve a intentarlo." (`lib/login-error-copy.ts`, con test; no revela si la
+  cuenta existe). Los textos que no venían de Marketing están marcados "sin firma de Marketing" en el doc de cierre.
+- **Pendiente:** recuperar contraseña (no existe flujo ni endpoint); moneda en "Ingresos proyectados" (el modelo no tiene
+  campo de moneda); "Operator"/"TENANT_ADMIN" siguen visibles en `/team`; la barra colapsada no ofrece el enlace del portal.
+
+## Portal v2, Dirección 1 "Recibo" (Hito 12 M5, `docs/hitos/12d_m5_portal_v2.md`)
+
+Implementa `10a` (Dirección 1) + `10b` (copy y callejones). Sin dependencias, fuentes, endpoints, migraciones ni cambios de
+auth. El portal sigue reservando SOLO para hoy (fechas futuras = M6) y lo dice en cada pantalla.
+
+- **Copy: un solo diccionario.** `lib/public-copy.ts` (`PORTAL_COPY`, `copy(clave, variables)`), con las claves estables de `10b`
+  §4. **Ninguna cadena de cliente va incrustada en un componente.** Los errores de envío siguen en `lib/booking-error-copy.ts`
+  (por `error.code`, nunca el mensaje del backend). Las cadenas SIN firma de Marketing están en `UNSIGNED_COPY_KEYS`
+  (`ticket.*`, `step2.group.*`, `ticket.time.value`, `ticket.change.time.aria`, `step2.loadError.title`); un test comprueba léxico
+  ("solicitar" antes de enviar, "confirmar" solo con el negocio de sujeto, sin "libre" fuera de las dos frases firmadas, sin
+  terminología de nicho ni nombre de plataforma).
+- **Tokens.** Un único token nuevo: `--border-strong` (`globals.css`, aditivo; 3,54:1 sobre `--surface`, 3,24:1 sobre `--muted`).
+  Fondo de página `--muted`; barra superior, recibo y filas `--surface`. La marca es RELLENO o trazo no textual, nunca texto (R1).
+  `lib/public-theme.ts#getPortalBrandColors` = el mismo `getAccessibleBrandColors` evaluado contra `--muted` (el fondo más oscuro
+  del portal), no contra `--surface`: un primario pálido ajustado a 3:1 sobre `--surface` medía ~2,8:1 sobre `--muted`.
+  Tinte de hover derivado (`color-mix`, sin hex nuevos) en `components/public/styles.ts`.
+- **Foco (A2/A5).** `outline` de 2 px `--ink` con offset 2 px, nunca `box-shadow`/`ring` (sobrevive a `forced-colors`).
+  `components/ui/button.tsx` (compartido con el dashboard) cambió SOLO su clase de foco: capturas del dashboard con el `button.tsx`
+  antiguo y el nuevo, idénticas píxel a píxel salvo el anillo. `outline-none` + `outline-2` NO se pueden combinar en Tailwind v4
+  (el estilo se queda en `none`): no usar `outline-none` en un control que deba mostrar foco. El `Button` lleva `transition-all`:
+  el anillo aparece con 150 ms (medir el foco tras esperar).
+- **Composición.** `PortalHeader` (barra de 4 px + placa de logo 48 px + nombre 2 líneas con `title` + "Paso n de 3"),
+  `TicketSummary` (recibo "Tu solicitud": líneas Servicio/Horario/Contacto, "Cambiar" por línea, líneas pendientes solo ≥1024 px,
+  `aria-hidden`), `EmptyState`, `LoadError`, `TimeSlotGrid` (4 columnas, Mañana/Tarde solo si hay ambos grupos). CTA del paso 3
+  `position: sticky` (no `fixed`) en móvil, con la frase de expectativa encima; el `<form>` es `relative` por el honeypot.
+- **Estado del embudo en funciones puras y testeadas.** `lib/business-hours.ts#getTodayStatus`/`diagnoseSlots` (cerrado hoy /
+  ya pasó la última hora / no cabe el servicio) y `lib/public-funnel.ts#getStep1View` (lista, carga, error de carga, catálogo
+  vacío, cerrado, ya pasó). **Un fallo de red al cargar servicios/recursos NUNCA se pinta como "sin servicios"** (`LoadError`
+  con "Reintentar"). El estado "hoy" depende del reloj y el componente se renderiza también en servidor: se lee con
+  `useSyncExternalStore` (snapshot de servidor fijo "open") para no provocar un error de hidratación.
+- **Atrás.** Todo lo escrito vive en el estado de `page.tsx`: "Cambiar servicio"/"Cambiar horario" del recibo no pierden nada
+  (mismo servicio conserva el hueco; otro servicio lo descarta). El botón "atrás" del navegador NO se intercepta (sale del portal).
+- **Errores de campo:** el mensaje va en `--ink` con icono `--destructive`, no en texto `--destructive` (4,38:1 sobre `--muted`).
+- **Pruebas nuevas:** `lib/business-hours-diagnosis.test.ts`, `lib/public-funnel.test.ts`, `lib/public-format.test.ts`,
+  `lib/public-copy.test.ts`, `lib/public-contrast.test.ts` (40 casos; contraste con 9 primarios extremos, mecanismo real).

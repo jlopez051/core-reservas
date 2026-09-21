@@ -286,10 +286,11 @@ function DashboardHome() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold text-ink">Panel de reservas</h1>
-          <p className="text-sm text-ink-muted">
-            Vista general de las reservas de tu negocio, por día. &quot;Recursos&quot;/&quot;Servicios&quot;
-            inactivos en una reserva histórica se muestran con un texto de aviso, nunca ocultos.
-          </p>
+          {/* Hito 12, M3: the previous subtitle carried an internal spec note
+              (how inactive Recursos/Servicios render in old bookings) that the
+              owner does not need; replaced by a neutral one — WITHOUT Marketing
+              sign-off (`11b` asks to drop it but proposes no text). */}
+          <p className="text-sm text-ink-muted">Vista general de las reservas de tu negocio, por día.</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -332,7 +333,7 @@ function DashboardHome() {
         <>
           <div className="grid gap-3 sm:grid-cols-3">
             <KpiCard
-              label={isSelectedDateToday ? "Citas de hoy" : "Citas del día"}
+              label={isSelectedDateToday ? "Reservas de hoy" : "Reservas del día"}
               value={String(kpis.todayBookingsCount)}
             />
             <KpiCard

@@ -13,6 +13,7 @@ import {
 } from "react-big-calendar";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import "./booking-calendar-view.css";
+import { BookingContactInfo } from "@/components/dashboard/booking-contact";
 import { BookingTransitionActions } from "@/components/dashboard/booking-transition-actions";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { useBookingTransition } from "@/hooks/use-booking-transition";
@@ -23,6 +24,7 @@ import {
   getResourceName,
   getServiceLabel,
   getBookingClientName,
+  getBookingContact,
 } from "@/lib/booking-lookups";
 import { computeCalendarRange, getVisibleDays, toGridBounds } from "@/lib/calendar-range";
 import { useTenantSchedule } from "@/lib/tenant-schedule-context";
@@ -98,6 +100,11 @@ import type { UserDto } from "@/types/user";
  * scroll is applied by `react-big-calendar` only when its time grid mounts, so
  * the `Calendar` is keyed by view + visible range: navigating remounts the
  * grid (re-applying the scroll); a bookings refresh does not.
+ *
+ * Hito 12, M3 (B5): the HoverCard also lists the customer's phone and (when
+ * there is one) email as `tel:`/`mailto:` links (`BookingContactInfo`). The links
+ * are clickable inside the card; like the actions, they are reachable by mouse only
+ * (see the limitation below) — the Agenda card is the keyboard/touch route.
  *
  * Known limitation: Radix `HoverCard` opens on pointer hover only (it
  * ignores touch, and its trigger here is a non-focusable `div`), so the new
@@ -358,6 +365,8 @@ function CalendarEventContent({ event }: { event: BookingCalendarEvent }) {
             {service.price !== null && <span> · {service.price.toFixed(2)}</span>}
           </p>
           <p className="text-xs text-ink-muted">{resourceName}</p>
+          {/* Hito 12, M3 / B5: phone always, email only if the customer gave one. */}
+          <BookingContactInfo contact={getBookingContact(booking, userMap)} />
           <p className="text-sm font-medium tabular-nums text-ink">
             {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
           </p>

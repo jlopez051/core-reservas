@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { getLoginErrorMessage } from "@/lib/login-error-copy";
 
 /**
  * Mirrors `apps/api/src/schemas/auth.schema.ts#loginSchema` field-for-field
@@ -14,7 +15,7 @@ import { Button } from "@/components/ui/button";
  * this schema is never trusted on its own.
  */
 const loginFormSchema = z.object({
-  tenantSlug: z.string().min(1, "El slug del tenant es obligatorio."),
+  tenantSlug: z.string().min(1, "El identificador del negocio es obligatorio."),
   email: z.string().min(1, "El email es obligatorio."),
   password: z.string().min(1, "La contraseña es obligatoria."),
 });
@@ -28,7 +29,12 @@ type LoginFormValues = z.infer<typeof loginFormSchema>;
  * flows straight into the browser's cookie jar with zero extra CORS/
  * cross-site-cookie configuration.
  *
- * Any failure (unknown tenant, unknown email, wrong password, inactive
+ * Copy (Hito 12, M3, `docs/hitos/11b_pulido_marketing.md`): no "Tenant"/"Operator"
+ * jargon and no niche placeholder ("acme-salon"); a `429` from the M2 login rate
+ * limit gets its own message (`lib/login-error-copy.ts`). Wording marked "sin firma de
+ * Marketing" in `docs/hitos/12c_m3_emails_operator.md`. No password recovery flow (out of scope).
+ *
+ * Any other failure (unknown tenant, unknown email, wrong password, inactive
  * tenant/operator) is shown as the SAME generic message — mirroring
  * `apps/api`'s own "never reveal which check failed" rule (root CLAUDE.md
  * section 4).
@@ -64,7 +70,9 @@ export default function LoginPage() {
       });
 
       if (!res.ok) {
-        setServerError("No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo.");
+        // 429 = the login rate limit (Hito 12, M2): its own message; everything else is the
+        // same generic text (`lib/login-error-copy.ts`). Neither reveals whether the account exists.
+        setServerError(getLoginErrorMessage(res.status));
         return;
       }
 
@@ -86,15 +94,21 @@ export default function LoginPage() {
       >
         <div className="space-y-1">
           <h1 className="text-lg font-semibold text-ink">Core Reservas</h1>
-          <p className="text-sm text-ink-muted">Inicia sesión como Operator de tu negocio.</p>
+          <p className="text-sm text-ink-muted">Accede al panel de tu negocio.</p>
         </div>
 
-        <Field label="Tenant" htmlFor="tenantSlug" error={errors.tenantSlug?.message}>
+        <Field
+          label="Identificador de tu negocio"
+          htmlFor="tenantSlug"
+          hint="Es la última parte de tu enlace de reservas."
+          error={errors.tenantSlug?.message}
+        >
           <input
             id="tenantSlug"
+            aria-describedby="tenantSlug-hint"
             type="text"
             autoComplete="organization"
-            placeholder="acme-salon"
+            placeholder="mi-negocio"
             className={inputClassName}
             {...register("tenantSlug")}
           />
@@ -105,7 +119,7 @@ export default function LoginPage() {
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="admin@acme-salon.example"
+            placeholder="nombre@ejemplo.com"
             className={inputClassName}
             {...register("email")}
           />
@@ -141,11 +155,15 @@ const inputClassName =
 function Field({
   label,
   htmlFor,
+  hint,
   error,
   children,
 }: {
   label: string;
   htmlFor: string;
+  /** Short helper text under the input, rendered with id `${htmlFor}-hint` (the caller's input
+   * points at it with `aria-describedby`). */
+  hint?: string;
   error?: string;
   children: ReactNode;
 }) {
@@ -155,6 +173,11 @@ function Field({
         {label}
       </label>
       {children}
+      {hint && (
+        <p id={`${htmlFor}-hint`} className="text-xs text-ink-muted">
+          {hint}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-xs text-status-cancelled">
           {error}

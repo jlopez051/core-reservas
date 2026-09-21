@@ -397,3 +397,37 @@ remoto de git y el workflow nunca se ha ejecutado en GitHub Actions.
   siempre el tenant del Operator autenticado).
 - Bot de WhatsApp (rate limiting, fallback a humano, rechazo de multimedia).
 - CI: workflow preparado pero NO PROBADO (Hito 12 M1, ver sección "Pruebas, typecheck y CI"); pruebas de integración/aislamiento entre tenants (M2).
+
+## Emails con marca blanca y visibilidad del Operator (Hito 12 M3)
+
+Detalle y evidencia en `docs/hitos/12c_m3_emails_operator.md`.
+
+- **Identidad del remitente** (`apps/api/src/infrastructure/email/email-identity.ts`, puro y testeado): los emails que recibe el
+  cliente final (`booking-confirmed`, `booking-cancelled`) salen como `"<Tenant.name saneado>" <dirección de RESEND_FROM_EMAIL>`,
+  con cabecera y pie del negocio, sin marca de plataforma, sin identificador IANA y sin claims de tiempo sin respaldo. El
+  nombre del negocio es texto libre que acaba en una cabecera: se sanea contra inyección (CR/LF, comillas, `<>`, `@`, bidi).
+  El email al Operator conserva la marca de plataforma (`PLATFORM_NAME`, por defecto "Core Reservas"). `Reply-To`: soportado y
+  validado, pero `Tenant` no tiene campo de contacto, así que hoy no se envía. Alcance de los avisos sin cambios (solo desde
+  `PENDING`); `CONFIRMED -> CANCELLED` por el negocio sigue sin avisar al cliente (deja un "Confirmado" falso), pendiente de
+  decisión del founder.
+- **Panel** (`apps/web`): teléfono/email del cliente (`tel:`/`mailto:`) en la tarjeta de Agenda y en el HoverCard del Calendario,
+  y el enlace público del portal con "Copiar" en la barra lateral; todo con datos ya cargados. Copy del panel/login sin jerga
+  ("Reservas de hoy", "Panel", sin "Tenant"/"Operator"); el `429` del login tiene su mensaje.
+
+## Portal público v2, Dirección 1 "Recibo" (Hito 12 M5)
+
+Detalle, evidencia y desviaciones en `docs/hitos/12d_m5_portal_v2.md`; reglas de trabajo en `apps/web/CLAUDE.md`. Solo `apps/web`:
+sin endpoints, dependencias, fuentes ni migraciones, y con el mismo contrato de datos del portal (4 endpoints públicos).
+
+- **Piel y composición.** Fondo `--muted`; barra superior (logo 48 px, nombre 2 líneas, "Paso n de 3"), barra de progreso de 4 px de
+  marca, recibo persistente "Tu solicitud" (columna sticky a la derecha desde 1024 px) y CTA del paso 3 pegado al borde inferior en
+  móvil. El color del negocio llega SOLO por `--brand-primary`/`--brand-on-primary` (`lib/public-theme.ts` sobre el mismo
+  `getAccessibleBrandColors`) y se usa como relleno, nunca como texto. Único token nuevo: `--border-strong`.
+- **Accesibilidad.** Foco con `outline` (no `box-shadow`), bordes de control ≥ 3:1, `<html lang="es">`, título del banner de error
+  en `--ink`. `components/ui/button.tsx` (compartido con el panel) solo cambió su clase de foco.
+- **Callejones.** Tres estados vacíos por causa (cerrado hoy / ya pasó la última hora / no cabe el servicio), error de carga de
+  servicios/recursos con reintento (nunca "sin servicios"), "Cambiar" por línea del recibo sin perder datos, y variante del paso 4
+  con email. La lógica es pura y testeada (`lib/business-hours.ts`, `lib/public-funnel.ts`); todo el copy vive en
+  `lib/public-copy.ts`.
+- **Límites.** Sigue siendo solo "hoy" (M6 añade fechas). El botón "atrás" del navegador no se intercepta. Sin verificar en
+  Safari/Firefox, móvil real ni lector de pantalla.

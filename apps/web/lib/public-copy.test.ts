@@ -1,0 +1,105 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { copy, PORTAL_COPY, UNSIGNED_COPY_KEYS, type PortalCopyKey } from "./public-copy";
+
+const KEYS = Object.keys(PORTAL_COPY) as PortalCopyKey[];
+const placeholdersOf = (text: string): string[] => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]);
+
+/** Every variable a template may use, per key (the ones the components actually pass). */
+const ALLOWED_VARS = new Set(["tenantName", "n", "durationMin", "price", "weekday", "day", "month", "serviceName", "time", "phoneNumber", "email"]);
+
+test("every placeholder is a known variable and copy() fills all of them", () => {
+  for (const key of KEYS) {
+    for (const name of placeholdersOf(PORTAL_COPY[key])) {
+      assert.ok(ALLOWED_VARS.has(name), `${key}: unknown placeholder {{${name}}}`);
+    }
+    const vars = Object.fromEntries([...ALLOWED_VARS].map((v) => [v, "X"]));
+    assert.ok(!copy(key, vars).includes("{{"), `${key}: a placeholder survived interpolation`);
+  }
+});
+
+test("copy() interpolates, and a missing variable becomes empty (never crashes the funnel)", () => {
+  assert.equal(copy("header.progressLabel", { n: 2 }), "Paso 2 de 3");
+  assert.equal(copy("step1.h1", { tenantName: "Acme" }), "Reserva en Acme con solo 2 datos: tu nombre y tu teléfono");
+  assert.equal(copy("step1.closedNow.closed.title"), " hoy está cerrado.");
+});
+
+test("10b exact copy that must not drift", () => {
+  assert.equal(copy("step3.email.label"), "Tu email (opcional)");
+  assert.equal(copy("step3.email.hint", { tenantName: "Acme" }), "Te avisamos por aquí en cuanto Acme confirme o no pueda con tu horario.");
+  assert.equal(copy("step3.email.error"), "Revisa tu email (por ejemplo, nombre@correo.com) o déjalo en blanco.");
+  assert.equal(copy("step3.cta"), "Enviar solicitud de reserva");
+  assert.equal(
+    copy("step3.expectation", { tenantName: "Acme" }),
+    "Al enviarla, tu horario queda solicitado. Acme la confirmará después de revisarla.",
+  );
+  assert.equal(copy("step4.badge"), "Pendiente de confirmación");
+  assert.equal(copy("step4.h2"), "¡Solicitud enviada!");
+  assert.equal(copy("step2.dayLabel", { weekday: "viernes", day: 18, month: "septiembre" }), "Hoy, viernes 18 de septiembre");
+  assert.equal(copy("step2.back"), "Cambiar servicio");
+});
+
+test("the portal says it books only TODAY: 'hoy' in the subtitle, the step-2 heading, the empty states and the step-4 body", () => {
+  for (const key of ["step1.subtitle", "step2.h2", "step2.dayLabel", "step2.empty.noFit.title", "step2.empty.pastLast.title", "step4.body", "ticket.time.value"] as const) {
+    assert.match(PORTAL_COPY[key].toLowerCase(), /hoy/, `${key} must say "hoy"`);
+  }
+});
+
+test("lexical discipline (08c): nothing that claims the booking is made or confirmed before the Operator acts", () => {
+  const forbidden = [/reservar ahora/i, /confirmar reserva/i, /reserva confirmada/i, /reserva realizada/i, /¡reservado!/i, /disponible ahora/i, /quedan \d/i, /últimos? huecos?/i];
+  for (const key of KEYS) {
+    for (const re of forbidden) {
+      assert.ok(!re.test(PORTAL_COPY[key]), `${key} matches ${re}`);
+    }
+  }
+});
+
+test("'confirm-' words only ever have the business (or the future) as subject, never the customer or the portal", () => {
+  const allowed = new Set<PortalCopyKey>([
+    "step1.subtitle", // "Te confirmamos en cuanto lo revisemos" (business, 10b)
+    "step3.phone.hint", // "si el negocio necesita confirmar algo contigo"
+    "step3.email.hint", // "en cuanto {{tenantName}} confirme"
+    "step3.expectation", // "{{tenantName}} la confirmará"
+    "step4.badge", // "Pendiente de confirmación"
+    "step4.contact", // "en cuanto quede confirmada"
+  ]);
+  for (const key of KEYS) {
+    if (/confirm/i.test(PORTAL_COPY[key])) {
+      assert.ok(allowed.has(key), `${key} uses 'confirm-' and is not in the reviewed list`);
+    }
+  }
+});
+
+test("'libre' (a claim of availability) only in the two signed honesty sentences", () => {
+  for (const key of KEYS) {
+    if (/\blibre\b/i.test(PORTAL_COPY[key])) {
+      assert.ok(key === "step2.subtitle" || key === "step2.honestyNote", `${key} says 'libre'`);
+    }
+  }
+});
+
+test("agnostic terminology and no platform name in any customer-facing string", () => {
+  const banned = [/\bpacientes?\b/i, /\bcortes?\b/i, /\bdoctor(a)?\b/i, /\bmesas?\b/i, /\bcitas?\b/i, /\bprofesional(es)?\b/i, /\bsalas?\b/i, /core reservas/i];
+  for (const key of KEYS) {
+    for (const re of banned) {
+      assert.ok(!re.test(PORTAL_COPY[key]), `${key} matches ${re}`);
+    }
+  }
+});
+
+test("the 'solo 2 datos' promise: the name and phone labels are not marked optional, only the email is", () => {
+  assert.ok(!/opcional/i.test(copy("step3.name.label")));
+  assert.ok(!/opcional/i.test(copy("step3.phone.label")));
+  assert.match(copy("step3.email.label"), /\(opcional\)/);
+});
+
+test("UNSIGNED_COPY_KEYS are real keys, unique, and include the strings Design wrote (ticket.*, Mañana/Tarde)", () => {
+  assert.equal(new Set(UNSIGNED_COPY_KEYS).size, UNSIGNED_COPY_KEYS.length);
+  for (const key of UNSIGNED_COPY_KEYS) {
+    assert.ok(key in PORTAL_COPY, `${key} is not in the dictionary`);
+  }
+  for (const key of ["ticket.title", "ticket.service", "ticket.time", "ticket.contact", "step2.group.morning", "step2.group.afternoon"] as const) {
+    assert.ok((UNSIGNED_COPY_KEYS as readonly string[]).includes(key), `${key} must be marked SIN FIRMA DE MARKETING`);
+  }
+  assert.equal(PORTAL_COPY["ticket.title"], "Tu solicitud");
+});

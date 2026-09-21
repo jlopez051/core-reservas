@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { PortalHeader } from "@/components/public/portal-header";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { PortalHeader, PortalIntro } from "@/components/public/portal-header";
+import { PAGE_CONTAINER } from "@/components/public/styles";
 import { Step1Service } from "@/components/public/step1-service";
 import { Step2Schedule } from "@/components/public/step2-schedule";
 import { Step3Contact, type ContactFormValues } from "@/components/public/step3-contact";
 import { Step4Confirmation } from "@/components/public/step4-confirmation";
+import { TicketSummary } from "@/components/public/ticket-summary";
 import { usePublicTenant } from "@/lib/public-tenant-context";
 import { apiGet, apiPost, isApiRequestError } from "@/lib/api-client";
-import { slotToIsoStartTime } from "@/lib/business-hours";
+import { getTodayStatus, slotToIsoStartTime } from "@/lib/business-hours";
 import { getBookingErrorCopy, type BookingErrorCopy } from "@/lib/booking-error-copy";
+import { getChromeStep, getStep1View, isFunnelView } from "@/lib/public-funnel";
 import type {
   CreatePublicBookingRequest,
   PublicBookingResult,
@@ -19,21 +22,31 @@ import type {
 
 type FunnelStep = 1 | 2 | 3 | 4;
 
+/** Re-evaluates the time-dependent snapshot once a minute (`useSyncExternalStore` only re-renders if the value changed). */
+function subscribeToMinuteTick(onChange: () => void): () => void {
+  const id = window.setInterval(onChange, 60_000);
+  return () => window.clearInterval(id);
+}
+
+/** What step 4 needs to show what was sent (the email only when the customer gave one). */
+interface SubmittedContact {
+  phoneNumber: string;
+  email: string | null;
+}
+
 /**
- * Client Component state machine for the 4-step public booking funnel
- * (Hito 8, Fase 3 — `08c`/`08d`). The tenant itself comes from
- * `usePublicTenant()` (resolved server-side by `layout.tsx`); this
- * component owns the funnel's own client-side state: which step is active,
- * the service/resource/slot selection, the contact form values, and
- * submission/error state.
+ * Client Component state machine for the public booking funnel (Hito 8, Fase 3 - `08c`/`08d`; redesigned in
+ * Hito 12 M5 as Direction 1 "Recibo", `10a`/`10b`). Steps 1-3 are numbered ("Paso n de 3"); step 4 is the result.
+ * The tenant itself comes from `usePublicTenant()` (resolved server-side by `layout.tsx`); this component owns the
+ * funnel's own client-side state: which step is active, the service/resource/slot selection, the contact form
+ * values, and submission/error state. EVERY value the customer entered lives here, so going back ("Cambiar" on
+ * the receipt) never loses anything.
  *
- * Uses ONLY the 4 already-existing public endpoints (see the task's hard
- * restriction): `services`/`resources` are fetched once on mount via
- * `lib/api-client.ts` (relative paths, same-origin through
- * `next.config.ts`'s rewrite); the Paso 2 time grid is computed entirely
- * client-side from `tenant.businessHours` + `service.durationMin`
- * (`lib/business-hours.ts`) — there is no availability endpoint, by design
- * (`08c` section 0).
+ * Uses ONLY the 4 already-existing public endpoints: `services`/`resources` are fetched once on mount via
+ * `lib/api-client.ts` (relative paths, same-origin through `next.config.ts`'s rewrite); the step 2 time grid is
+ * computed entirely client-side from `tenant.businessHours` + `service.durationMin` (`lib/business-hours.ts`) -
+ * there is no availability endpoint, by design (`08c` section 0). The portal only books TODAY (future dates are
+ * milestone M6) and every screen says so.
  */
 export default function PublicPortalPage() {
   const tenant = usePublicTenant();
@@ -42,8 +55,10 @@ export default function PublicPortalPage() {
 
   const [services, setServices] = useState<PublicServiceDto[] | null>(null);
   const [servicesLoading, setServicesLoading] = useState(true);
+  const [servicesFailed, setServicesFailed] = useState(false);
   const [resources, setResources] = useState<PublicResourceDto[] | null>(null);
   const [resourcesLoading, setResourcesLoading] = useState(true);
+  const [resourcesFailed, setResourcesFailed] = useState(false);
 
   const [service, setService] = useState<PublicServiceDto | null>(null);
   const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
@@ -60,38 +75,56 @@ export default function PublicPortalPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<BookingErrorCopy | null>(null);
   const [submitErrorCode, setSubmitErrorCode] = useState<string | null>(null);
-  const [confirmedPhoneNumber, setConfirmedPhoneNumber] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<SubmittedContact | null>(null);
 
-  /** Re-fetches the services list — used ONLY by the `NOT_FOUND` recovery
-   * path (`handleErrorAction` below), called from a click handler, never
-   * from an effect body. The initial mount fetch (the effect below) is a
-   * separate, inlined call: `react-hooks/set-state-in-effect` flags ANY
-   * call — direct or indirect — to a function that can call `setState`
-   * synchronously from inside an effect body, so sharing one helper
-   * between "on mount" (loading already defaults to `true`, no need to set
-   * it again) and "on retry" (must flip loading back to `true` explicitly)
-   * would trip that rule for the mount case. */
+  /** Re-fetches a list from a CLICK handler (retry / `NOT_FOUND` recovery). The mount fetch (the effect below) is a
+   * separate, inlined call: `react-hooks/set-state-in-effect` flags ANY call - direct or indirect - to a function
+   * that can call `setState` synchronously from inside an effect body, so sharing one setter-calling helper
+   * between "on mount" (loading already defaults to `true`, no need to set it again) and "on retry" (must flip
+   * loading back to `true` explicitly) would trip that rule for the mount case. */
   const fetchServices = () => {
     setServicesLoading(true);
     apiGet<PublicServiceDto[]>(`/api/public/tenants/${tenant.slug}/services`)
-      .then((data) => setServices(data))
-      .catch(() => setServices([]))
+      .then((data) => {
+        setServices(data);
+        setServicesFailed(false);
+      })
+      .catch(() => setServicesFailed(true))
       .finally(() => setServicesLoading(false));
   };
 
+  const fetchResources = () => {
+    setResourcesLoading(true);
+    apiGet<PublicResourceDto[]>(`/api/public/tenants/${tenant.slug}/resources`)
+      .then((data) => {
+        setResources(data);
+        setResourcesFailed(false);
+      })
+      .catch(() => setResourcesFailed(true))
+      .finally(() => setResourcesLoading(false));
+  };
+
   useEffect(() => {
+    // A failed request is a LOAD ERROR (with retry), never an empty list: an empty list would tell the customer
+    // "the business has no services", a false statement (`10b` S1).
     apiGet<PublicServiceDto[]>(`/api/public/tenants/${tenant.slug}/services`)
       .then((data) => setServices(data))
-      .catch(() => setServices([]))
+      .catch(() => setServicesFailed(true))
       .finally(() => setServicesLoading(false));
     apiGet<PublicResourceDto[]>(`/api/public/tenants/${tenant.slug}/resources`)
       .then((data) => setResources(data))
-      .catch(() => setResources([]))
+      .catch(() => setResourcesFailed(true))
       .finally(() => setResourcesLoading(false));
   }, [tenant.slug]);
 
+  // Every step change starts at the top of the page (immediately, not animated); the step's own heading takes
+  // the focus without scrolling (`10a` 7.2).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [step]);
+
   // Auto-select the sole resource, or default to the first one, so a
-  // resourceId is always available to submit — the chip row itself only
+  // resourceId is always available to submit - the chip row itself only
   // renders when `resources.length > 1` (`08d` section 7.1). Computed at
   // render time (not synced via an effect + extra state): `selectedResourceId`
   // only ever holds an EXPLICIT user override from `onSelectResource`.
@@ -99,10 +132,30 @@ export default function PublicPortalPage() {
   const effectiveResourceId = selectedResourceId ?? defaultResourceId;
 
   const selectedResource = resources?.find((r) => r.id === effectiveResourceId) ?? null;
+  // The resource is only a customer-facing choice (and only worth showing in the receipt/summary) when there is more than one.
+  const visibleResource = resources && resources.length > 1 ? selectedResource : null;
+
+  // Duration-independent status of today (known before the services load): "closed" / "pastLast" / "open" (`10b` S5).
+  // It depends on the CLOCK, and this component is also server-rendered, so it is read through
+  // `useSyncExternalStore`: the server snapshot is always "open" (what the HTML contains), the client snapshot is the
+  // real status, and React swaps them after hydration WITHOUT a hydration mismatch (a plain `new Date()` in render would
+  // differ between the server render and hydration around a boundary minute). The 60 s tick makes an already-open
+  // page notice that the last hour passed.
+  const today = useSyncExternalStore(
+    subscribeToMinuteTick,
+    () => getTodayStatus(tenant.businessHours, tenant.timezone),
+    () => "open" as const,
+  );
+  const step1View = getStep1View({ today, loading: servicesLoading, failed: servicesFailed, services });
+  const chromeStep = getChromeStep(step, step1View);
 
   function handleSelectService(nextService: PublicServiceDto) {
+    // Same service again (came back with "Cambiar"): the chosen time is still valid. A different one changes the
+    // duration, so the old time may no longer fit: start again from the grid.
+    if (service?.id !== nextService.id) {
+      setSelectedSlot(null);
+    }
     setService(nextService);
-    setSelectedSlot(null);
     setConflictError(false);
     setStep(2);
   }
@@ -123,7 +176,7 @@ export default function PublicPortalPage() {
     setSubmitErrorCode(null);
 
     // `email` is OPTIONAL (Hito 9, Fase B): the key is omitted entirely when
-    // blank — an empty string would fail the backend's `z.string().email()`
+    // blank - an empty string would fail the backend's `z.string().email()`
     // with `400`, unlike an absent key.
     const email = values.email.trim();
     const payload: CreatePublicBookingRequest = {
@@ -139,7 +192,7 @@ export default function PublicPortalPage() {
 
     try {
       await apiPost<PublicBookingResult>(`/api/public/tenants/${tenant.slug}/bookings`, payload);
-      setConfirmedPhoneNumber(values.phoneNumber);
+      setSubmitted({ phoneNumber: values.phoneNumber, email: email.length > 0 ? email : null });
       setStep(4);
     } catch (err) {
       const code = isApiRequestError(err) ? err.code : "NETWORK_ERROR";
@@ -159,9 +212,9 @@ export default function PublicPortalPage() {
   function handleErrorAction() {
     switch (submitErrorCode) {
       case "VALIDATION_ERROR":
-      // Hito 9 fix (`09h`): same recovery as a stale slot — pick another time.
+      // Hito 9 fix (`09h`): same recovery as a stale slot - pick another time.
       case "OUTSIDE_BUSINESS_HOURS":
-      // Hito 12 M2 (F-1): request beyond the advance limit — same recovery.
+      // Hito 12 M2 (F-1): request beyond the advance limit - same recovery.
       case "BOOKING_TOO_FAR_AHEAD":
         setSelectedSlot(null);
         setSubmitError(null);
@@ -178,7 +231,7 @@ export default function PublicPortalPage() {
         fetchServices();
         return;
       default:
-        // Network/5xx: "Reintentar" — resubmit the same, preserved values.
+        // Network/5xx: "Reintentar" - resubmit the same, preserved values.
         setSubmitError(null);
         setSubmitErrorCode(null);
         void attemptSubmit(contactValues);
@@ -190,61 +243,92 @@ export default function PublicPortalPage() {
     setSubmitErrorCode(null);
   }
 
+  // Navigation "back" that never loses data: everything typed/selected stays in this component's state.
+  const goToServiceStep = () => setStep(1);
+  const goToScheduleStep = () => setStep(2);
+
+  const showIntro = step === 1 && isFunnelView(step1View);
+
   return (
     <>
-      <PortalHeader tenant={tenant} step={step} />
+      <PortalHeader tenant={tenant} step={chromeStep} />
 
-      <main className="mx-auto w-full max-w-[640px] px-4 pb-12">
-        {step === 1 ? (
-          <Step1Service
-            tenant={tenant}
-            services={services}
-            loading={servicesLoading}
-            onSelect={handleSelectService}
-          />
-        ) : null}
+      {/* pb-8 (lg: 12): the step-3 sticky CTA bar cancels it with a negative bottom margin on mobile. */}
+      <main className={`${PAGE_CONTAINER} pb-8 lg:pb-12`}>
+        {showIntro ? <PortalIntro tenantName={tenant.name} /> : null}
 
-        {step === 2 && service ? (
-          <Step2Schedule
-            tenant={tenant}
-            service={service}
-            resources={resources}
-            loading={resourcesLoading}
-            selectedResourceId={effectiveResourceId}
-            onSelectResource={setSelectedResourceId}
-            selectedSlot={selectedSlot}
-            onSelectSlot={handleSelectSlot}
-            conflictError={conflictError}
-            onDismissConflict={() => setConflictError(false)}
-          />
-        ) : null}
+        <div className="mt-4 grid gap-4 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+          {/* The receipt comes first in the DOM (above the step on mobile) and moves to the right column from 1024px. */}
+          {chromeStep !== null ? (
+            <div className="lg:sticky lg:top-4 lg:order-2">
+              <TicketSummary
+                step={chromeStep}
+                service={service}
+                resource={visibleResource}
+                slot={step >= 3 ? selectedSlot : null}
+                phoneNumber={step === 4 ? (submitted?.phoneNumber ?? null) : null}
+                email={step === 4 ? (submitted?.email ?? null) : null}
+                onChangeService={step === 2 || step === 3 ? goToServiceStep : null}
+                onChangeTime={step === 3 ? goToScheduleStep : null}
+              />
+            </div>
+          ) : null}
 
-        {step === 3 && service && selectedSlot ? (
-          <Step3Contact
-            tenant={tenant}
-            service={service}
-            resource={selectedResource}
-            slot={selectedSlot}
-            onChangeSelection={() => setStep(2)}
-            submitting={submitting}
-            submitError={submitError}
-            onErrorAction={handleErrorAction}
-            onDismissError={handleDismissError}
-            values={contactValues}
-            onChangeValues={setContactValues}
-            onSubmit={attemptSubmit}
-          />
-        ) : null}
+          <div className="min-w-0 lg:order-1">
+            {step === 1 ? (
+              <Step1Service
+                tenant={tenant}
+                view={step1View}
+                services={services}
+                retrying={servicesLoading}
+                onRetry={fetchServices}
+                onSelect={handleSelectService}
+              />
+            ) : null}
 
-        {step === 4 && service && selectedSlot && confirmedPhoneNumber ? (
-          <Step4Confirmation
-            tenant={tenant}
-            service={service}
-            resource={selectedResource}
-            slot={selectedSlot}
-            phoneNumber={confirmedPhoneNumber}
-          />
-        ) : null}
+            {step === 2 && service ? (
+              <Step2Schedule
+                tenant={tenant}
+                service={service}
+                resources={resources}
+                loading={resourcesLoading}
+                loadFailed={resourcesFailed}
+                onRetryResources={fetchResources}
+                selectedResourceId={effectiveResourceId}
+                onSelectResource={setSelectedResourceId}
+                selectedSlot={selectedSlot}
+                onSelectSlot={handleSelectSlot}
+                conflictError={conflictError}
+                onDismissConflict={() => setConflictError(false)}
+                onChangeService={goToServiceStep}
+              />
+            ) : null}
+
+            {step === 3 && service && selectedSlot ? (
+              <Step3Contact
+                tenant={tenant}
+                submitting={submitting}
+                submitError={submitError}
+                onErrorAction={handleErrorAction}
+                onDismissError={handleDismissError}
+                values={contactValues}
+                onChangeValues={setContactValues}
+                onSubmit={attemptSubmit}
+              />
+            ) : null}
+
+            {step === 4 && service && selectedSlot && submitted ? (
+              <Step4Confirmation
+                tenant={tenant}
+                service={service}
+                resource={visibleResource}
+                slot={selectedSlot}
+                phoneNumber={submitted.phoneNumber}
+                email={submitted.email}
+              />
+            ) : null}
+          </div>
+        </div>
       </main>
     </>
   );

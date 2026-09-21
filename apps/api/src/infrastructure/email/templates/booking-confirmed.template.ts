@@ -2,6 +2,11 @@
  * HTML template for the "booking confirmed" notification email (Hito 9,
  * Fase A) — sent to the end `User` when an `Operator` applies
  * `PATCH /api/bookings/:id { status: 'CONFIRMED' }` on a `PENDING` booking.
+ * Hito 12 (M3 / B2, `docs/hitos/11b_pulido_marketing.md`): WHITE-LABEL — the
+ * header and the footer carry `tenant.name`, never the platform's name (the
+ * end customer knows the business, not "Core Reservas"); the small
+ * uppercase tenant label above the H1 was dropped because the header now
+ * says the same thing. The date shows no IANA zone id (`formatBookingStartTime`).
  * Same pattern as `new-booking-pending.template.ts` (Hito 8, Fase 4):
  * table-based layout + inline styles only (the safe subset that renders
  * consistently across Gmail/Outlook/Apple Mail), deliberately un-themed
@@ -13,10 +18,11 @@
  * `new-booking-pending.template.ts`'s own documented scope decision.
  *
  * Copy is the EXACT text from `docs/hitos/09b_blueprint_marketing.md`,
- * section 2 (subject/preheader/body) — not paraphrased.
+ * section 2 (subject/preheader/body) — not paraphrased — except the platform
+ * name in header/footer (now the tenant's, see above).
  */
 
-import { escapeHtml, formatBookingStartTime } from "../format-email";
+import { escapeHtml, formatBookingStartTime, toSingleLineText } from "../format-email";
 
 export interface BookingConfirmedEmailData {
   /** `Tenant.name`. */
@@ -27,7 +33,7 @@ export interface BookingConfirmedEmailData {
   customerName: string;
   /** `Booking.startTime`, rendered in `tenant.timezone`. */
   startTime: Date;
-  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`). */
+  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`); used to format the time, never shown. */
   timezone: string;
   /**
    * `Resource.name` — renders the "Con" row ONLY when present. Marketing
@@ -52,14 +58,15 @@ export interface RenderedEmail {
  * pass as `resend.emails.send({ html, ... })`).
  */
 export function renderBookingConfirmedEmail(data: BookingConfirmedEmailData): RenderedEmail {
-  const formattedStartTime = formatBookingStartTime(data.startTime, data.timezone);
+  const formattedStartTime = escapeHtml(formatBookingStartTime(data.startTime, data.timezone));
   const serviceName = escapeHtml(data.serviceName);
   const customerName = escapeHtml(data.customerName);
   const tenantName = escapeHtml(data.tenantName);
   const resourceName = data.resourceName !== undefined ? escapeHtml(data.resourceName) : undefined;
 
-  const subject = `Confirmado: tu reserva en ${data.tenantName}`;
-  const preheader = `Tu reserva en ${data.tenantName} ya está confirmada. Aquí tienes los detalles.`;
+  const plainTenantName = toSingleLineText(data.tenantName);
+  const subject = `Confirmado: tu reserva en ${plainTenantName}`;
+  const preheader = `Tu reserva en ${plainTenantName} ya está confirmada. Aquí tienes los detalles.`;
 
   const resourceRow =
     resourceName !== undefined
@@ -74,7 +81,7 @@ export function renderBookingConfirmedEmail(data: BookingConfirmedEmailData): Re
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${subject}</title>
+    <title>${escapeHtml(subject)}</title>
   </head>
   <body style="margin:0; padding:0; background-color:#f4f5f7; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <div style="display:none; max-height:0; overflow:hidden; opacity:0;">${escapeHtml(preheader)}</div>
@@ -84,12 +91,11 @@ export function renderBookingConfirmedEmail(data: BookingConfirmedEmailData): Re
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; background-color:#ffffff; border-radius:8px; overflow:hidden; border:1px solid #e5e7eb;">
             <tr>
               <td style="background-color:#111827; padding:20px 32px;">
-                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">Core Reservas</span>
+                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">${tenantName}</span>
               </td>
             </tr>
             <tr>
               <td style="padding:32px;">
-                <p style="margin:0 0 4px 0; color:#6b7280; font-size:13px; text-transform:uppercase; letter-spacing:0.5px;">${tenantName}</p>
                 <h1 style="margin:0 0 16px 0; color:#111827; font-size:20px; font-weight:700;">Confirmado: tu reserva en ${tenantName}</h1>
                 <p style="margin:0 0 24px 0; color:#374151; font-size:14px; line-height:1.6;">
                   Hola ${customerName},<br /><br />
@@ -111,7 +117,7 @@ export function renderBookingConfirmedEmail(data: BookingConfirmedEmailData): Re
                   Recuerda: se paga en el negocio, no aquí.
                 </p>
                 <p style="margin:24px 0 0 0; color:#9ca3af; font-size:12px; line-height:1.6;">
-                  Este es un aviso automático de Core Reservas. No respondas a este email.
+                  Este es un aviso automático de ${tenantName}. No respondas a este email.
                 </p>
               </td>
             </tr>

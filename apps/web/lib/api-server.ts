@@ -50,6 +50,8 @@ export async function getCurrentOperator(): Promise<AuthenticatedOperator | null
 export interface TenantBrandingInfo {
   id: string;
   name: string;
+  /** `Tenant.slug` — the public portal lives at `{origin}/{slug}` (Hito 12, M3: the sidebar shows that link). */
+  slug: string;
   primaryColor: string;
   secondaryColor: string;
   logoUrl: string | null;

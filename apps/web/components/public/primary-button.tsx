@@ -13,11 +13,17 @@ import { cn } from "@/lib/utils";
  *
  * The one state that can't come from the shared `Button` unmodified is
  * `disabled` (`08d`: "deliberadamente neutro, no una versión atenuada del
- * color de marca" — `bg: var(--muted)`, not a dimmed brand color).
+ * color de marca" — a neutral fill, not a dimmed brand color). Hito 12 M5: the neutral is now `--border`
+ * (was `--muted`, which is the page background of the redesigned portal, so the disabled CTA vanished on
+ * desktop) with `--ink-muted` text (was `--ink-disabled`) so the label stays legible.
  * `Button`'s own `disabled:opacity-50` would just fade the brand color
  * instead, so this component overrides the background/text classes
  * explicitly when `disabled`; `cn()` (clsx + tailwind-merge) resolves the
  * conflict in favor of the later, neutral classes.
+ *
+ * Keyboard focus (Hito 12 M5, `10a` A2/A5/R4) comes from the shared `Button`: a 2px `--ink` outline with a
+ * 2px offset (>= 3:1 against the surface, and it survives forced-colors mode), not the old `ring-ring/50`
+ * (1.67:1). The brand colour is only the FILL here, with `--brand-on-primary` text (>= 4.58:1 by construction).
  */
 export function PrimaryButton({
   loading,
@@ -35,9 +41,9 @@ export function PrimaryButton({
       disabled={isDisabled}
       aria-busy={loading || undefined}
       className={cn(
-        "h-13 min-h-11 w-full rounded-md px-4 text-base font-semibold",
+        "h-13 min-h-11 w-full rounded-sm px-4 text-base font-semibold",
         "bg-brand-primary text-brand-on-primary hover:brightness-[0.94]",
-        isDisabled && "bg-muted text-ink-disabled hover:brightness-100 disabled:opacity-100",
+        isDisabled && "bg-border text-ink-muted hover:brightness-100 disabled:opacity-100",
         className,
       )}
       {...props}

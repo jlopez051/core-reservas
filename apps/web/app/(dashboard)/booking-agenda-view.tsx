@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { BookingContactInfo } from "@/components/dashboard/booking-contact";
 import { BookingTransitionActions } from "@/components/dashboard/booking-transition-actions";
 import { useBookingTransition } from "@/hooks/use-booking-transition";
 import {
@@ -9,6 +10,7 @@ import {
   getResourceName,
   getServiceLabel,
   getBookingClientName,
+  getBookingContact,
   getValidNextStatuses,
   groupBookingsByHour,
 } from "@/lib/booking-lookups";
@@ -32,6 +34,8 @@ import type { UserDto } from "@/types/user";
  * `CONFIRMED` appointment, one click); repaints are OPTIMISTIC with an
  * honest revert on failure (incl. `409`), decided by the single
  * `onTransition` handler `page.tsx` owns; no toast anywhere (section 8).
+ * Hito 12, M3 (B5): each card also shows the customer's phone and, when there is
+ * one, email, as `tel:`/`mailto:` links (`BookingContactInfo`, data from `userMap`).
  * `highlightedBookingId` is the sidebar badge's "go to the oldest" target:
  * the card scrolls into view, takes focus and shows a STATIC ring until the
  * page hands the id back as `null` (first manual interaction).
@@ -149,6 +153,8 @@ function BookingCard({
 
       <div className="space-y-0.5">
         <p className="text-sm font-semibold text-ink">{getBookingClientName(booking, userMap)}</p>
+        {/* Hito 12, M3 / B5: how to reach the customer (phone always, email only if given). */}
+        <BookingContactInfo contact={getBookingContact(booking, userMap)} />
         <p className="text-xs text-ink-muted">{getResourceName(resourceMap, booking.resourceId)}</p>
         <p className="text-xs text-ink-muted">
           {service.name}
