@@ -286,11 +286,13 @@ function DashboardHome() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold text-ink">Panel de reservas</h1>
-          {/* Hito 12, M3: the previous subtitle carried an internal spec note
-              (how inactive Recursos/Servicios render in old bookings) that the
-              owner does not need; replaced by a neutral one — WITHOUT Marketing
-              sign-off (`11b` asks to drop it but proposes no text). */}
-          <p className="text-sm text-ink-muted">Vista general de las reservas de tu negocio, por día.</p>
+          {/* Hito 13: Marketing sign-off (`docs/hitos/13b_copy_signoff.md`).
+              Active verb, agnostic terminology, matches what the page
+              actually does (per-day view + Agenda/Calendario + status
+              actions). Replaces the Hito 12 M3 text, which was flagged
+              "sin firma de Marketing" (`11b` asked to drop the old
+              internal-spec subtitle but proposed no replacement text). */}
+          <p className="text-sm text-ink-muted">Gestiona las reservas de tu negocio, día a día.</p>
         </div>
 
         <div className="flex items-center gap-2">

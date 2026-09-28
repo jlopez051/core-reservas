@@ -11,8 +11,13 @@
  * Hito 12 (M3 / B2, `docs/hitos/11b_pulido_marketing.md`): WHITE-LABEL — header
  * and footer carry `tenant.name` (never the platform's name); no IANA zone id
  * in the date; and the unsupported claim "menos de un minuto" (already
- * ordered out by `10b` R4, no data behind it) is gone from preheader and body
- * — the two replacement sentences are WITHOUT Marketing sign-off.
+ * ordered out by `10b` R4, no data behind it) is gone from preheader and body.
+ * The two replacement sentences are now Marketing-signed (Hito 13,
+ * `docs/hitos/13b_copy_signoff.md`): the preheader was rewritten to drop
+ * "disponible" (08c's lexical discipline reserves that word for the live
+ * slot grid, not a post-rejection notice) and tie back to the subject line;
+ * the body sentence ("Puedes elegir otro horario…") is signed off unchanged
+ * — it already carries the "solo 2 datos" promise with no forbidden words.
  *
  * Copy is the text from `docs/hitos/09b_blueprint_marketing.md`,
  * section 4 (subject/preheader/body) — not paraphrased, except for the
@@ -73,7 +78,7 @@ export function renderBookingCancelledEmail(data: BookingCancelledEmailData): Re
   const portalUrl = escapeHtml(data.portalUrl);
 
   const subject = `No hemos podido confirmar tu solicitud en ${toSingleLineText(data.tenantName)}`;
-  const preheader = "Este horario ya no está disponible, pero puedes elegir otro.";
+  const preheader = "No hemos podido confirmar tu solicitud, pero puedes elegir otro horario.";
 
   const html = `<!DOCTYPE html>
 <html lang="es">

@@ -31,8 +31,10 @@ type LoginFormValues = z.infer<typeof loginFormSchema>;
  *
  * Copy (Hito 12, M3, `docs/hitos/11b_pulido_marketing.md`): no "Tenant"/"Operator"
  * jargon and no niche placeholder ("acme-salon"); a `429` from the M2 login rate
- * limit gets its own message (`lib/login-error-copy.ts`). Wording marked "sin firma de
- * Marketing" in `docs/hitos/12c_m3_emails_operator.md`. No password recovery flow (out of scope).
+ * limit gets its own message (`lib/login-error-copy.ts`). Wording signed off by
+ * Marketing, unchanged (Hito 13, `docs/hitos/13b_copy_signoff.md`) — was flagged
+ * "sin firma de Marketing" in `docs/hitos/12c_m3_emails_operator.md`. No password
+ * recovery flow (out of scope).
  *
  * Any other failure (unknown tenant, unknown email, wrong password, inactive
  * tenant/operator) is shown as the SAME generic message — mirroring

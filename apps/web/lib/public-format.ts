@@ -1,4 +1,5 @@
-import { isValidTimeZone } from "@/lib/zoned-time";
+import { getZonedParts, isValidTimeZone } from "@/lib/zoned-time";
+import { calendarDayNumber, dayNumberToCalendarDate } from "@/lib/business-hours";
 
 /**
  * Pure presentation helpers for the public portal (Hito 12 M5). Nothing here
@@ -30,16 +31,30 @@ export interface DayLabelParts {
 }
 
 /**
- * `step2.dayLabel` variables for `now` on `timeZone`'s clock (`10b` H8: the day
- * is the TENANT's, not the device's). `null` for an unknown zone (the caller
- * then simply omits the date; the grid is empty anyway in that case).
+ * `step2.dayLabel` variables for a TARGET day on `timeZone`'s clock (`10b` H8: the day is the TENANT's,
+ * not the device's). `null` for an unknown zone (the caller then simply omits the date; the grid is empty
+ * anyway in that case).
+ *
+ * @param daysAhead - Hito 13 M6, same semantics as `lib/business-hours.ts#generateTimeSlots`'s parameter
+ *   of the same name: whole TENANT-calendar days from `now`. Default `0` = today (pre-M6 behaviour,
+ *   unchanged). Resolved via the exact same day-count arithmetic as the slot grid
+ *   (`lib/business-hours.ts#calendarDayNumber`) so the two can never disagree on which calendar date
+ *   "the selected day" is; the target date is then formatted as a fixed UTC-midnight instant with
+ *   `timeZone: "UTC"` — its weekday/day/month no longer depend on re-reading any zone, since the Y/M/D was
+ *   already resolved on the TENANT's clock.
  */
-export function getDayLabelParts(now: Date, timeZone: string): DayLabelParts | null {
+export function getDayLabelParts(now: Date, timeZone: string, daysAhead = 0): DayLabelParts | null {
   if (!isValidTimeZone(timeZone)) {
     return null;
   }
+  const local = getZonedParts(now, timeZone);
+  const todayNumber = calendarDayNumber({ year: local.year, month: local.month, day: local.day });
+  const target = dayNumberToCalendarDate(todayNumber + daysAhead);
+  const targetAsUtcMidnight = new Date(Date.UTC(target.year, target.month - 1, target.day));
   const values: Record<string, string> = {};
-  for (const part of new Intl.DateTimeFormat("es-ES", { timeZone, weekday: "long", day: "numeric", month: "long" }).formatToParts(now)) {
+  for (const part of new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).formatToParts(
+    targetAsUtcMidnight,
+  )) {
     values[part.type] = part.value;
   }
   return { weekday: values.weekday, day: values.day, month: values.month };

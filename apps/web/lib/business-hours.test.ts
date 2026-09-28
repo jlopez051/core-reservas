@@ -61,6 +61,38 @@ test("slotToIsoStartTime uses the tenant's TODAY, not the UTC/device day", () =>
   assert.equal(slotToIsoStartTime("09:00", MADRID, utc(2026, 9, 16, 23, 30)), "2026-09-17T07:00:00.000Z");
 });
 
+// Hito 13 M6 (`docs/hitos/13c_m6_future_dates.md`): `daysAhead` (default 0 = today, every pre-M6 test
+// above still calls with no 5th argument and must keep passing unchanged).
+test("daysAhead=0 (default) is byte-for-byte identical to every pre-M6 call above (no argument passed)", () => {
+  const now = utc(2026, 9, 16, 5, 0);
+  assert.deepEqual(generateTimeSlots(WEEK, 60, MADRID, now), generateTimeSlots(WEEK, 60, MADRID, now, 0));
+  assert.equal(slotToIsoStartTime("09:00", MADRID, now), slotToIsoStartTime("09:00", MADRID, now, 0));
+});
+
+test("daysAhead=1: tomorrow's whole window is offered, with NO clock-tolerance trimming (today's clock does not apply to a future day)", () => {
+  // 17:50 Madrid today (16 Sep): tomorrow (17 Sep, also open 09-13) offers the FULL window, not just what
+  // would remain after 17:50 - a future day cannot have "already passed" slots.
+  const lateToday = utc(2026, 9, 16, 15, 50); // 17:50 Madrid (CEST, UTC+2)
+  assert.deepEqual(generateTimeSlots(WEEK, 60, MADRID, lateToday, 0), []); // today: nothing left
+  assert.deepEqual(generateTimeSlots(WEEK, 60, MADRID, lateToday, 1), ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00"]);
+});
+
+test("daysAhead picks the correct weekday even across a month/year boundary", () => {
+  // Wed 2026-12-30 05:00Z (07:00 Madrid, CET UTC+1): +2 days = Fri 2027-01-01.
+  const now = new Date(Date.UTC(2026, 11, 30, 5, 0));
+  assert.deepEqual(generateTimeSlots(WEEK, 60, MADRID, now, 2), ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00"]);
+  // +3 days = Sat 2027-01-02, closed in WEEK.
+  assert.deepEqual(generateTimeSlots(WEEK, 60, MADRID, now, 3), []);
+});
+
+test("slotToIsoStartTime with daysAhead lands on the correct future calendar date, DST-aware", () => {
+  // 2026-03-27 (Fri, CET UTC+1) + 1 day = 2026-03-28 (Sat, still CET: DST starts the NIGHT of the 28th->29th).
+  const beforeDst = new Date(Date.UTC(2026, 2, 27, 10, 0));
+  assert.equal(slotToIsoStartTime("09:00", MADRID, beforeDst, 1), "2026-03-28T08:00:00.000Z");
+  // + 2 days = 2026-03-29 (Sun), already CEST (UTC+2).
+  assert.equal(slotToIsoStartTime("09:00", MADRID, beforeDst, 2), "2026-03-29T07:00:00.000Z");
+});
+
 test("wall time -> instant across DST changes (Madrid)", () => {
   assert.equal(zonedWallTimeToInstant(2026, 3, 28, 9 * 60, MADRID).toISOString(), "2026-03-28T08:00:00.000Z"); // CET
   assert.equal(zonedWallTimeToInstant(2026, 3, 29, 9 * 60, MADRID).toISOString(), "2026-03-29T07:00:00.000Z"); // CEST

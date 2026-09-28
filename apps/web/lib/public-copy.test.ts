@@ -6,7 +6,20 @@ const KEYS = Object.keys(PORTAL_COPY) as PortalCopyKey[];
 const placeholdersOf = (text: string): string[] => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]);
 
 /** Every variable a template may use, per key (the ones the components actually pass). */
-const ALLOWED_VARS = new Set(["tenantName", "n", "durationMin", "price", "weekday", "day", "month", "serviceName", "time", "phoneNumber", "email"]);
+const ALLOWED_VARS = new Set([
+  "tenantName",
+  "n",
+  "durationMin",
+  "price",
+  "weekday",
+  "day",
+  "month",
+  "serviceName",
+  "time",
+  "phoneNumber",
+  "email",
+  "timezone", // Hito 13 M6, step2.timezoneNote (H5)
+]);
 
 test("every placeholder is a known variable and copy() fills all of them", () => {
   for (const key of KEYS) {
@@ -39,9 +52,13 @@ test("10b exact copy that must not drift", () => {
   assert.equal(copy("step2.back"), "Cambiar servicio");
 });
 
-test("the portal says it books only TODAY: 'hoy' in the subtitle, the step-2 heading, the empty states and the step-4 body", () => {
-  for (const key of ["step1.subtitle", "step2.h2", "step2.dayLabel", "step2.empty.noFit.title", "step2.empty.pastLast.title", "step4.body", "ticket.time.value"] as const) {
+test("the TODAY-specific strings still say 'hoy' (Hito 13 M6: step1.subtitle/step2.h2 moved to the 'con selector' variant and no longer do - the portal now books more than just today)", () => {
+  for (const key of ["step2.dayLabel", "step2.empty.noFit.title", "step2.empty.pastLast.title", "step4.body", "ticket.time.value"] as const) {
     assert.match(PORTAL_COPY[key].toLowerCase(), /hoy/, `${key} must say "hoy"`);
+  }
+  // And their day-selector siblings must NOT invent "hoy" for a day that isn't today.
+  for (const key of ["step1.subtitle", "step2.h2", "step2.dayLabel.future", "step2.empty.noFit.future.title", "step2.empty.closed.future.title", "ticket.time.value.futureDate", "step4.body.futureDate"] as const) {
+    assert.doesNotMatch(PORTAL_COPY[key].toLowerCase(), /\bhoy\b/, `${key} must not say "hoy"`);
   }
 });
 
@@ -93,13 +110,66 @@ test("the 'solo 2 datos' promise: the name and phone labels are not marked optio
   assert.match(copy("step3.email.label"), /\(opcional\)/);
 });
 
-test("UNSIGNED_COPY_KEYS are real keys, unique, and include the strings Design wrote (ticket.*, Mañana/Tarde)", () => {
+test("UNSIGNED_COPY_KEYS are real keys, unique, and are Hito 13 M6's new working text (Hito 12 M5's 9 are now signed and removed)", () => {
   assert.equal(new Set(UNSIGNED_COPY_KEYS).size, UNSIGNED_COPY_KEYS.length);
   for (const key of UNSIGNED_COPY_KEYS) {
     assert.ok(key in PORTAL_COPY, `${key} is not in the dictionary`);
   }
-  for (const key of ["ticket.title", "ticket.service", "ticket.time", "ticket.contact", "step2.group.morning", "step2.group.afternoon"] as const) {
+  for (const key of [
+    "step2.dayLabel.future",
+    "step2.empty.noFit.future.title",
+    "step2.empty.closed.future.title",
+    "step2.timezoneNote",
+    "step1.closedNow.pastLast.body",
+    "step1.closedNow.closed.body",
+  ] as const) {
     assert.ok((UNSIGNED_COPY_KEYS as readonly string[]).includes(key), `${key} must be marked SIN FIRMA DE MARKETING`);
   }
   assert.equal(PORTAL_COPY["ticket.title"], "Tu solicitud");
+});
+
+test("docs/hitos/13b_copy_signoff.md's 9 keys are SIGNED (13b): no longer in UNSIGNED_COPY_KEYS, and their M5 text is unchanged", () => {
+  for (const key of [
+    "ticket.title",
+    "ticket.service",
+    "ticket.time",
+    "ticket.contact",
+    "ticket.time.value",
+    "ticket.change.time.aria",
+    "step2.group.morning",
+    "step2.group.afternoon",
+    "step2.loadError.title",
+  ] as const) {
+    assert.ok(!(UNSIGNED_COPY_KEYS as readonly string[]).includes(key), `${key} should be signed now (13b) - remove it from UNSIGNED_COPY_KEYS`);
+  }
+  assert.equal(PORTAL_COPY["ticket.service"], "Servicio");
+  assert.equal(PORTAL_COPY["ticket.time"], "Horario");
+  assert.equal(PORTAL_COPY["ticket.contact"], "Contacto");
+  assert.equal(PORTAL_COPY["ticket.change.time.aria"], "Cambiar horario");
+  assert.equal(PORTAL_COPY["step2.group.morning"], "Mañana");
+  assert.equal(PORTAL_COPY["step2.group.afternoon"], "Tarde");
+  assert.equal(PORTAL_COPY["ticket.time.value"], "hoy a las {{time}}");
+  assert.equal(PORTAL_COPY["step2.loadError.title"], "No hemos podido cargar las opciones de {{tenantName}}.");
+});
+
+test("Hito 13 M6 'futureDate' variants: SIGNED, exact text from 13b (ticket.time.value.futureDate) / a 10b-authorized substitution (step4.body.futureDate)", () => {
+  assert.equal(PORTAL_COPY["ticket.time.value.futureDate"], "el {{weekday}} {{day}} de {{month}} a las {{time}}");
+  assert.equal(
+    copy("ticket.time.value.futureDate", { weekday: "lunes", day: 5, month: "octubre", time: "10:00" }),
+    "el lunes 5 de octubre a las 10:00", // exact example from 13b section 1.1
+  );
+  assert.equal(
+    copy("step4.body.futureDate", { tenantName: "Acme", serviceName: "Corte", weekday: "lunes", day: 5, month: "octubre", time: "10:00" }),
+    "Acme ha recibido tu solicitud para Corte el lunes 5 de octubre a las 10:00.",
+  );
+  // Same tenantName/serviceName/time substitution as the "hoy" variant - only the day fragment differs.
+  assert.equal(
+    copy("step4.body", { tenantName: "Acme", serviceName: "Corte", time: "10:00" }),
+    "Acme ha recibido tu solicitud para Corte hoy a las 10:00.",
+  );
+});
+
+test("step2.h2 and step1.subtitle moved to 10b's 'con selector' variants, verbatim", () => {
+  assert.equal(copy("step2.h2"), "Elige el día y el horario");
+  assert.equal(copy("step1.subtitle"), "Elige tu servicio y tu horario. Te confirmamos en cuanto lo revisemos.");
 });

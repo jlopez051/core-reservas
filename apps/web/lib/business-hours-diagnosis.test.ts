@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diagnoseSlots, getTodayStatus } from "./business-hours";
+import { diagnoseSlots, generateTimeSlots, getTodayStatus } from "./business-hours";
 
 const MADRID = "Europe/Madrid";
 /** Wed 2026-09-16 in Madrid is UTC+2 (CEST): `madrid(h, m)` builds the instant whose Madrid wall clock reads h:m. */
@@ -69,6 +69,35 @@ test("ok carries a non-empty slot list identical to the grid (before opening: th
     assert.equal(d.slots[0], "09:00");
     assert.equal(d.slots.at(-1), "17:00");
   }
+});
+
+// Hito 13 M6 (`docs/hitos/13c_m6_future_dates.md`): `daysAhead` (default 0 = today, every pre-M6 test
+// above still calls with no 5th/4th argument and must keep passing unchanged).
+test("daysAhead=0 (default) matches every pre-M6 assertion above (no argument passed)", () => {
+  assert.equal(getTodayStatus(WEEK, MADRID, madrid(10)), getTodayStatus(WEEK, MADRID, madrid(10), 0));
+  assert.deepEqual(diagnoseSlots(WEEK, 60, MADRID, madrid(7, 0)), diagnoseSlots(WEEK, 60, MADRID, madrid(7, 0), 0));
+});
+
+test("a future day can never be 'pastLast', however late 'now' is - only TODAY's own clock can push the first start past closing", () => {
+  // 20:30 Madrid (long after WEEK's 18:00 close) - today is pastLast, but tomorrow (also open) is simply open.
+  assert.equal(getTodayStatus(WEEK, MADRID, madrid(20, 30), 0), "pastLast");
+  assert.equal(getTodayStatus(WEEK, MADRID, madrid(20, 30), 1), "open");
+  assert.deepEqual(diagnoseSlots(WEEK, 60, MADRID, madrid(20, 30), 1), { kind: "ok", slots: ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00"] });
+});
+
+test("a future day offers the FULL window regardless of the current time of day (no clock-tolerance trimming applies to it)", () => {
+  const firstSlotTomorrow = generateTimeSlots(WEEK, 60, MADRID, madrid(7, 0), 1)[0];
+  const sameFirstSlotAtNoon = generateTimeSlots(WEEK, 60, MADRID, madrid(12, 0), 1)[0];
+  assert.equal(firstSlotTomorrow, "09:00");
+  assert.equal(sameFirstSlotAtNoon, "09:00");
+});
+
+test("a future day can still be 'closed' (a weekday the tenant does not open) or 'noFit' (duration too long for the window)", () => {
+  // WEEK: Wednesday 2026-09-16 -> Saturday (closed in WEEK) is 3 days ahead.
+  assert.equal(getTodayStatus(WEEK, MADRID, madrid(10), 3), "closed");
+  assert.deepEqual(diagnoseSlots(WEEK, 30, MADRID, madrid(10), 3), { kind: "closed" });
+  // Tomorrow (Thursday, open 09-18): a 1500-minute service does not fit in any day's window.
+  assert.deepEqual(diagnoseSlots(WEEK, 1500, MADRID, madrid(10), 1), { kind: "noFit" });
 });
 
 test("each empty cause is mutually exclusive across a whole day of 'now' values", () => {

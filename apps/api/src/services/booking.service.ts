@@ -9,6 +9,7 @@ import { resourceRepository } from "../repositories/resource.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
 import { isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
+import { isConfirmedCancellationNotification, isPendingResolutionNotification } from "../validation/booking-notification.rules";
 import { resolveContactNameForCreate } from "../validation/booking-contact-name.rules";
 import { notificationService } from "./notification.service";
 import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
@@ -131,6 +132,14 @@ export const bookingService = {
    *    — exactly one wins). That also gets `409 CONFLICT` naming the real
    *    status.
    *
+   * After a successful write, fires (fire-and-forget, `void`, never awaited)
+   * a customer-facing email for exactly two trigger conditions — see
+   * `validation/booking-notification.rules.ts` for the pure predicates and
+   * their tests: `PENDING -> CONFIRMED`/`PENDING -> CANCELLED` (Hito 9) and,
+   * since Hito 13, `CONFIRMED -> CANCELLED` (a business cancelling a booking
+   * that was already confirmed — closes a no-show risk the founder
+   * approved fixing). Never for `CONFIRMED -> COMPLETED`.
+   *
    * @param tenantId - Acting Operator's tenant (from `req.auth`).
    * @param id - `Booking.id`.
    * @param input - `{ status, expectedStatus }`: target status and the
@@ -170,7 +179,7 @@ export const bookingService = {
     // (`void`, never awaited): ONLY for the two transitions the founder
     // explicitly approved (2026-09-18, point 3) — PENDING -> CONFIRMED and
     // PENDING -> CANCELLED, compared against `input.expectedStatus` (the value
-    // the compare-and-swap just proved was the real one BEFORE this write), never for CONFIRMED -> CANCELLED or
+    // the compare-and-swap just proved was the real one BEFORE this write), never for
     // CONFIRMED -> COMPLETED. Deliberately passes bare ids, not pre-fetched
     // entities: unlike `public-booking.service.ts#createPublicBooking`
     // (Fase 4), which already had `tenant`/`service`/`customer` in hand for
@@ -179,11 +188,10 @@ export const bookingService = {
     // response's hot path for a notification that must never delay it. See
     // `notification.service.ts#sendBookingStatusUpdateNotification` for
     // where those reads happen instead (inside the same try/catch that
-    // already guarantees this never throws).
-    if (
-      input.expectedStatus === BookingStatus.PENDING &&
-      (input.status === BookingStatus.CONFIRMED || input.status === BookingStatus.CANCELLED)
-    ) {
+    // already guarantees this never throws). The trigger condition itself is
+    // `validation/booking-notification.rules.ts#isPendingResolutionNotification`
+    // (extracted so it's unit-testable without Postgres/Resend).
+    if (isPendingResolutionNotification(input.expectedStatus, input.status)) {
       void notificationService.sendBookingStatusUpdateNotification({
         tenantId,
         bookingId: updated.id,
@@ -193,6 +201,30 @@ export const bookingService = {
         resourceId: updated.resourceId,
         startTime: updated.startTime,
         newStatus: input.status,
+      });
+    }
+
+    // Hito 13 (`docs/hitos/13d_noshow_notification.md`) — founder-approved
+    // scope extension (2026-09-28): CONFIRMED -> CANCELLED ALSO notifies the
+    // end customer, fire-and-forget, same non-blocking contract as the
+    // branch above. Before this, a business cancelling an ALREADY-CONFIRMED
+    // booking left the customer believing "Confirmado" was still true — a
+    // real no-show risk (the founder-approved problem statement). Mutually
+    // exclusive with the branch above by construction (see
+    // `booking-notification.rules.test.ts`, "never both fire"): that one
+    // requires `expectedStatus === PENDING`, this one requires
+    // `expectedStatus === CONFIRMED`. `booking.rules.ts`'s transition table
+    // is untouched — CONFIRMED -> CANCELLED was already a valid transition
+    // (Hito 4); this only adds a notification for it, never a new state.
+    if (isConfirmedCancellationNotification(input.expectedStatus, input.status)) {
+      void notificationService.sendBookingCancelledAfterConfirmedNotification({
+        tenantId,
+        bookingId: updated.id,
+        userId: updated.userId,
+        contactName: updated.contactName,
+        serviceId: updated.serviceId,
+        resourceId: updated.resourceId,
+        startTime: updated.startTime,
       });
     }
 

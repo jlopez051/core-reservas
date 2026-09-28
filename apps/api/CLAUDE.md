@@ -400,3 +400,48 @@ Sin migración, dependencia ni endpoint nuevos; el alcance de los avisos NO camb
   gate 4.1), basta pasarlo en `notification.service.ts`; revisar entonces el pie "No respondas a este email".
 - Variables: `RESEND_FROM_EMAIL` (comentada en `.env.example`) y `PLATFORM_NAME` (nueva, opcional).
 - Tests: `npx tsx --tsconfig apps/web/tsconfig.json --test "apps/api/src/infrastructure/email/**/*.test.ts"`.
+
+## Aviso de no-show: `CONFIRMED -> CANCELLED` también notifica al cliente final (Hito 13, `docs/hitos/13d_noshow_notification.md`)
+
+Ampliación de alcance aprobada explícitamente por el founder (2026-09-28): antes de este hito, si el negocio
+cancelaba una reserva que YA estaba `CONFIRMED`, el cliente final no recibía ningún aviso y se quedaba con un
+"Confirmado" falso — riesgo real de no-show. Ahora `PATCH /api/bookings/:id` dispara un email también en esa
+transición. Sin migración, sin dependencia nueva, sin endpoint nuevo, sin tocar `booking.rules.ts` (la tabla de
+transiciones no cambia: `CONFIRMED -> CANCELLED` ya era válida desde Hito 4) ni el mecanismo de
+compare-and-swap/`expectedStatus` (Hito 9, M2, intacto).
+
+- **Regla de disparo, extraída y testeada** (`validation/booking-notification.rules.ts`, patrón
+  "regla pura + test" de `booking.rules.ts#isValidStatusTransition`): dos predicados sin efectos secundarios,
+  ambos comparados contra `input.expectedStatus` (el estado REAL que el compare-and-swap acaba de probar, nunca
+  el valor crudo del cliente):
+  - `isPendingResolutionNotification(expectedStatus, status)` — el alcance original de Hito 9 (`PENDING ->
+    CONFIRMED` / `PENDING -> CANCELLED`), sin cambios de comportamiento.
+  - `isConfirmedCancellationNotification(expectedStatus, status)` — nuevo, SOLO `CONFIRMED -> CANCELLED`.
+  - Mutuamente excluyentes por construcción (test dedicado "never both fire"); ninguno de los dos dispara para
+    `CONFIRMED -> COMPLETED` ni para ningún estado terminal.
+  - Tests: `npx tsx --tsconfig apps/web/tsconfig.json --test apps/api/src/validation/booking-notification.rules.test.ts`.
+- **`booking.service.ts#updateBookingStatus`**: tras el compare-and-swap exitoso, un segundo `if` (además del ya
+  existente) llama `void notificationService.sendBookingCancelledAfterConfirmedNotification({...})` — mismo
+  patrón fire-and-forget que el branch de Hito 9 (`void`, nunca `await`, ids planos, nunca entidades
+  pre-cargadas, mismo razonamiento de "no añadir awaits al camino síncrono del `PATCH`").
+- **`notification.service.ts#sendBookingCancelledAfterConfirmedNotification`** (nueva función, no una
+  variante de la existente): mismo contrato best-effort/single-attempt/never-throws que
+  `sendBookingStatusUpdateNotification`. Carga `Tenant`/`Service`/`User` en paralelo, usa
+  `contactName ?? user.name` (`resolveBookingContactName`), omite el envío sin error si `User.email` es `null`
+  (logueado solo con `tenantId`/`bookingId`, nunca PII), reutiliza `composeCustomerEnvelope` (remitente saneado
+  por tenant, M3) y `resendClient.emails.send`. El enlace CTA "buscar otro horario" usa una `utm_campaign`
+  DISTINTA (`booking_confirmed_cancelled_recovery`) de la del rechazo de `PENDING` (`booking_rejected_recovery`)
+  para que ambos flujos de recuperación queden medibles por separado si algún día se instrumenta.
+- **Plantilla nueva** `infrastructure/email/templates/booking-cancelled-after-confirmed.template.ts` —
+  `renderBookingCancelledAfterConfirmedEmail({tenantName, serviceName, customerName, startTime, timezone,
+  portalUrl})`. Mismo patrón visual que el resto (header oscuro, tabla Servicio/Hora, footer, `escapeHtml`,
+  `formatBookingStartTime`, botón CTA nunca rojo). Copy DISTINTO del de `booking-cancelled.template.ts`
+  (que sigue sin tocar — lo edita Marketing en paralelo en otra tarea de este mismo hito): nunca dice "no hemos
+  podido confirmar tu solicitud" (esa frase es solo para el rechazo de una reserva `PENDING`, ya cubierto), no
+  culpa al cliente ni inventa un motivo de la cancelación. **COPY SIN FIRMA DE MARKETING** — pendiente de
+  revisión, a diferencia del resto de plantillas de este archivo, cuyo copy es el texto aprobado de
+  `docs/hitos/09b_blueprint_marketing.md`.
+- Tests de la plantilla en `email-templates.test.ts` (mismo archivo que las demás), incluida una aserción
+  explícita de que el HTML/asunto NUNCA contiene la frase de rechazo de `PENDING`.
+- Ver `docs/hitos/13d_noshow_notification.md` para la verificación completa contra Postgres real y el
+  `git diff --stat`.

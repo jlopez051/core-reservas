@@ -358,3 +358,79 @@ auth. El portal sigue reservando SOLO para hoy (fechas futuras = M6) y lo dice e
 - **Errores de campo:** el mensaje va en `--ink` con icono `--destructive`, no en texto `--destructive` (4,38:1 sobre `--muted`).
 - **Pruebas nuevas:** `lib/business-hours-diagnosis.test.ts`, `lib/public-funnel.test.ts`, `lib/public-format.test.ts`,
   `lib/public-copy.test.ts`, `lib/public-contrast.test.ts` (40 casos; contraste con 9 primarios extremos, mecanismo real).
+
+## Portal v2 — selector de día (Hito 13 M6, `docs/hitos/13c_m6_future_dates.md`)
+
+Extiende la Dirección 1 para aceptar un DÍA OBJETIVO además de "hoy". Decisión de arquitectura tomada por CEO+CTO
+tras `docs/hitos/13a_appsec_review_consolidada.md` (hallazgo M6-1): **NO se sondea disponibilidad contra el `POST`
+real** (crearía `Booking`s `PENDING` reales y autobloquearía al cliente contra su propio tope de 3 pendientes) **ni
+se construye ningún endpoint nuevo de disponibilidad** (gate 4.4 sin aprobar). Los huecos se siguen calculando en el
+CLIENTE a partir de `Tenant.businessHours` + duración; el chequeo real sigue siendo el `POST .../bookings` (puede
+devolver `409 CONFLICT`, `400 OUTSIDE_BUSINESS_HOURS` o `400 BOOKING_TOO_FAR_AHEAD`). **Cero cambios en `apps/api`.**
+
+- **`lib/business-hours.ts`**: `generateTimeSlots`/`getTodayStatus`/`diagnoseSlots`/`slotToIsoStartTime` ganan un
+  parámetro opcional `daysAhead` (default `0` = hoy, ningún llamador previo tocado). `daysAhead` son días naturales
+  del calendario del TENANT (misma técnica de conteo de días que `booking-advance.rules.ts#localDayNumber`, ahora
+  también en el cliente: `calendarDayNumber`/`dayNumberToCalendarDate`/`formatCalendarDate`, exportadas). Para
+  `daysAhead > 0` NO se aplica la tolerancia de reloj de 5 min de "hoy" (un día futuro no puede tener huecos "ya
+  pasados"); `getTodayStatus` nunca devuelve `pastLast` para un día futuro (solo `open`/`closed`).
+- **`lib/public-advance.ts` (nuevo)**: réplica en el cliente del tope de antelación del servidor
+  (`apps/api/src/validation/booking-advance.rules.ts` + `security-config.ts#parseMaxAdvanceDays`/
+  `DEFAULT_PUBLIC_BOOKING_MAX_ADVANCE_DAYS=14`). **Limitación declarada, no asumida:** el API NO envía su
+  `PUBLIC_BOOKING_MAX_ADVANCE_DAYS` a ningún cliente (confirmado en `13a`) y este hito no podía añadir un endpoint
+  ni un campo de DTO para exponerlo (sería tocar `apps/api`, fuera de alcance). El cliente lee su PROPIA variable,
+  `NEXT_PUBLIC_BOOKING_MAX_ADVANCE_DAYS` (opcional, default 14 — el mismo default del servidor, así que un
+  despliegue sin configurar ninguna de las dos coincide por construcción). Si un despliegue cambia una sin la otra,
+  el selector puede ofrecer un día que el servidor rechaza (o esconder uno que aceptaría) — es un riesgo de
+  producto/UX, no de seguridad: el servidor sigue siendo la única fuente de verdad y valida cada request de forma
+  independiente. `getSelectableDateRange(timeZone, now, maxDays)` da `min`/`max` (`YYYY-MM-DD`) para el
+  `<input type="date">`; verificado con un caso límite real (ver abajo): `max` = hoy + `maxDays` INCLUSIVE (el
+  servidor acepta `daysAhead <= maxDays`, no `< maxDays` — con el default 14, hoy+14 se acepta y hoy+15 se
+  rechaza, confirmado leyendo `booking-advance.rules.ts` y con un `400 BOOKING_TOO_FAR_AHEAD` real contra Postgres).
+  `dayLooksDifferentOnDevice(timeZone, daysAhead, now)` (H5, `09h` §6): solo compara cuando `daysAhead === 0` (la
+  única vez que el copy dice "hoy", que podría estar mal cerca de medianoche con el dispositivo en otra zona) —
+  para cualquier otro día el copy ya nombra la fecha explícita, así que NUNCA hay nada que avisar (bug real
+  encontrado y corregido durante la verificación en navegador: una versión anterior avisaba en TODO día futuro).
+- **Selector en el paso 2** (`step2-schedule.tsx`): `<input type="date" min max>` nativo, `min`/`max` de
+  `getSelectableDateRange`; cambiar de día limpia el hueco elegido (`onSelectDate`, mismo patrón que
+  `onChangeService`). Los 3 estados vacíos (`cerrado`/`ya pasó`/`no cabe`) son conscientes del día: `pastLast` solo
+  existe para hoy (por construcción de `getTodayStatus`); `closed`/`noFit` tienen variante "día futuro" con la
+  fecha explícita en vez de "hoy" (`step2.empty.closed.future.title`/`step2.empty.noFit.future.title`).
+- **Recibo y paso 4 conscientes del día**: `TicketSummary`/`Step4Confirmation` reciben `isToday`/`daysAhead` +
+  `dayParts` (calculados una vez en `page.tsx` con la MISMA aritmética que la rejilla) y eligen entre la variante
+  "hoy" (`ticket.time.value`/`step4.body`) y la de fecha explícita (`ticket.time.value.futureDate`/
+  `step4.body.futureDate`).
+- **Gate de Step 1 retirado (cambio de comportamiento deliberado).** El aviso previo de `10b` S5 ("hoy no queda
+  nada, no gastes un tap") BLOQUEABA el paso 1 antes de M6 — con selector de día, "hoy está cerrado" ya NO es un
+  callejón sin salida (el cliente puede elegir servicio y luego otro día). `lib/public-funnel.ts#getStep1View`
+  perdió el parámetro `today` y los estados `closed`/`pastLast` (ahora solo `loading`/`list`/`loadError`/
+  `emptyCatalog`); `Step1Service` recibe `todayStatus` aparte y pinta un AVISO NO BLOQUEANTE encima de la lista
+  (reutiliza `step1.closedNow.*.title`, sin cambios) — la lista de servicios sigue siendo usable debajo.
+- **Copy (`docs/hitos/13b_copy_signoff.md`, firma de Marketing).** Las 9 claves `SIN FIRMA` de M5
+  (`ticket.*`/`step2.group.*`/`step2.loadError.title`) quedan FIRMADAS (texto sin cambios) y salen de
+  `UNSIGNED_COPY_KEYS`. `step1.subtitle`/`step2.h2` pasan a la variante "(con selector)" de `10b` (verbatim /
+  quitar "de hoy"). `booking-error-copy.ts`: `OUTSIDE_BUSINESS_HOURS.body` y `BOOKING_TOO_FAR_AHEAD.body`
+  firmados (13b §2/§3); `DEFAULT_COPY.body` y `CONFLICT.body` corregidos (choque léxico de 13b §4: "siga libre" →
+  "no ha llegado a enviarse"; "ha reservado" → "ha solicitado" — con test léxico nuevo, antes sin cobertura).
+  `BOOKING_TOO_FAR_AHEAD.actionLabel` → "Elegir otra fecha" (decisión de M6 que `13b` dejó explícitamente pendiente
+  de esta UI). Nuevas SIN FIRMA en `UNSIGNED_COPY_KEYS`: `step2.dayLabel.future`, `step2.empty.noFit.future.title`,
+  `step2.empty.closed.future.title`, `step2.timezoneNote`, y dos claves EXISTENTES corregidas por M6
+  (`step1.closedNow.{pastLast,closed}.body`: ya no dicen "vuelve a intentarlo [mañana/otro día]", inexacto con
+  selector de día). `ticket.time.value.futureDate` (texto exacto de `13b`) y `step4.body.futureDate` (sustitución
+  mecánica que `10b` ya autorizaba para ese campo) SÍ están firmadas.
+- **Verificación en navegador real** (Chromium vía Playwright fuera del repo, API+Postgres reales, tenant
+  `h13m6-12270`, servicio 60 min, `businessHours` lun-sáb 09-20 / dom cerrado): elegir un día futuro dentro del
+  tope (miércoles 30 sep, hoy+2) → huecos calculados, recibo/paso 4 con fecha explícita, `POST` real `201`;
+  último día permitido (hoy+14, lunes 12 oct) → `201` real; día siguiente al tope (hoy+15) no se puede
+  seleccionar en el `<input type="date">` (`min`/`max` nativos + guarda propia en `handleDateChange`); un cliente
+  deliberadamente desincronizado (`NEXT_PUBLIC_BOOKING_MAX_ADVANCE_DAYS=20` contra un API con el tope real en 14)
+  reproduce un `400 BOOKING_TOO_FAR_AHEAD` REAL con el copy firmado renderizado en la banner; un `400
+  OUTSIDE_BUSINESS_HOURS` REAL contra un domingo cerrado (vía intercepción de la petición real con
+  `page.route`, ya que la UI correctamente nunca ofrece ese día) también con el copy correcto. Día futuro
+  cerrado (domingo) muestra el estado vacío con fecha explícita, sin nota de zona horaria (no es "hoy"). Sin
+  scroll horizontal a 320/360/768/1280 con el selector visible; foco de teclado con `outline` visible en el
+  `<input type="date">`; honeypot intacto (presente, `tabIndex=-1`, no autocompletable).
+- **NO verificado** (declarado): Safari/Firefox (solo Chromium); lector de pantalla; dispositivo móvil real;
+  build de producción (`next start`) probado en navegador (solo `next build` estático); el caso genuino de H5
+  (dispositivo en zona distinta a la del tenant cerca de medianoche) solo se verificó con test unitario
+  inyectando el reloj, no con el reloj real del sistema del navegador en otra zona.

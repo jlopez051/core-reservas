@@ -4,6 +4,7 @@ import { composeCustomerEnvelope, composePlatformSender, resolvePlatformName } f
 import { renderNewBookingPendingEmail } from "../infrastructure/email/templates/new-booking-pending.template";
 import { renderBookingConfirmedEmail } from "../infrastructure/email/templates/booking-confirmed.template";
 import { renderBookingCancelledEmail } from "../infrastructure/email/templates/booking-cancelled.template";
+import { renderBookingCancelledAfterConfirmedEmail } from "../infrastructure/email/templates/booking-cancelled-after-confirmed.template";
 import { operatorRepository } from "../repositories/operator.repository";
 import { tenantRepository } from "../repositories/tenant.repository";
 import { serviceRepository } from "../repositories/service.repository";
@@ -56,6 +57,27 @@ export interface BookingStatusUpdateNotificationInput {
    * founder-approved `PENDING -> CONFIRMED` / `PENDING -> CANCELLED`
    * transitions (2026-09-18 approval, point 3). */
   newStatus: Extract<BookingStatus, "CONFIRMED" | "CANCELLED">;
+}
+
+/**
+ * Input for {@link notificationService.sendBookingCancelledAfterConfirmedNotification}
+ * (Hito 13, `docs/hitos/13d_noshow_notification.md`, founder-approved scope
+ * extension). Same bare-ids shape as {@link BookingStatusUpdateNotificationInput}
+ * and for the same reason (`booking.service.ts#updateBookingStatus` has no
+ * entities pre-loaded) — deliberately without `newStatus`: this function is
+ * ONLY ever called for `CONFIRMED -> CANCELLED`, so there is nothing to
+ * branch on.
+ */
+export interface BookingCancelledAfterConfirmedNotificationInput {
+  tenantId: string;
+  bookingId: string;
+  userId: string;
+  /** `Booking.contactName` of the booking being notified (`null` for rows created
+   * before the column existed) — the greeting uses `contactName ?? user.name`. */
+  contactName: string | null;
+  serviceId: string;
+  resourceId: string;
+  startTime: Date;
 }
 
 /**
@@ -228,6 +250,88 @@ export const notificationService = {
       );
     }
   },
+
+  /**
+   * Notifies the end `User` of a `Booking` that an `Operator` just moved it
+   * `CONFIRMED -> CANCELLED` (Hito 13, `docs/hitos/13d_noshow_notification.md`
+   * — `booking.service.ts#updateBookingStatus` only calls this for that one
+   * transition, never for `PENDING -> CANCELLED`, which is already covered by
+   * {@link sendBookingStatusUpdateNotification}). Same best-effort, single
+   * attempt, NEVER throws contract as every other function in this module,
+   * for the same reason: a slow/failing email provider must never affect the
+   * `PATCH /api/bookings/:id` response this is triggered from.
+   *
+   * Scope note (founder-approved 2026-09-28): before this, a business
+   * cancelling an already-`CONFIRMED` booking left the customer believing
+   * "Confirmado" was still true — a real no-show risk. This function closes
+   * that gap; it does NOT change `PENDING -> CANCELLED` behavior at all.
+   *
+   * No `User.email` on file is not an error — same "no recipient, log and
+   * continue" pattern as {@link sendBookingStatusUpdateNotification}, logged
+   * without PII and the call returns normally. A missing
+   * `Tenant`/`Service`/`Resource`/`User` (should never happen for a real
+   * `Booking`) is treated the same way: log identifiers only, skip, never
+   * throw.
+   */
+  async sendBookingCancelledAfterConfirmedNotification(
+    input: BookingCancelledAfterConfirmedNotificationInput,
+  ): Promise<void> {
+    try {
+      const [tenant, service, customer] = await Promise.all([
+        tenantRepository.findById(input.tenantId),
+        serviceRepository.findById(input.serviceId),
+        userRepository.findById(input.userId),
+      ]);
+
+      if (!tenant || !service || !customer) {
+        console.error(
+          `[notification] could not load tenant/service/customer for confirmed-cancellation email, tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping email`,
+        );
+        return;
+      }
+
+      const bookingName = resolveBookingContactName({ contactName: input.contactName }, customer.name);
+
+      if (!customer.email) {
+        console.log(
+          `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping confirmed-cancellation email`,
+        );
+        return;
+      }
+
+      const { subject, html } = renderBookingCancelledAfterConfirmedEmail({
+        tenantName: tenant.name,
+        serviceName: service.name,
+        customerName: bookingName,
+        startTime: input.startTime,
+        timezone: tenant.timezone,
+        portalUrl: buildConfirmedCancelledRecoveryPortalUrl(tenant.slug),
+      });
+
+      // Same white-label sender as every other customer-facing email — see
+      // `sendBookingStatusUpdateNotification` above for the full rationale.
+      const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
+
+      const { error } = await resendClient.emails.send({
+        from,
+        ...(replyTo ? { replyTo } : {}),
+        to: [customer.email],
+        subject,
+        html,
+      });
+
+      if (error) {
+        console.error(
+          `[notification] Resend rejected confirmed-cancellation email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending confirmed-cancellation email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+      );
+    }
+  },
 };
 
 /** Builds the "search another slot" CTA link for the booking-cancelled
@@ -239,4 +343,17 @@ export const notificationService = {
 function buildRejectedRecoveryPortalUrl(tenantSlug: string): string {
   const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
   return `${base}/${tenantSlug}?utm_source=email&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
+}
+
+/** Builds the "search another slot" CTA link for the confirmed-cancellation
+ * email (Hito 13). Same portal route/mechanism as
+ * {@link buildRejectedRecoveryPortalUrl}, but a DISTINCT `utm_campaign` —
+ * this recovery flow starts from a different customer situation (a
+ * cancelled ALREADY-CONFIRMED booking, not a never-accepted request) and
+ * should stay measurable separately if a future metric needs to compare
+ * them. No Marketing-approved campaign name exists for this yet; kept in
+ * the same naming shape as the existing one. */
+function buildConfirmedCancelledRecoveryPortalUrl(tenantSlug: string): string {
+  const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
+  return `${base}/${tenantSlug}?utm_source=email&utm_medium=transactional&utm_campaign=booking_confirmed_cancelled_recovery`;
 }

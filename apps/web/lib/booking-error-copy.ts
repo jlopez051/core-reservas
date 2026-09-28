@@ -44,9 +44,13 @@ export interface BookingErrorCopy {
   severity: "error" | "attenuated";
 }
 
+// Hito 13, `docs/hitos/13b_copy_signoff.md` section 4.1: "siga libre" was exactly the real-time
+// availability claim `08c` section 0 prohibits ("no existe un endpoint de huecos libres... el copy
+// nunca dice 'libre'"), and a promise the system cannot keep after a network failure. Fixes
+// NETWORK_ERROR and UNKNOWN too (both alias this same constant).
 const DEFAULT_COPY: BookingErrorCopy = {
   title: "No hemos podido enviar tu solicitud.",
-  body: "Puede que tu horario siga libre. Vuelve a intentarlo — no hace falta que rellenes el formulario de nuevo.",
+  body: "Tu solicitud no ha llegado a enviarse. Vuelve a intentarlo — no hace falta que rellenes el formulario de nuevo.",
   actionLabel: "Reintentar",
   recovery: "primary",
   severity: "error",
@@ -55,7 +59,10 @@ const DEFAULT_COPY: BookingErrorCopy = {
 const BOOKING_ERROR_COPY: Record<BookingErrorCode, BookingErrorCopy> = {
   CONFLICT: {
     title: "Justo se han adelantado.",
-    body: "Alguien ha reservado este horario segundos antes que tú. Elige otro y sigue tu solicitud — no se ha perdido nada de lo demás.",
+    // Hito 13, `13b_copy_signoff.md` section 4.2: "ha reservado" implied a CONFIRMED state the system
+    // never verified — a 409 fires against ANY active Booking of the same Resource, including another
+    // customer's own PENDING request. "ha solicitado" is the honest, verifiable description.
+    body: "Alguien ha solicitado este horario segundos antes que tú. Elige otro y sigue tu solicitud — no se ha perdido nada de lo demás.",
     actionLabel: "Elegir otro horario",
     recovery: "secondary",
     severity: "error",
@@ -89,27 +96,31 @@ const BOOKING_ERROR_COPY: Record<BookingErrorCode, BookingErrorCopy> = {
     severity: "error",
   },
   // Hito 9 fix (`09h`, server rejects public requests outside `Tenant.businessHours`).
-  // Title APPROVED by the founder (2026-09-18). The rest of the message (description,
-  // action label) is still working text by Developers, written to `08c`'s rules
-  // (never "reservar"/"confirmar" before submit; "solicitar" only; no blame; honest
-  // about the cause; one clear way forward) and has NOT been signed off by Marketing.
+  // Title APPROVED by the founder (2026-09-18) - unchanged. Body SIGNED by Marketing,
+  // `docs/hitos/13b_copy_signoff.md` section 2 (a small clarity fix: "Elige otra" ->
+  // "Elige otro horario", naming what the button right below actually says).
   OUTSIDE_BUSINESS_HOURS: {
     title: "Ese horario queda fuera del horario del negocio.",
-    body: "El negocio no recibe solicitudes a esa hora; puede que haya cambiado su horario desde que la elegiste. Elige otra y sigue con tu solicitud — tus datos no se han perdido.",
+    body: "El negocio no acepta solicitudes a esa hora; puede que su horario haya cambiado desde que la elegiste. Elige otro horario y sigue con tu solicitud — tus datos no se han perdido.",
     actionLabel: "Elegir otro horario",
     recovery: "secondary",
     severity: "error",
   },
   // Hito 12 M2 (F-1, server rejects public requests beyond
-  // `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`). SIN FIRMA DE MARKETING: title, body and
-  // action are working text by Developers, written to `08c`'s rules ("solicitar",
-  // never "reservar"/"confirmar" before submit; no blame; honest about the cause;
-  // one clear way forward). The body deliberately does NOT hardcode "14 días":
-  // the limit is configurable per deployment and the API does not send it.
+  // `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`). Title unchanged (already honest, no gate). Body
+  // SIGNED by Marketing, `docs/hitos/13b_copy_signoff.md` section 3 (names the real
+  // cause - the DATE, not the hour of day). The body deliberately does NOT hardcode
+  // "14 días": the limit is configurable per deployment and the API does not send it.
   BOOKING_TOO_FAR_AHEAD: {
     title: "Todavía no aceptamos solicitudes para esa fecha.",
-    body: "El negocio solo recibe solicitudes con pocos días de antelación. Elige un horario más cercano y sigue con tu solicitud — tus datos no se han perdido.",
-    actionLabel: "Elegir otro horario",
+    body: "El negocio solo acepta solicitudes con unos días de antelación. Elige una fecha más próxima y sigue con tu solicitud — tus datos no se han perdido.",
+    // Hito 13 M6: `13b` left this as "Elegir otro horario" but flagged it explicitly
+    // ("en cuanto el Paso 2 de M6 incluya también el selector de día... considerar
+    // cambiar el label a 'Elegir otra fecha'") as a decision for whoever built that UI.
+    // M6 builds it (`step2-schedule.tsx`'s day `<input type="date">`), and the recovery
+    // button leads back to that exact step - "fecha" now names the real action; SIN
+    // FIRMA DE MARKETING (this label change specifically; title and body ARE signed).
+    actionLabel: "Elegir otra fecha",
     recovery: "secondary",
     severity: "error",
   },

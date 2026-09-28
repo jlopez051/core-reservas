@@ -297,6 +297,11 @@ export interface BookingTransitionAction {
  *
  * `CONFIRMED -> CANCELLED` deliberately keeps a single click (no armed
  * confirmation) — out of scope for this hito (`09a` sections 5.2 and 11.3).
+ *
+ * Accessible names "Cancelar reserva"/"Completar reserva": Marketing
+ * sign-off, unchanged (Hito 13, `docs/hitos/13b_copy_signoff.md`) — already
+ * agnostic ("reserva", never "cita") and WCAG 2.5.3-compliant; were flagged
+ * "sin firma de Marketing" in `docs/hitos/12c_m3_emails_operator.md`.
  */
 export function getTransitionAction(from: BookingStatus, to: BookingStatus): BookingTransitionAction {
   if (from === "PENDING" && to === "CONFIRMED") {

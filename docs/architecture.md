@@ -431,3 +431,36 @@ sin endpoints, dependencias, fuentes ni migraciones, y con el mismo contrato de 
   `lib/public-copy.ts`.
 - **Límites.** Sigue siendo solo "hoy" (M6 añade fechas). El botón "atrás" del navegador no se intercepta. Sin verificar en
   Safari/Firefox, móvil real ni lector de pantalla.
+
+## Selector de día del portal público (Hito 13 M6)
+
+Detalle, evidencia y desviaciones en `docs/hitos/13c_m6_future_dates.md`; reglas de trabajo en `apps/web/CLAUDE.md`. Extiende
+M5 para aceptar un día objetivo, no solo "hoy". **Cero cambios en `apps/api`, cero endpoints nuevos** — decisión de arquitectura
+de CEO+CTO tras `docs/hitos/13a_appsec_review_consolidada.md` (hallazgo M6-1): sondear disponibilidad contra el `POST` público
+real crearía `Booking`s `PENDING` reales (autobloqueo del cliente contra su propio tope de 3 pendientes); un endpoint de lectura
+nuevo dispararía el gate 4.4 sin aprobar. Los huecos siguen calculándose 100% en el cliente (`Tenant.businessHours` + duración);
+el único chequeo real sigue siendo el `POST` en sí (`409`/`400 OUTSIDE_BUSINESS_HOURS`/`400 BOOKING_TOO_FAR_AHEAD`).
+
+- **Cálculo del día objetivo** (`apps/web/lib/business-hours.ts`): `generateTimeSlots`/`getTodayStatus`/`diagnoseSlots`/
+  `slotToIsoStartTime` ganan un `daysAhead` opcional (default 0 = hoy). Aritmética de días naturales en la zona del TENANT,
+  réplica de la técnica de `apps/api/src/validation/booking-advance.rules.ts#localDayNumber` — MANTENER EN SINCRONÍA
+  (`apps/web`/`apps/api` no comparten código en tiempo de ejecución, mismo patrón que `lib/zoned-time.ts`).
+- **Tope de antelación en el cliente, con limitación declarada** (`apps/web/lib/public-advance.ts`, nuevo): el API nunca envía
+  su `PUBLIC_BOOKING_MAX_ADVANCE_DAYS` a ningún cliente (confirmado en `13a`), y este hito no podía exponerlo (tocar `apps/api`
+  estaba fuera de alcance). El cliente usa su PROPIA variable, `NEXT_PUBLIC_BOOKING_MAX_ADVANCE_DAYS` (default 14, igual que el
+  servidor — un despliegue sin configurar ninguna coincide por construcción; si divergen, el riesgo es de producto/UX, no de
+  seguridad, porque el servidor vuelve a validar cada request de forma independiente). Verificado con un caso límite real: el
+  servidor acepta `daysAhead <= maxDays` (hoy+14 se acepta, hoy+15 se rechaza), así que `max` del selector = hoy + `maxDays`
+  INCLUSIVE — no "hoy + (maxDays − 1)".
+- **UI:** `<input type="date">` nativo en el paso 2 (`min`/`max` del rango calculado), estados vacíos conscientes del día
+  (variante de fecha explícita para "cerrado"/"no cabe"; "ya pasó la última hora" solo puede darse hoy), recibo y paso 4 con
+  la variante de fecha firmada cuando el día no es hoy, y un aviso de zona horaria (H5) que aparece SOLO cuando el día
+  seleccionado es "hoy" pero el dispositivo del cliente, cerca de medianoche en otra zona, podría leerlo distinto.
+- **Cambio de comportamiento deliberado:** el aviso previo de M5 ("hoy no queda nada") dejó de BLOQUEAR el paso 1 — con
+  selector de día ya no es un callejón sin salida — y pasó a ser un aviso no bloqueante encima de la lista de servicios.
+- **Copy:** las 9 claves `SIN FIRMA` de M5 quedan firmadas (`docs/hitos/13b_copy_signoff.md`); dos correcciones léxicas
+  pendientes desde M5 ("siga libre" → "no ha llegado a enviarse"; "ha reservado" → "ha solicitado") también firmadas.
+- **Verificado en navegador real** contra API+Postgres reales (Chromium/Playwright fuera del repo): día futuro dentro del
+  tope, último día permitido, día siguiente al tope deshabilitado en la UI, `400 BOOKING_TOO_FAR_AHEAD` real (cliente
+  deliberadamente desincronizado) y `400 OUTSIDE_BUSINESS_HOURS` real (domingo cerrado, vía intercepción de la petición ya
+  que la UI nunca ofrece ese día) con el copy firmado renderizado en ambos casos.

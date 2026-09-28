@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PortalHeader, PortalIntro } from "@/components/public/portal-header";
 import { PAGE_CONTAINER } from "@/components/public/styles";
 import { Step1Service } from "@/components/public/step1-service";
@@ -11,6 +11,7 @@ import { TicketSummary } from "@/components/public/ticket-summary";
 import { usePublicTenant } from "@/lib/public-tenant-context";
 import { apiGet, apiPost, isApiRequestError } from "@/lib/api-client";
 import { getTodayStatus, slotToIsoStartTime } from "@/lib/business-hours";
+import { getDayLabelParts } from "@/lib/public-format";
 import { getBookingErrorCopy, type BookingErrorCopy } from "@/lib/booking-error-copy";
 import { getChromeStep, getStep1View, isFunnelView } from "@/lib/public-funnel";
 import type {
@@ -62,6 +63,9 @@ export default function PublicPortalPage() {
 
   const [service, setService] = useState<PublicServiceDto | null>(null);
   const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
+  // Hito 13 M6: whole TENANT-calendar days from today; `0` = today (the only value the portal offered
+  // before M6). Independent of `service`/`selectedResourceId` - changing the day never resets those.
+  const [selectedDaysAhead, setSelectedDaysAhead] = useState(0);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [conflictError, setConflictError] = useState(false);
 
@@ -135,7 +139,9 @@ export default function PublicPortalPage() {
   // The resource is only a customer-facing choice (and only worth showing in the receipt/summary) when there is more than one.
   const visibleResource = resources && resources.length > 1 ? selectedResource : null;
 
-  // Duration-independent status of today (known before the services load): "closed" / "pastLast" / "open" (`10b` S5).
+  // Duration-independent status of TODAY: "closed" / "pastLast" / "open" (`10b` S5). Hito 13 M6: no longer
+  // gates step 1 (a day selector exists now, so "today is closed" is not a dead end) - passed straight to
+  // `Step1Service` as a non-blocking notice above the (still usable) list instead, see its own doc comment.
   // It depends on the CLOCK, and this component is also server-rendered, so it is read through
   // `useSyncExternalStore`: the server snapshot is always "open" (what the HTML contains), the client snapshot is the
   // real status, and React swaps them after hydration WITHOUT a hydration mismatch (a plain `new Date()` in render would
@@ -146,7 +152,7 @@ export default function PublicPortalPage() {
     () => getTodayStatus(tenant.businessHours, tenant.timezone),
     () => "open" as const,
   );
-  const step1View = getStep1View({ today, loading: servicesLoading, failed: servicesFailed, services });
+  const step1View = getStep1View({ loading: servicesLoading, failed: servicesFailed, services });
   const chromeStep = getChromeStep(step, step1View);
 
   function handleSelectService(nextService: PublicServiceDto) {
@@ -166,6 +172,22 @@ export default function PublicPortalPage() {
     setStep(3);
   }
 
+  /** Hito 13 M6. A slot only means something for the day it was picked on - changing the day clears it,
+   * same pattern `handleSelectService` already uses for a different service's duration. */
+  function handleSelectDate(daysAhead: number) {
+    setSelectedDaysAhead(daysAhead);
+    setSelectedSlot(null);
+    setConflictError(false);
+  }
+
+  // For the receipt (steps 2-4) and the day-aware copy of step 4 - the exact same day-count arithmetic the
+  // slot grid itself uses (`lib/business-hours.ts#calendarDayNumber`), so the two can never disagree on
+  // which calendar date "the selected day" is. Only ever rendered once `slot`/`step === 4` are set (never
+  // during the initial SSR pass, where `selectedDaysAhead` is still its default `0`), so there is nothing
+  // here for hydration to mismatch on.
+  const selectedDayParts = useMemo(() => getDayLabelParts(new Date(), tenant.timezone, selectedDaysAhead), [tenant.timezone, selectedDaysAhead]);
+  const isSelectedDayToday = selectedDaysAhead === 0;
+
   async function attemptSubmit(values: ContactFormValues) {
     if (!service || !selectedSlot || !effectiveResourceId) {
       return;
@@ -184,8 +206,9 @@ export default function PublicPortalPage() {
       phoneNumber: values.phoneNumber,
       resourceId: effectiveResourceId,
       serviceId: service.id,
-      // Hito 9 fix (`09h`): the slot is a `Tenant.timezone` wall-clock time.
-      startTime: slotToIsoStartTime(selectedSlot, tenant.timezone),
+      // Hito 9 fix (`09h`): the slot is a `Tenant.timezone` wall-clock time. Hito 13 M6: on the selected
+      // DAY, not always today (`selectedDaysAhead`).
+      startTime: slotToIsoStartTime(selectedSlot, tenant.timezone, new Date(), selectedDaysAhead),
       ...(email.length > 0 ? { email } : {}),
       website: values.website,
     };
@@ -211,11 +234,20 @@ export default function PublicPortalPage() {
 
   function handleErrorAction() {
     switch (submitErrorCode) {
-      case "VALIDATION_ERROR":
-      // Hito 9 fix (`09h`): same recovery as a stale slot - pick another time.
-      case "OUTSIDE_BUSINESS_HOURS":
-      // Hito 12 M2 (F-1): request beyond the advance limit - same recovery.
       case "BOOKING_TOO_FAR_AHEAD":
+        // Hito 13 M6: the picked DAY itself was the problem (beyond the server's real advance limit,
+        // which - see `lib/public-advance.ts`'s declared limitation - the client's own picker can only
+        // approximate from ITS OWN env var). Reset to today, the one day guaranteed to be within range,
+        // rather than leaving an out-of-range day selected.
+        setSelectedDaysAhead(0);
+        setSelectedSlot(null);
+        setSubmitError(null);
+        setSubmitErrorCode(null);
+        setStep(2);
+        return;
+      case "VALIDATION_ERROR":
+      // Hito 9 fix (`09h`): same recovery as a stale slot - pick another time, same day.
+      case "OUTSIDE_BUSINESS_HOURS":
         setSelectedSlot(null);
         setSubmitError(null);
         setSubmitErrorCode(null);
@@ -266,6 +298,8 @@ export default function PublicPortalPage() {
                 service={service}
                 resource={visibleResource}
                 slot={step >= 3 ? selectedSlot : null}
+                isToday={isSelectedDayToday}
+                dayParts={selectedDayParts}
                 phoneNumber={step === 4 ? (submitted?.phoneNumber ?? null) : null}
                 email={step === 4 ? (submitted?.email ?? null) : null}
                 onChangeService={step === 2 || step === 3 ? goToServiceStep : null}
@@ -279,6 +313,7 @@ export default function PublicPortalPage() {
               <Step1Service
                 tenant={tenant}
                 view={step1View}
+                todayStatus={today}
                 services={services}
                 retrying={servicesLoading}
                 onRetry={fetchServices}
@@ -296,6 +331,8 @@ export default function PublicPortalPage() {
                 onRetryResources={fetchResources}
                 selectedResourceId={effectiveResourceId}
                 onSelectResource={setSelectedResourceId}
+                selectedDaysAhead={selectedDaysAhead}
+                onSelectDate={handleSelectDate}
                 selectedSlot={selectedSlot}
                 onSelectSlot={handleSelectSlot}
                 conflictError={conflictError}
@@ -323,6 +360,8 @@ export default function PublicPortalPage() {
                 service={service}
                 resource={visibleResource}
                 slot={selectedSlot}
+                daysAhead={selectedDaysAhead}
+                dayParts={selectedDayParts}
                 phoneNumber={submitted.phoneNumber}
                 email={submitted.email}
               />

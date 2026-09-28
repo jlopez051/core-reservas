@@ -65,6 +65,9 @@ const NAV_ITEMS = [
   { href: "/settings", label: "Ajustes", adminOnly: false },
 ] as const;
 
+// Marketing sign-off, unchanged (Hito 13, `docs/hitos/13b_copy_signoff.md`):
+// clear, agnostic labels already used consistently in `/team` — was flagged
+// "sin firma de Marketing" in `docs/hitos/12c_m3_emails_operator.md`.
 const ROLE_LABELS: Record<OperatorRole, string> = {
   TENANT_ADMIN: "Administrador",
   TENANT_STAFF: "Personal",

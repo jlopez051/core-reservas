@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { formatBookingStartTime, toSingleLineText } from "../format-email";
 import { renderBookingCancelledEmail } from "./booking-cancelled.template";
+import { renderBookingCancelledAfterConfirmedEmail } from "./booking-cancelled-after-confirmed.template";
 import { renderBookingConfirmedEmail } from "./booking-confirmed.template";
 import { renderNewBookingPendingEmail } from "./new-booking-pending.template";
 
@@ -108,6 +109,54 @@ describe("booking-cancelled (customer email)", () => {
   it("escapes the tenant name", () => {
     const out = renderBookingCancelledEmail({ ...customerData, tenantName: "<b>x</b>", portalUrl });
     assert.ok(!out.html.includes("<b>x</b>"));
+  });
+});
+
+describe("booking-cancelled-after-confirmed (customer email, Hito 13)", () => {
+  const portalUrl = "https://portal.example/barberia-juan?utm_source=email";
+  const { subject, html } = renderBookingCancelledAfterConfirmedEmail({ ...customerData, portalUrl });
+
+  it("carries the tenant name in subject, header and footer", () => {
+    assert.equal(subject, `Tu cita en ${TENANT} ha sido cancelada`);
+    assert.ok(html.includes(`letter-spacing:0.2px;">${TENANT}</span>`), "header");
+    assert.ok(html.includes(`Este es un aviso automático de ${TENANT}. No respondas a este email.`), "footer");
+    assert.ok(html.includes(`Tu cita en ${TENANT} ha sido cancelada</h1>`), "h1");
+    assert.ok(html.includes(`Buscar otro horario en ${TENANT}</a>`));
+  });
+
+  it("NEVER uses the PENDING-rejection copy ('booking-cancelled' scenario is a different one)", () => {
+    assert.ok(!html.includes("No hemos podido confirmar"));
+    assert.ok(!subject.includes("No hemos podido confirmar"));
+    assert.ok(!html.includes("no tiene disponibilidad para ese horario"));
+    assert.ok(!html.includes("Esto no significa que hayas hecho nada mal"));
+  });
+
+  it("has no platform brand and no IANA zone id", () => {
+    assert.ok(!html.includes("Core Reservas"));
+    assert.ok(!html.includes("Europe/Madrid"));
+    assert.ok(!IANA_LIKE.test(html));
+  });
+
+  it("shows the readable local date and time, the CTA link and a neutral (non-red) button", () => {
+    assert.match(html, /18 de septiembre de 2026 a las 10:30/);
+    assert.ok(html.includes(`href="${portalUrl}"`));
+    assert.ok(!/#(?:dc2626|ef4444|b91c1c)/i.test(html));
+  });
+
+  it("does not blame the customer or invent a reason", () => {
+    assert.ok(!/culpa|tu error|cancelaste/i.test(html));
+  });
+
+  it("escapes HTML in the tenant name (body, title, footer) and keeps the subject single-line", () => {
+    const out = renderBookingCancelledAfterConfirmedEmail({
+      ...customerData,
+      tenantName: '<img src=x onerror=alert(1)>"&\r\nBcc: x',
+      portalUrl,
+    });
+    assert.ok(!out.html.includes("<img"));
+    assert.ok(out.html.includes("&lt;img src=x onerror=alert(1)&gt;&quot;&amp;"));
+    assert.ok(!/[\r\n]/.test(out.subject));
+    assert.ok(!out.html.includes("<title><"), "title must not start raw markup");
   });
 });
 

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { copy } from "@/lib/public-copy";
-import { capitalizeFirst, formatServicePrice } from "@/lib/public-format";
+import { capitalizeFirst, formatServicePrice, type DayLabelParts } from "@/lib/public-format";
 import type { PublicResourceDto, PublicServiceDto } from "@/types/public";
 
 /** Height (px) of the receipt's title row: the dashed "perforation" sits right under it, and the two notches are centred on it. */
@@ -28,6 +28,8 @@ export function TicketSummary({
   service,
   resource,
   slot,
+  isToday,
+  dayParts,
   phoneNumber,
   email,
   onChangeService,
@@ -38,6 +40,11 @@ export function TicketSummary({
   /** Only passed when there is more than one `Resource` to choose from (otherwise it is not a customer-facing choice). */
   resource: PublicResourceDto | null;
   slot: string | null;
+  /** Hito 13 M6. Whether `slot` belongs to today (tenant clock) or a day picked via the selector. */
+  isToday: boolean;
+  /** Hito 13 M6. Required only when `!isToday`, to fill `ticket.time.value.futureDate` - `null` is
+   * tolerated (the placeholder is dropped, never a crash, same policy as `lib/public-copy.ts#copy`). */
+  dayParts: DayLabelParts | null;
   /** Step 4 only. */
   phoneNumber: string | null;
   /** Step 4 only, and only when the customer gave one. */
@@ -48,7 +55,13 @@ export function TicketSummary({
   onChangeTime: (() => void) | null;
 }) {
   const price = service ? formatServicePrice(service.price) : null;
-  const timeText = slot ? copy("ticket.time.value", { time: slot }) : null;
+  // Hito 13 M6: "hoy a las {{time}}" (signed) when the slot is today's; the signed
+  // `ticket.time.value.futureDate` ("el {{weekday}} {{day}} de {{month}} a las {{time}}") otherwise.
+  const timeText = slot
+    ? isToday
+      ? copy("ticket.time.value", { time: slot })
+      : copy("ticket.time.value.futureDate", { time: slot, ...(dayParts ?? {}) })
+    : null;
   const timeValue = slot ? (resource ? `${resource.name} · ${timeText}` : capitalizeFirst(timeText ?? "")) : null;
 
   return (
