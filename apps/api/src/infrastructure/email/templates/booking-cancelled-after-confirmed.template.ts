@@ -22,11 +22,13 @@
  * interpolated value, `formatBookingStartTime` for the local date/time
  * (no IANA zone id), neutral (never red) CTA button/accent.
  *
- * **COPY: SIN FIRMA DE MARKETING.** Written to follow the same visual/lexical
- * conventions as the existing templates, but not reviewed or approved by
- * Marketing — unlike `booking-confirmed.template.ts`/`booking-cancelled.template.ts`,
- * whose copy is the exact, approved text of `docs/hitos/09b_blueprint_marketing.md`.
- * Flag this in any future doc/review until Marketing signs off.
+ * **COPY: SIGNED OFF** (`docs/hitos/14d_copy_signoff_followup.md`). Marketing reviewed
+ * and tightened the opening paragraph (the single most important sentence in this
+ * email — it must land immediately, since the whole point of sending it is to stop a
+ * no-show for an appointment that no longer exists); everything else — the "ya no
+ * tienes que acudir" reassurance, the CTA copy, the footer — was already the correct,
+ * approved phrasing (verbatim match of the sibling `booking-cancelled.template.ts`'s
+ * signed recovery sentence and CTA button text, `13b`) and ships unchanged.
  */
 
 import { escapeHtml, formatBookingStartTime, toSingleLineText } from "../format-email";
@@ -105,7 +107,7 @@ export function renderBookingCancelledAfterConfirmedEmail(
                 <h1 style="margin:0 0 16px 0; color:#111827; font-size:20px; font-weight:700;">Tu cita en ${tenantName} ha sido cancelada</h1>
                 <p style="margin:0 0 16px 0; color:#374151; font-size:14px; line-height:1.6;">
                   Hola ${customerName},<br /><br />
-                  Te avisamos de que tu cita en ${tenantName}, que ya estaba confirmada, ha sido cancelada:
+                  Tu cita en ${tenantName} estaba confirmada, pero ha sido cancelada:
                 </p>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-radius:6px; overflow:hidden; margin-bottom:24px;">
                   <tr>

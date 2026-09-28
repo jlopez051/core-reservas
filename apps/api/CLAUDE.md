@@ -445,3 +445,66 @@ compare-and-swap/`expectedStatus` (Hito 9, M2, intacto).
   explícita de que el HTML/asunto NUNCA contiene la frase de rechazo de `PENDING`.
 - Ver `docs/hitos/13d_noshow_notification.md` para la verificación completa contra Postgres real y el
   `git diff --stat`.
+
+## `PLATFORM_API_KEY` cubierta por guardia de arranque + artefactos de despliegue locales (Hito 15, `docs/hitos/15d_security_deploy_artifacts.md`)
+
+Dos partes independientes, ambas bajo el gate 4.3 aprobado por el founder ("apruebo Hito 15" — alcance
+explícitamente limitado a esto, cero cambios en `middleware/platform-auth.ts` ni en ningún otro middleware de
+seguridad/autenticación existente):
+
+**1. Guardia de arranque de `PLATFORM_API_KEY`** — cierra el hueco que `apps/api/CLAUDE.md` (sección
+"Endurecimiento previo al piloto") documentaba explícitamente desde Hito 12 M2: `PLATFORM_API_KEY` NO estaba
+cubierta por ninguna guardia y seguía aceptando el valor de ejemplo de `.env.example` incluso en producción.
+
+- `config/security-config.ts#assertProductionPlatformApiKey` / `assessPlatformApiKey` — mismo patrón exacto
+  que `assertProductionJwtSecret` / `assessJwtSecret` (mismo umbral `MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH =
+  MIN_PRODUCTION_JWT_SECRET_LENGTH = 32`, reutiliza `KNOWN_WEAK_SECRETS`, `PLACEHOLDER_MARKERS` y
+  `MIN_DISTINCT_CHARS` en vez de duplicar la lista: ambos son secretos comparados byte-a-byte contra un valor
+  fijo, así que la misma política de placeholder/entropía aplica sin cambios). Nunca imprime el valor, solo el
+  motivo del rechazo (`MISSING` / `TOO_SHORT` / `KNOWN_EXAMPLE` / `LOW_ENTROPY`).
+- `server.ts` la llama en un bucle junto a `assertProductionJwtSecret`, antes de `createApp()`/`listen` — un
+  rechazo hace `process.exit(1)` con el motivo, nunca el valor.
+- **Lo que NO cambia:** `middleware/platform-auth.ts` sigue comparando `X-Platform-Key` contra
+  `PLATFORM_API_KEY` exactamente igual que antes. Esta guardia solo decide si el PROCESO arranca, no cómo se
+  valida la cabecera en cada request.
+- Tests en `security-config.test.ts` (28 casos en total contando los preexistentes de JWT/trust-proxy/etc.),
+  mismo patrón que los de `assertProductionJwtSecret`: acepta valores fuertes, rechaza ausente/corto/ejemplo/
+  baja entropía, nunca filtra el secreto en el mensaje de error, y un test lee `.env.example` para confirmar
+  que su placeholder real sigue siendo rechazado.
+- Verificado en caliente (fuera de Docker, `tsx` directo, `NODE_ENV=production`): valor ausente, `"short"` y
+  el placeholder de `.env.example` fallan cerrado con `SecurityConfigError` sin imprimir el valor; un valor
+  fuerte generado con el comando documentado arranca sin ese error concreto y responde `200` en `/health`. Ver
+  `docs/hitos/15d_security_deploy_artifacts.md` para la salida exacta y la confirmación de que no quedó
+  ningún proceso huérfano.
+
+**2. Artefactos de despliegue locales de referencia** — NUNCA desplegados a un proveedor real, NUNCA a un
+registro real, solo construidos y probados en el equipo del desarrollador contra el `core-reservas-db` local:
+
+- `apps/api/Dockerfile` — build multi-stage (`node:24-slim`), usuario no-root, build context = raíz del repo
+  (monorepo con workspaces). **Bug real encontrado y corregido al probarlo de verdad** (no solo leído): la
+  etapa `runtime` no copiaba `packages/` — `node_modules/@core-reservas/types` es un symlink de npm workspace
+  a `../../packages/types`, así que sin ese directorio el proceso moría en el primer `require` con
+  `Cannot find module '@core-reservas/types'`. Corregido con un único `COPY --from=build /repo/packages
+  ./packages` adicional.
+- `apps/web/Dockerfile` (nuevo) — mismo patrón multi-stage/monorepo/usuario no-root que el de `apps/api`.
+  `API_ORIGIN` (el destino del rewrite `/api/:path*` de `next.config.ts`) se pasa como `--build-arg` porque,
+  según el propio hallazgo documentado en la sección "Endurecimiento previo al piloto" de este archivo, el
+  rewrite queda fijado en `next build`, no se relee en `next start`. **Segundo bug real encontrado y
+  corregido al probarlo**: el `CMD` inicial (`npm start -w apps/web`) fallaba porque `npm -w` necesita el
+  `package.json` raíz del workspace, que esta imagen deliberadamente no copia — corregido invocando el
+  binario `next` directamente (`node_modules/.bin/next start apps/web`), que no depende de la resolución de
+  workspaces de npm.
+- `deploy/Caddyfile` (nuevo) — artefacto de referencia de la topología Opción A ya aceptada conceptualmente
+  por el founder (`docs/hitos/14a_deployment_topology_cto.md`): un único `reverse_proxy` hacia `apps/web`
+  (127.0.0.1:3000); `apps/api` NO se expone directamente por Caddy a propósito — se alcanza solo vía el
+  rewrite interno de `apps/web`. Comentario extenso explicando por qué `TRUST_PROXY=1` es correcto SOLO bajo
+  esa topología y qué asume (el puerto 4000 de `apps/api` nunca alcanzable salvo por esa cadena).
+- `apps/api/scripts/migrate-deploy.sh` (nuevo) — el único camino sancionado para aplicar migraciones en
+  producción: siempre `prisma migrate deploy` (nunca `migrate dev`), exige `DATABASE_URL` explícito (sin
+  default), enmascara las credenciales en su propio log, y no intenta resolver una migración fallida por sí
+  solo (eso queda para una decisión humana bajo el gate 4.1 de la constitución raíz). El script en sí NO
+  pide aprobación — la aprobación es un paso de proceso humano, no algo que un script pueda hacer cumplir.
+- Ver `docs/hitos/15d_security_deploy_artifacts.md` para la evidencia completa: comandos `docker build`/
+  `docker run` exactos, salida de los smoke tests (API respondiendo con datos reales de `core-reservas-db`,
+  frontend sirviendo `/login`, el rewrite de `apps/web` alcanzando `apps/api`), y la sección explícita de
+  pendientes (nunca probado contra un proveedor cloud real ni un proxy de borde real).

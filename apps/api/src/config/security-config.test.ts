@@ -4,11 +4,14 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   assertProductionJwtSecret,
+  assertProductionPlatformApiKey,
   assessJwtSecret,
+  assessPlatformApiKey,
   DEFAULT_LOGIN_RATE_LIMIT,
   DEFAULT_PUBLIC_BOOKING_MAX_ADVANCE_DAYS,
   MAX_TRUST_PROXY_HOPS,
   MIN_PRODUCTION_JWT_SECRET_LENGTH,
+  MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH,
   parseLoginRateLimitConfig,
   parseMaxAdvanceDays,
   parseTrustProxy,
@@ -149,6 +152,80 @@ describe("assertProductionJwtSecret", () => {
         assert.ok(error instanceof SecurityConfigError);
         assert.ok(!error.message.includes(secret), "message leaked the secret");
         assert.ok(!error.message.includes(secret.slice(0, 8)), "message leaked part of the secret");
+      }
+    }
+  });
+});
+
+describe("assessPlatformApiKey", () => {
+  it("accepts a long, varied key, same floor as JWT_SECRET", () => {
+    assert.equal(MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH, MIN_PRODUCTION_JWT_SECRET_LENGTH);
+    assert.deepEqual(assessPlatformApiKey(STRONG), { ok: true });
+  });
+
+  it("rejects an absent or blank key", () => {
+    for (const key of [undefined, "", "   "]) {
+      assert.deepEqual(assessPlatformApiKey(key), { ok: false, reason: "MISSING" });
+    }
+  });
+
+  it("rejects short keys", () => {
+    assert.deepEqual(assessPlatformApiKey("k9Zq!B7$x1Y2"), { ok: false, reason: "TOO_SHORT" });
+    assert.deepEqual(assessPlatformApiKey("x".repeat(MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH - 1)), { ok: false, reason: "TOO_SHORT" });
+  });
+
+  it("rejects the exact .env.example placeholder and other known/placeholder values", () => {
+    for (const key of [
+      "dev-local-placeholder-change-me",
+      "DEV-LOCAL-PLACEHOLDER-CHANGE-ME",
+      "  change-me  ",
+      "changeme",
+      "dev-local-placeholder-change-me-but-now-it-is-long-enough-1234567890",
+    ]) {
+      assert.deepEqual(assessPlatformApiKey(key), { ok: false, reason: "KNOWN_EXAMPLE" }, key);
+    }
+  });
+
+  it("rejects long but low-variety values", () => {
+    assert.deepEqual(assessPlatformApiKey("a".repeat(64)), { ok: false, reason: "LOW_ENTROPY" });
+  });
+
+  it("stays in sync with .env.example: the shipped PLATFORM_API_KEY example must be rejected", () => {
+    const envExample = readFileSync(join(__dirname, "..", "..", "..", "..", ".env.example"), "utf8");
+    const match = /^PLATFORM_API_KEY="?([^"\n]*)"?/m.exec(envExample);
+    assert.ok(match, "PLATFORM_API_KEY line not found in .env.example");
+    assert.equal(assessPlatformApiKey(match[1]).ok, false);
+  });
+});
+
+describe("assertProductionPlatformApiKey", () => {
+  it("does nothing outside production, even for a missing or example key (dev unchanged)", () => {
+    assert.doesNotThrow(() => assertProductionPlatformApiKey({}));
+    assert.doesNotThrow(() =>
+      assertProductionPlatformApiKey({ NODE_ENV: "development", PLATFORM_API_KEY: "dev-local-placeholder-change-me" }),
+    );
+    assert.doesNotThrow(() => assertProductionPlatformApiKey({ NODE_ENV: "test", PLATFORM_API_KEY: "x" }));
+  });
+
+  it("throws in production for a missing, short, example or low-variety key", () => {
+    for (const PLATFORM_API_KEY of [undefined, "short", "dev-local-placeholder-change-me", "z".repeat(60)]) {
+      assert.throws(() => assertProductionPlatformApiKey({ NODE_ENV: "production", PLATFORM_API_KEY }), SecurityConfigError);
+    }
+  });
+
+  it("passes in production for a strong key", () => {
+    assert.doesNotThrow(() => assertProductionPlatformApiKey({ NODE_ENV: "production", PLATFORM_API_KEY: STRONG }));
+  });
+
+  it("never puts the key in the error message", () => {
+    for (const key of ["dev-local-placeholder-change-me", "short-but-distinctive-Zq9", "z".repeat(60)]) {
+      try {
+        assertProductionPlatformApiKey({ NODE_ENV: "production", PLATFORM_API_KEY: key });
+        assert.fail("expected a throw");
+      } catch (error) {
+        assert.ok(error instanceof SecurityConfigError);
+        assert.ok(!error.message.includes(key), "message leaked the key");
+        assert.ok(!error.message.includes(key.slice(0, 8)), "message leaked part of the key");
       }
     }
   });

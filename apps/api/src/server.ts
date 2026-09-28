@@ -1,5 +1,11 @@
 import { createApp } from "./app";
-import { assertProductionJwtSecret, isProduction, parseTrustProxy, SecurityConfigError } from "./config/security-config";
+import {
+  assertProductionJwtSecret,
+  assertProductionPlatformApiKey,
+  isProduction,
+  parseTrustProxy,
+  SecurityConfigError,
+} from "./config/security-config";
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -8,14 +14,22 @@ const PORT = Number(process.env.PORT ?? 4000);
 // the value. Development is unchanged. Runs after the imports above, i.e.
 // after Prisma's client has already loaded the local `.env` (dev only; a real
 // deployment supplies the variables through the process environment).
-try {
-  assertProductionJwtSecret(process.env);
-} catch (error) {
-  if (error instanceof SecurityConfigError) {
-    console.error(`[api] FATAL: ${error.message}`);
-    process.exit(1);
+//
+// Hito 15 (gate 4.3, founder-approved, scoped only to this guard): same
+// treatment for `PLATFORM_API_KEY`, which Hito 12 M2 explicitly left
+// uncovered (see apps/api/CLAUDE.md). `middleware/platform-auth.ts`'s header
+// comparison itself is unchanged — this only refuses to boot with a
+// missing/short/example key.
+for (const assertGuard of [assertProductionJwtSecret, assertProductionPlatformApiKey]) {
+  try {
+    assertGuard(process.env);
+  } catch (error) {
+    if (error instanceof SecurityConfigError) {
+      console.error(`[api] FATAL: ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
   }
-  throw error;
 }
 
 const app = createApp();

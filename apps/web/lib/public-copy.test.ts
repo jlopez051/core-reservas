@@ -110,22 +110,37 @@ test("the 'solo 2 datos' promise: the name and phone labels are not marked optio
   assert.match(copy("step3.email.label"), /\(opcional\)/);
 });
 
-test("UNSIGNED_COPY_KEYS are real keys, unique, and are Hito 13 M6's new working text (Hito 12 M5's 9 are now signed and removed)", () => {
+test("UNSIGNED_COPY_KEYS are real keys, unique, and are what's left of Hito 13 M6's working text after Hito 14's sign-off", () => {
   assert.equal(new Set(UNSIGNED_COPY_KEYS).size, UNSIGNED_COPY_KEYS.length);
   for (const key of UNSIGNED_COPY_KEYS) {
     assert.ok(key in PORTAL_COPY, `${key} is not in the dictionary`);
   }
+  for (const key of ["step1.closedNow.pastLast.body", "step1.closedNow.closed.body"] as const) {
+    assert.ok((UNSIGNED_COPY_KEYS as readonly string[]).includes(key), `${key} must be marked SIN FIRMA DE MARKETING`);
+  }
+  assert.equal(PORTAL_COPY["ticket.title"], "Tu solicitud");
+});
+
+test("docs/hitos/14d_copy_signoff_followup.md's 4 keys are SIGNED (Hito 14): no longer in UNSIGNED_COPY_KEYS", () => {
   for (const key of [
     "step2.dayLabel.future",
     "step2.empty.noFit.future.title",
     "step2.empty.closed.future.title",
     "step2.timezoneNote",
-    "step1.closedNow.pastLast.body",
-    "step1.closedNow.closed.body",
   ] as const) {
-    assert.ok((UNSIGNED_COPY_KEYS as readonly string[]).includes(key), `${key} must be marked SIN FIRMA DE MARKETING`);
+    assert.ok(!(UNSIGNED_COPY_KEYS as readonly string[]).includes(key), `${key} should be signed now (Hito 14) - remove it from UNSIGNED_COPY_KEYS`);
   }
-  assert.equal(PORTAL_COPY["ticket.title"], "Tu solicitud");
+  // step2.dayLabel.future / .noFit.future.title / .closed.future.title: approved verbatim
+  // (mechanical substitution of an already-signed pattern), text unchanged from M6.
+  assert.equal(PORTAL_COPY["step2.dayLabel.future"], "{{weekday}} {{day}} de {{month}}");
+  assert.equal(PORTAL_COPY["step2.empty.noFit.future.title"], "No hay horarios suficientes para este servicio el {{weekday}} {{day}} de {{month}}.");
+  assert.equal(PORTAL_COPY["step2.empty.closed.future.title"], "{{tenantName}} no abre el {{weekday}} {{day}} de {{month}}.");
+  // step2.timezoneNote: rewritten by Hito 14 to name the device/business contrast explicitly.
+  assert.equal(PORTAL_COPY["step2.timezoneNote"], "Estas horas son las de {{tenantName}} (zona horaria: {{timezone}}), no las de tu dispositivo.");
+  assert.equal(
+    copy("step2.timezoneNote", { tenantName: "Acme", timezone: "Europe/Madrid" }),
+    "Estas horas son las de Acme (zona horaria: Europe/Madrid), no las de tu dispositivo.",
+  );
 });
 
 test("docs/hitos/13b_copy_signoff.md's 9 keys are SIGNED (13b): no longer in UNSIGNED_COPY_KEYS, and their M5 text is unchanged", () => {

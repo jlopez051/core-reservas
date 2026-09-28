@@ -244,3 +244,80 @@ export function assertProductionJwtSecret(env: Record<string, string | undefined
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// PLATFORM_API_KEY guard (Hito 15, gate 4.3 — founder-approved, scoped ONLY
+// to this startup guard: `middleware/platform-auth.ts`'s header comparison
+// is untouched, see `docs/hitos/15d_security_deploy_artifacts.md`)
+// ---------------------------------------------------------------------------
+
+/** Minimum accepted `PLATFORM_API_KEY` length in production. Same floor as
+ * `JWT_SECRET` ({@link MIN_PRODUCTION_JWT_SECRET_LENGTH}): both are bearer
+ * secrets compared byte-for-byte (`utils/jwt.ts` / `middleware/platform-auth.ts`),
+ * so no looser policy is justified for one over the other. */
+export const MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH = MIN_PRODUCTION_JWT_SECRET_LENGTH;
+
+/** Why a `PLATFORM_API_KEY` was rejected. Never includes the value itself. */
+export type PlatformApiKeyRejection = "MISSING" | "TOO_SHORT" | "KNOWN_EXAMPLE" | "LOW_ENTROPY";
+
+/** Result of {@link assessPlatformApiKey}. */
+export type PlatformApiKeyAssessment = { ok: true } | { ok: false; reason: PlatformApiKeyRejection };
+
+/**
+ * Judges a candidate `PLATFORM_API_KEY` against the PRODUCTION policy. Pure,
+ * same shape and order as {@link assessJwtSecret} and deliberately reusing
+ * its constants (`KNOWN_WEAK_SECRETS`, `PLACEHOLDER_MARKERS`,
+ * `MIN_DISTINCT_CHARS`) instead of duplicating the weak-value list: both
+ * secrets are compared byte-for-byte against a fixed value, so the same
+ * placeholder/entropy policy applies unchanged.
+ *
+ * @param secret - The candidate value (never logged or echoed).
+ */
+export function assessPlatformApiKey(secret: string | undefined): PlatformApiKeyAssessment {
+  if (secret === undefined || secret.trim().length === 0) {
+    return { ok: false, reason: "MISSING" };
+  }
+  const normalized = secret.trim().toLowerCase();
+  if (KNOWN_WEAK_SECRETS.has(normalized) || PLACEHOLDER_MARKERS.some((marker) => normalized.includes(marker))) {
+    return { ok: false, reason: "KNOWN_EXAMPLE" };
+  }
+  if (secret.length < MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH) {
+    return { ok: false, reason: "TOO_SHORT" };
+  }
+  if (new Set(secret).size < MIN_DISTINCT_CHARS) {
+    return { ok: false, reason: "LOW_ENTROPY" };
+  }
+  return { ok: true };
+}
+
+/** Human-readable (secret-free) explanation for each rejection. */
+const PLATFORM_API_KEY_REJECTION_MESSAGE: Record<PlatformApiKeyRejection, string> = {
+  MISSING: "PLATFORM_API_KEY is not set.",
+  TOO_SHORT: `PLATFORM_API_KEY is shorter than ${MIN_PRODUCTION_PLATFORM_API_KEY_LENGTH} characters.`,
+  KNOWN_EXAMPLE: "PLATFORM_API_KEY is a known example/placeholder value.",
+  LOW_ENTROPY: "PLATFORM_API_KEY has too little variety (repeated characters).",
+};
+
+/**
+ * Startup guard: in `NODE_ENV=production` throws {@link SecurityConfigError}
+ * unless `PLATFORM_API_KEY` passes {@link assessPlatformApiKey}. In any
+ * other environment it does nothing (development behavior unchanged). Does
+ * NOT change how `middleware/platform-auth.ts` compares the `X-Platform-Key`
+ * header — this only refuses to START the process with a missing, short, or
+ * example key configured.
+ *
+ * @param env - The environment object (normally `process.env`).
+ * @throws {@link SecurityConfigError} carrying the reason, never the secret.
+ */
+export function assertProductionPlatformApiKey(env: Record<string, string | undefined>): void {
+  if (!isProduction(env)) {
+    return;
+  }
+  const assessment = assessPlatformApiKey(env.PLATFORM_API_KEY);
+  if (!assessment.ok) {
+    throw new SecurityConfigError(
+      `${PLATFORM_API_KEY_REJECTION_MESSAGE[assessment.reason]} Refusing to start in production. ` +
+        "Generate one with: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"",
+    );
+  }
+}

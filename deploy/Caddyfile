@@ -1,0 +1,116 @@
+# ==========================================================================
+# deploy/Caddyfile — REFERENCE ARTIFACT ONLY (Hito 15,
+# docs/hitos/15d_security_deploy_artifacts.md). Never run against a real
+# domain, never given a real TLS certificate, never pointed at the
+# internet. This file exists so the Opcion A topology already accepted
+# conceptually by the founder (docs/hitos/14a_deployment_topology_cto.md,
+# section 1, "Opcion A") has a concrete artifact to review — it has NOT
+# been deployed to any cloud provider.
+#
+# Topology this file assumes (Opcion A, single VPS):
+#
+#   Internet --TLS:443--> Caddy (this file) --plaintext:3000--> apps/web (`next start`)
+#                                                                    |
+#                                                                    | apps/web's own
+#                                                                    | server-side rewrite
+#                                                                    | (next.config.ts,
+#                                                                    | "/api/:path*")
+#                                                                    v
+#                                                     apps/api (`node dist/server.js`),
+#                                                     listening ONLY on 127.0.0.1:4000
+#                                                     (or a private Docker network),
+#                                                     NEVER bound to a public interface.
+#
+# apps/api is deliberately NOT reverse-proxied by Caddy directly. Caddy is
+# "in front of" apps/api only in the sense that it is the single public
+# entrypoint for the whole system; the actual hop into apps/api is made
+# server-side by apps/web's own rewrite, over localhost / a private
+# network, never by the browser and never by Caddy routing a public path
+# straight to port 4000. This is not a simplification of convenience — it
+# is the load-bearing assumption behind the comment below.
+#
+# --------------------------------------------------------------------------
+# Why TRUST_PROXY=1 is correct in THIS topology, and what it assumes
+# --------------------------------------------------------------------------
+# apps/api's startup config (apps/api/src/config/security-config.ts#parseTrustProxy,
+# documented in apps/api/CLAUDE.md "Endurecimiento previo al piloto" / finding
+# S-1) uses TRUST_PROXY to decide how many hops of X-Forwarded-For to
+# trust when computing req.ip — the key both the login rate limiter and
+# the public booking rate limiter use to bucket clients. TRUST_PROXY=1
+# tells Express "trust exactly one proxy hop's worth of X-Forwarded-For".
+#
+# That is correct here, and ONLY here, because:
+#
+#   1. Caddy is the ONLY process that terminates a connection from an
+#      untrusted network (the public internet). It sees the real client
+#      socket IP and — by Caddy's own default reverse_proxy behavior —
+#      sets/overwrites the X-Forwarded-For header with that real IP
+#      before forwarding to apps/web. A client cannot inject or forge
+#      this header value; Caddy replaces whatever the client sent.
+#   2. apps/web's rewrite (measured behavior, see apps/api/CLAUDE.md S-1)
+#      does NOT touch X-Forwarded-For — it passes through unchanged
+#      whatever it received from Caddy when it forwards to apps/api. So
+#      the header apps/api sees is exactly the one Caddy set: one hop,
+#      trustworthy.
+#   3. This holds ONLY IF apps/api is unreachable by any other path. If
+#      apps/api's port 4000 were ALSO reachable directly (public bind, a
+#      misconfigured firewall rule, a second ingress), an attacker could
+#      call it directly with a forged X-Forwarded-For of their choosing
+#      and get a fresh rate-limit bucket on every request — full evasion
+#      of the Hito 12 limits. TRUST_PROXY=1 is a promise about the
+#      NETWORK topology, not something the app can verify at runtime.
+#
+# What this Caddyfile therefore assumes and does NOT itself enforce (the
+# operator's job, not Caddy's, before any real deploy):
+#   - apps/api's process/container binds to 127.0.0.1:4000 (or a Docker
+#     network with no published port), never 0.0.0.0:4000.
+#   - The VPS firewall (ufw/iptables/cloud security group) has no rule
+#     that opens 4000 to the outside world.
+#   - TRUST_PROXY is set to 1 (not left unset, not set to a larger
+#     number) in apps/api's production environment.
+#
+# If any of those three do not hold, TRUST_PROXY must stay unset (SAFE
+# default: false) until they do — see
+# docs/hitos/14a_deployment_topology_cto.md, Opcion A, for the full
+# reasoning and the comparison against Opciones B/C.
+# ==========================================================================
+
+{
+	# Global options block left empty on purpose: no real email/ACME
+	# config belongs in a reference artifact (that would trigger a real
+	# Let's Encrypt certificate request against whatever domain follows,
+	# if this were actually run — never do that with this file).
+}
+
+# Replace with the piloto's real domain before any real deploy. Caddy
+# auto-provisions TLS for a real public domain; localhost/a bare IP would
+# need `tls internal` instead (self-signed, local-only). Left as an
+# obviously-fake placeholder rather than pre-wired to something that looks
+# real, so nobody copy-pastes this straight into a real run without making
+# that choice consciously.
+piloto.example.invalid {
+	# Single upstream: apps/web only (see topology diagram above). Do NOT
+	# add a second route here that forwards straight to apps/api:4000 —
+	# that would defeat the single-hop assumption that makes
+	# TRUST_PROXY=1 safe.
+	reverse_proxy 127.0.0.1:3000
+
+	# Caddy's reverse_proxy sets X-Forwarded-For/-Proto/-Host by default;
+	# no explicit header_up is needed for that. Noted here only so the
+	# assumption in the big comment above is traceable to an actual
+	# directive instead of "Caddy probably does this" — left commented
+	# out because adding it explicitly would be redundant, not safer:
+	#   header_up X-Forwarded-For {http.request.remote.host}
+
+	encode gzip
+
+	log {
+		output file /var/log/caddy/core-reservas-access.log
+		# No request bodies, no headers logged beyond Caddy's default
+		# access log fields. A raw client IP in a web server access log
+		# is standard operational practice and distinct from the
+		# phone-number/name masking rule in root CLAUDE.md section 4,
+		# which governs application-level PII inside apps/api's own
+		# logs, not this edge proxy's access log.
+	}
+}

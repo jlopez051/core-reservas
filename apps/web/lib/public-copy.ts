@@ -29,12 +29,18 @@
  * `10b`'s own footnote). `step4.body` gains the `.futureDate` variant `10b` names
  * explicitly ("sustituir 'hoy' por 'el {{weekday}} {{day}} de {{month}}' ... en
  * step4.body"). The remaining M6 additions (the day-selector empty-state titles, the
- * receipt/day-label "future" variants, and the H5 timezone note) are Developers'
- * working text, newly marked SIN FIRMA in {@link UNSIGNED_COPY_KEYS} — including two
- * KEYS THAT ALREADY EXISTED (`step1.closedNow.closed.body` / `.pastLast.body`): their M5
- * text told the customer to "vuelve a intentarlo mañana/otro día", which stopped being
- * accurate once a day selector exists (the customer does not need to come back later —
- * they can pick another day right now), so M6 corrects the wording and re-flags it.
+ * receipt/day-label "future" variant, and the H5 timezone note) shipped as Developers'
+ * working text, marked SIN FIRMA.
+ *
+ * Hito 14 (`docs/hitos/14d_copy_signoff_followup.md`): Marketing signed off that M6
+ * remainder. `step2.dayLabel.future`, `step2.empty.noFit.future.title` and
+ * `step2.empty.closed.future.title` are approved VERBATIM (each is the correct mechanical
+ * substitution of an already-signed pattern — "hoy" replaced by the explicit date, nothing
+ * added or removed). `step2.timezoneNote` is REWRITTEN (see its inline comment) to name the
+ * device/business contrast explicitly. All four are REMOVED from {@link UNSIGNED_COPY_KEYS}.
+ * Two keys remain SIN FIRMA, out of this round's scope: `step1.closedNow.closed.body` /
+ * `.pastLast.body` (the M6 correction of the M5 "vuelve a intentarlo mañana/otro día" text,
+ * still pending Marketing review).
  */
 export const PORTAL_COPY = {
   // ---- page / header (10b: Pagina / metadatos, Cabecera persistente)
@@ -73,31 +79,39 @@ export const PORTAL_COPY = {
   "step2.h2": "Elige el día y el horario",
   "step2.subtitle": "Comprobaremos que siga libre en el momento de enviar tu solicitud.",
   "step2.dayLabel": "Hoy, {{weekday}} {{day}} de {{month}}",
-  // Hito 13 M6 (SIN FIRMA): misma composición "{{weekday}} {{day}} de {{month}}" ya firmada, sin el
-  // prefijo "Hoy," - usada cuando el día elegido en el selector no es hoy.
+  // Hito 14 (SIGNED, docs/hitos/14d_copy_signoff_followup.md): misma composición "{{weekday}} {{day}}
+  // de {{month}}" ya firmada, sin el prefijo "Hoy," - usada cuando el día elegido en el selector no es
+  // hoy. Aprobada verbatim: es la aplicación mecánica correcta del patrón ya firmado, sin inventar texto.
   "step2.dayLabel.future": "{{weekday}} {{day}} de {{month}}",
   "step2.resourceLabel": "¿Con quién o dónde?",
   "step2.honestyNote":
     "Estos horarios son los del horario del negocio. Al enviar tu solicitud comprobamos que siga libre; si alguien se adelanta, podrás elegir otro al momento.",
   "step2.back": "Cambiar servicio",
   "step2.empty.noFit.title": "No hay horarios suficientes para este servicio hoy.",
-  // Hito 13 M6 (SIN FIRMA): variante para un día futuro elegido en el selector que no cabe (misma
-  // causa que la de hoy - el servicio no cabe en la ventana - pero "hoy" sería inexacto).
+  // Hito 14 (SIGNED): variante para un día futuro elegido en el selector que no cabe (misma causa que
+  // la de hoy - el servicio no cabe en la ventana - pero "hoy" sería inexacto). Aprobada verbatim: misma
+  // frase ya firmada con "hoy" sustituido por la fecha explícita, sin añadir ni quitar significado.
   "step2.empty.noFit.future.title": "No hay horarios suficientes para este servicio el {{weekday}} {{day}} de {{month}}.",
   "step2.empty.noFit.body": "Prueba con un servicio más corto, o vuelve a intentarlo otro día.",
   "step2.empty.pastLast.title": "Ya no quedan horarios para hoy.",
   "step2.empty.pastLast.body": "Vuelve a intentarlo mañana.",
   "step2.empty.closed.title": "{{tenantName}} hoy está cerrado.",
-  // Hito 13 M6 (SIN FIRMA): variante para un día futuro cerrado (p.ej. domingo). Reutiliza el mismo
+  // Hito 14 (SIGNED): variante para un día futuro cerrado (p.ej. domingo). Reutiliza el mismo
   // `step2.empty.closed.body` ("Vuelve a intentarlo otro día.") - sigue siendo la instrucción correcta.
+  // Aprobada verbatim: mismo patrón "{{tenantName}} + estado del día" que el resto de esta familia,
+  // sin terminología de nicho ni promesa de disponibilidad.
   "step2.empty.closed.future.title": "{{tenantName}} no abre el {{weekday}} {{day}} de {{month}}.",
   "step2.empty.closed.body": "Vuelve a intentarlo otro día.",
   "step2.noResources": "{{tenantName}} no tiene opciones disponibles para reservar por ahora.",
   // Hito 13 M6, hallazgo H5 (`09h` §6 / `docs/hitos/13c_m6_future_dates.md`): se muestra SOLO cuando el
   // día elegido (calendario del tenant) no coincide con "hoy" en el calendario del propio dispositivo del
   // cliente (puede pasar cerca de medianoche con dispositivo en otra zona) - para que nunca crea que
-  // reserva un día distinto al que ve escrito. SIN FIRMA DE MARKETING (texto nuevo, no cubierto por 10b/13b).
-  "step2.timezoneNote": "Estas horas son las del horario de {{tenantName}} (zona horaria: {{timezone}}).",
+  // reserva un día distinto al que ve escrito. Hito 14 (SIGNED, docs/hitos/14d_copy_signoff_followup.md):
+  // reescrita para nombrar explícitamente el contraste que motiva el aviso (horas DEL NEGOCIO, no las de
+  // "tu dispositivo") en vez de solo citar la zona horaria IANA sin contexto - el texto anterior daba el
+  // dato correcto pero no decía contra qué se compara, que es justamente lo que el cliente necesita
+  // entender cerca de medianoche.
+  "step2.timezoneNote": "Estas horas son las de {{tenantName}} (zona horaria: {{timezone}}), no las de tu dispositivo.",
 
   // ---- step 3 - contact
   "step3.h2": "Casi listo — solo dos datos",
@@ -150,8 +164,10 @@ export const PORTAL_COPY = {
   // Load failure of the `Resource` list (10b only covers the services list). Body/action reuse `step1.loadError.*` - SIGNED.
   "step2.loadError.title": "No hemos podido cargar las opciones de {{tenantName}}.",
 
-  // ======== SIN FIRMA DE MARKETING (see UNSIGNED_COPY_KEYS) — Hito 13 M6 ========
-  // The pending-lines above are all signed (13b). Everything below is new M6 working text.
+  // ======== SIN FIRMA DE MARKETING (see UNSIGNED_COPY_KEYS) ========
+  // The pending-lines above are all signed (13b for the M5 batch; Hito 14 for the M6
+  // remainder — see the class-level doc comment). Only `step1.closedNow.*.body` remain
+  // unsigned; every other key in this dictionary is Marketing-approved.
 } as const;
 
 export type PortalCopyKey = keyof typeof PORTAL_COPY;
@@ -165,11 +181,15 @@ export type PortalCopyKey = keyof typeof PORTAL_COPY;
  * signed off by `docs/hitos/13b_copy_signoff.md` and REMOVED from this list in Hito 13
  * M6 (`docs/hitos/13c_m6_future_dates.md`). `ticket.time.value.futureDate` and
  * `step4.body.futureDate` are ALSO signed (13b verbatim / a `10b`-authorized mechanical
- * substitution respectively) and are therefore likewise NOT in this list. What remains
- * below is Developers' M6 working text pending Marketing review: two day-selector empty
- * -state titles, the receipt/day-label "day is not today" label, and the H5 timezone
- * note; plus two EXISTING keys whose text M6 had to correct for accuracy (see the
- * `step1.closedNow.*.body` comments above).
+ * substitution respectively) and are therefore likewise NOT in this list.
+ *
+ * Hito 14 (`docs/hitos/14d_copy_signoff_followup.md`) signs off M6's remaining batch:
+ * `step2.dayLabel.future`, `step2.empty.noFit.future.title`, `step2.empty.closed.future.title`
+ * (approved verbatim — each is a mechanical application of an already-signed pattern) and
+ * `step2.timezoneNote` (rewritten to name the device/business contrast explicitly). All
+ * four are REMOVED from this list. What remains below is `step1.closedNow.{pastLast,closed}.body`
+ * — two EXISTING keys M6 had to correct for accuracy (see the comments above) that are
+ * still pending Marketing review; they were not in this round's scope.
  *
  * Not built, therefore not in the dictionary: "Atras" and "hasta HH:mm" (Design's
  * Direction 3 strings; Direction 1 has no such element).
@@ -177,10 +197,6 @@ export type PortalCopyKey = keyof typeof PORTAL_COPY;
 export const UNSIGNED_COPY_KEYS = [
   "step1.closedNow.pastLast.body",
   "step1.closedNow.closed.body",
-  "step2.dayLabel.future",
-  "step2.empty.noFit.future.title",
-  "step2.empty.closed.future.title",
-  "step2.timezoneNote",
 ] as const satisfies readonly PortalCopyKey[];
 
 export type CopyVars = Readonly<Record<string, string | number>>;
