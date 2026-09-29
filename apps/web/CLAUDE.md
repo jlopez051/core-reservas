@@ -574,3 +574,126 @@ en el MISMO elemento. Cero fuentes nuevas/autohospedadas (restricción explícit
 
 - **NO verificado (declarado):** Safari/Firefox (solo Chromium vía Playwright), móvil real, lector de
   pantalla. Ver `docs/hitos/17b_moods_engine_dashboard.md` para la salida completa de la verificación.
+
+## Tipografías reales por Mood, autohospedadas (Hito 18b, `docs/hitos/18a_fonts_selection.md`, `docs/hitos/18b_fonts_selfhost.md`)
+
+Cierra la Fase 2 que `17a`/`16c` §1.3 dejaron pendiente: sustituye el placeholder de Geist de
+Editorial/Artesanal por las 2 familias reales que `18a` seleccionó y cierra, vía `next/font/local`
+(nunca `next/font/google` — esa restricción de `16c` §1.3 sigue en pie: no admite carga dinámica por
+tenant). Contemporáneo NO cambia (`18a` §1.1: Geist ya ES su carácter real, no una aproximación).
+Cero dependencias nuevas (`next/font/local` viene con Next.js), cero migración, cero endpoint nuevo.
+
+- **Qué familia por Mood:** Editorial → **Fraunces** Roman Variable (1 archivo, ejes `wght` 100-900 +
+  `opsz`/`SOFT`/`WONK` en la misma instancia), SOLO titulares (`--font-mood-heading`) — cuerpo/datos
+  siguen en Geist Sans, sin cambio. Artesanal → **Space Mono** Bold (1 archivo estático, ÚNICO peso
+  que este Mood usa), titulares Y datos (`--font-mood-heading`) — cuerpo sigue en Geist Sans. Ambas
+  SIL OFL 1.1 (Google Fonts), descargadas como subset `latin` desde `fonts.gstatic.com` (mismo binario
+  que serviría `next/font/google`, solo fijado localmente).
+- **Dónde viven los archivos:** `apps/web/app/fonts/fraunces/Fraunces-Roman-Variable.woff2` +
+  `OFL.txt`, `apps/web/app/fonts/space-mono/SpaceMono-Bold.woff2` + `OFL.txt` — el `OFL.txt` de cada
+  carpeta es el texto real de licencia de esa familia (copyright/año/proyecto correctos, verificados
+  contra `github.com/google/fonts`, no un texto genérico), cumpliendo el único requisito real de la
+  OFL (conservar el aviso junto al archivo — nunca atribución visible en la UI).
+- **DÓNDE se declaran (decisión deliberada, no arbitraria): `app/(dashboard)/layout.tsx`, NO
+  `app/layout.tsx`.** `[data-mood="..."]` (y por tanto `--font-mood-heading`) solo existe en el shell
+  `<div>` de `(dashboard)/layout.tsx` — nunca en `<html>` (regla de `17a`, ver el comentario de ese
+  archivo: "así el Portal público queda intacto"). `next/font/local` descarga un archivo cuando ese
+  archivo se usa realmente para pintar texto en la página cargada — declarar `frauncesRoman`/
+  `spaceMonoBold` en el layout RAÍZ (donde vive `Geist`, usado en TODA la app incluido `/login` y el
+  portal público) los habría convertido en peso muerto para esas 2 superficies, que nunca renderizan
+  un solo carácter con ellos. **Bug real encontrado durante la verificación en navegador de este mismo
+  hito** (no solo capturas: medición real de red con Playwright, 2 veces — `next dev` y `next start`):
+  con los 2 fonts declarados en `app/layout.tsx` (primer intento), `/login` y `/{slug}` (portal
+  público, superficie móvil/anónima) descargaban igualmente los ~138 KB de Fraunces+Space Mono aunque
+  nunca los usan — corregido moviendo ambas declaraciones a `(dashboard)/layout.tsx` y aplicando
+  `.variable` al MISMO `<div data-mood>` que ya lleva el `style` de marca (nunca a `<html>`).
+  Reverificado tras la corrección: `/login` y el portal público vuelven a descargar solo lo que ya
+  descargaban antes de este hito (Geist Sans + Geist Mono, ~51 KB); ninguna de las 2 fuentes nuevas
+  aparece en su red — confirmado en `next dev` Y en un `next start` real sobre el build de producción.
+- **Corrección de peso (el riesgo que `18a` §4.1 pedía corregir antes de cablear):** `globals.css`
+  `[data-mood="artesanal"]` fijaba `--font-mood-heading-weight: 600` — un peso que Space Mono NO
+  tiene (solo 400/700). Corregido a `700` en el MISMO cambio que conecta la fuente real, para que el
+  navegador nunca caiga en negrita sintética. Verificado con `getComputedStyle` real: `font-weight:
+  700` en el elemento hero de Artesanal, glifo de trazo real (no faux-bold).
+- **Peso medido por Mood** (red real, Playwright, `next start` de producción — no una estimación):
+  Contemporáneo **51.2 KB** (Geist Sans + Geist Mono, sin cambio respecto a antes de este hito),
+  Editorial **169.3 KB** (+118.1 KB de Fraunces Roman Variable), Artesanal **67.5 KB** (+16.3 KB de
+  Space Mono Bold). Los 4 archivos de fuente posibles nunca se descargan juntos en una misma carga:
+  solo el Mood activo del tenant añade su propio extra sobre la base Geist compartida.
+- **Verificación honesta en navegador real** (Chromium/Playwright, sesión real con login —
+  `tenantSlug=h18-fonts-verify`, `POST /api/tenants` + `npm run seed:operator` contra Postgres real,
+  nunca datos inventados): `getComputedStyle(...).fontFamily` del valor de la celda hero confirma
+  `"Geist, ..."` en Contemporáneo, `"frauncesRoman, ..."` en Editorial, `"spaceMonoBold, ..."` en
+  Artesanal — 3 pilas de fuente realmente distintas, no el mismo Geist con otro peso. El selector de
+  Mood de `/settings` (las 3 vistas previas en vivo, una captura) hace la diferencia visualmente
+  evidente sin necesidad de cambiar de tenant. Contraste de marca probado con 2 colores extremos
+  (`#000000` y `#FFF3A8`, los mismos casos límite de `lib/contrast.test.ts`) en los 3 Moods vía
+  `PATCH /api/tenants/:id/branding` real + recarga: `--brand-primary`/`--brand-on-primary` resuelven
+  IDÉNTICOS en los 3 Moods para el mismo color de entrada (`#000000` → sin corrección, blanco sobre
+  negro; `#FFF3A8` → corregido a `#a89100` con texto negro) — confirma que el eje de Mood y el eje de
+  color de marca siguen siendo independientes, sin regresión del mecanismo de `lib/contrast.ts`.
+- **NO verificado (declarado):** Safari/Firefox (solo Chromium), lector de pantalla, dispositivo móvil
+  real, `prefers-reduced-motion` (fuera de alcance de este hito, ya cubierto por `17b`), itálica de
+  Fraunces (diferida desde `18a` §3, no descargada — no hay ningún uso en producción hoy que la
+  necesite). Ver `docs/hitos/18b_fonts_selfhost.md` para la salida completa de cada comando y captura.
+
+## Portal público — split-screen de escritorio ancho (Hito 18c, `docs/hitos/16a_design_blueprint.md`
+§2, `docs/hitos/16b_marketing_cro_review.md`, `docs/hitos/18c_portal_splitscreen.md`)
+
+Evoluciona la Dirección 1 "Recibo" (`10a`/`12d`, intacta) en escritorio MUY ancho, sin tocar su
+lógica, su copy firmado ni el honeypot. Cero dependencias, endpoints ni migraciones nuevas.
+
+- **Dónde vive:** `components/public/portal-cover-panel.tsx` (nuevo) + un wrapper añadido en
+  `app/(public)/[slug]/page.tsx`. Nada de `components/dashboard/**`/`app/(dashboard)/**` tocado.
+- **Breakpoint: `min-[1440px]:`, no `≥1280px`.** `16a` §2.1 citó "≥1280px" como ejemplo; `16b` §1.2/§4
+  midió que un split 50/50 a ese ancho deja la columna del formulario en ~640px, muy por debajo de los
+  960px que `10a` §3.3 ya usa como contenedor real de escritorio, y pidió explícitamente O un mínimo
+  duro para esa columna O subir el breakpoint por encima de 1280px. Esta implementación hace ambas
+  cosas a la vez, por construcción: la columna del formulario (`<main>`) se fija a EXACTAMENTE 960px
+  (`min-[1440px]:w-[960px] min-[1440px]:shrink-0`, nunca un porcentaje), y el breakpoint es 1440 porque
+  1440 − 960 = 480px, el mínimo elegido para que el panel de imagen nunca sea una astilla. Por debajo
+  de 1440px — incluido TODO el rango de escritorio 1024-1439px que ya existía — el layout es
+  BYTE-A-BYTE el mismo de antes de este hito (diff de píxeles a 375/360px: `0` diferencias).
+- **`PortalCoverPanel`** (mitad izquierda, `aria-hidden="true"` — el nombre del tenant SIEMPRE es
+  accesible como texto real vía la cabecera y el H1, sin cambios; este panel es ambiente, nunca la
+  única vía de leer nada, extendiendo a la tipografía la misma regla que `16a` §2.3 ya daba para una
+  foto): 3 variantes, nunca un degradado genérico ni un monograma inventado — foto real
+  (`Tenant.coverImageUrl`) con velo de marca (`color-mix` con `--brand-primary`, nunca negro) si carga;
+  si no, logo (si existe) sobre una composición tipográfica del nombre; si tampoco hay logo, solo la
+  composición tipográfica. Techo de peso visual (`16b` §1.3/§4): `aria-hidden`, peso 500 (vs. `700` del
+  H1), `text-ink/75` — medido con 9+ combinaciones de color extremo en navegador real, contraste
+  6,98:1-7,83:1 en los casos más extremos probados (`#FFF3A8`, `#0A0F2C`), nunca el elemento de mayor
+  peso de la composición. Regla de nombres de 60+ caracteres (`10a`/`10b` §8.5, extendida por `16b`
+  §1.3 a esta superficie): `line-clamp` + `break-words`, verificado con un nombre real de 75 caracteres
+  sin desbordar ni producir scroll horizontal. Logo nunca escalado por encima de su resolución nativa
+  (`16a` §2.3): CSS puro (`max-width`/`max-height` sin `width`/`height` explícitos, cero JavaScript de
+  medición) — verificado con un logo de 48×48px (queda en 48×48) y uno de 900×900px (baja a 220×220).
+- **BLOQUEO declarado y ya CERRADO** (tarea de cierre `hito18-expose-cover-image`):
+  `apps/api/src/controllers/public-tenant.controller.ts#getPublicTenant` (`GET
+  /api/public/tenants/:slug`, el ÚNICO endpoint que alimenta el portal) al principio de esta fase NO
+  exponía `coverImageUrl`, confirmado leyendo el archivo. Se extendió con el mismo patrón que el ya
+  público `logoUrl`, y `types/public.ts#PublicTenantDto` pasó de `coverImageUrl?: string | null`
+  (tipo, no dato) a `coverImageUrl: string | null` obligatorio, coincidiendo byte a byte con lo que
+  el backend real devuelve. Verificado contra Postgres real: con la URL fijada aparece en la
+  respuesta; con `null` aparece explícito, nunca omitido. Hoy cualquier tenant real que fije
+  `coverImageUrl` desde `/settings` puede mostrar su foto real en el portal — el camino ya no
+  depende de la inyección SSR descrita abajo, que fue el método de verificación mientras el bloqueo
+  estaba abierto.
+- **Verificación en navegador real** (Chromium/Playwright, 7 `Tenant`s reales vía `POST /api/tenants` +
+  `seed:operator` + `PATCH`/servicio real, Postgres real — nunca datos inventados; capturas y salida
+  completa en `18c`): split visible solo a partir de 1440px, columna del formulario medida en 960px
+  reales exactos en 1440/1600px; móvil (`375`/`360px`) con diff de píxeles `0` contra un build del
+  commit previo a este hito (mismo checkout, mismo build, comparado antes/después); nombre de 75
+  caracteres sin overflow; logo nativo 48×48 sin escalar, logo 900×900 capado a 220×220; contraste
+  tipográfico verificado con 2 colores de marca extremos; foco de teclado y honeypot del Paso 3
+  intactos. La foto real (`coverImageUrl`) se verificó inyectando el campo en el payload RSC ya
+  servido por SSR antes de que llegue al navegador (el DTO real no lo envía — ver BLOQUEO arriba):
+  carga a pantalla completa, se recorta correctamente al panel, y una imagen que falla en cargar
+  (`data:` URI corrupta) cae al fallback tipográfico en vivo (mismo patrón `onError` que
+  `portal-header.tsx#TenantLogo`).
+- **NO verificado (declarado):** Safari/Firefox (solo Chromium), lector de pantalla, dispositivo móvil
+  real (`coverImageUrl` real end-to-end contra el DTO público SÍ se verificó, ver arriba), los 3
+  Moods visualmente en el portal (confirmado que NO aplica: `[data-mood]` solo existe en el
+  shell de `(dashboard)/layout.tsx`, nunca en el portal — `--font-mood-heading` que
+  `PortalCoverPanel` consume con `var(..., fallback)` resuelve siempre al fallback `--font-geist-sans`
+  hoy, verificado).

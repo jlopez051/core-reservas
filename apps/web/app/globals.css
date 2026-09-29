@@ -249,16 +249,20 @@
  * restyles every `rounded-*` utility with ZERO class-level changes, exactly
  * the leverage point `16c` §1.1 identified.
  *
- * Typography is a DELIBERATE constraint of this phase (task brief, not a
- * technical wall): the installed `Geist`/`Geist Mono` (`app/layout.tsx`) are
- * the ONLY families in play — Mood typographic "character" comes from
- * weight, letter-spacing, scale and case (uppercase/small-caps) applied via
- * `--font-mood-*` tokens, never a new or self-hosted font (that is the
- * founder's explicit Fase 2, `16c` §1.3 — self-hosting 3 families is real,
- * separate, unstarted work). "Artesanal" reuses `--font-geist-mono` for
- * headings/data (`16a` §4.1: "mono o slab de carácter marcado") — the one
- * Mood where the already-installed second family IS the differentiator,
- * not a compromise.
+ * Typography (updated Hito 18b, `docs/hitos/18a_fonts_selection.md` +
+ * `18b_fonts_selfhost.md` — supersedes the Fase 1 placeholder note this
+ * paragraph used to carry): Contemporáneo keeps `Geist Sans` (`16a` §4.1
+ * already describes Geist AS its real character, not an approximation —
+ * `18a` §1.1 confirmed no substitution was warranted). Editorial and
+ * Artesanal now wire REAL self-hosted families via `next/font/local`
+ * (`app/layout.tsx`, never `next/font/google` — `16c` §1.3's dynamic
+ * per-tenant constraint) instead of the Geist placeholder: Editorial's
+ * `--font-mood-heading` is `Fraunces` (titulares únicamente, cuerpo/datos
+ * siguen en Geist Sans); Artesanal's is `Space Mono` Bold (titulares Y
+ * datos, `16a` §4.1: "mono o slab de carácter marcado"). Weight,
+ * letter-spacing, scale and case (uppercase/small-caps) still ride the
+ * same `--font-mood-*` tokens as before — only the FAMILY changed per
+ * Mood, the token mechanism itself didn't.
  *
  * Color is explicitly OUT of this layer in all 3 Moods — `--brand-primary`/
  * `--primary` keep coming ONLY from `getAccessibleBrandColors()`, injected
@@ -314,7 +318,14 @@
   --motion-duration-base: 320ms;
   --motion-ease-base: ease-in-out;
 
-  --font-mood-heading: var(--font-geist-sans);
+  /* Hito 18b (`docs/hitos/18a_fonts_selection.md` §1.2): Fraunces Roman
+     Variable, self-hosted via `next/font/local` (`app/layout.tsx`),
+     headings only — body/data stay on Geist Sans (`--font-sans`,
+     untouched). Weight kept at 500 (unchanged from Fase 1): `18a` §5
+     flags any brand-colored Fraunces text below weight 500 as a real
+     (if currently unused) legibility risk, so this token intentionally
+     never dips below that floor. */
+  --font-mood-heading: var(--font-fraunces);
   --font-mood-heading-weight: 500;
   --font-mood-heading-tracking: 0.01em;
   --font-mood-heading-transform: none;
@@ -346,8 +357,18 @@
      permite un overshoot de 1-2%, y solo ahí"). */
   --motion-overshoot-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
 
-  --font-mood-heading: var(--font-geist-mono);
-  --font-mood-heading-weight: 600;
+  /* Hito 18b (`18a` §1.3/§4.1): Space Mono Bold, self-hosted via
+     `next/font/local` (`app/layout.tsx`), headings AND data for this
+     Mood — body stays on Geist Sans. Weight corrected 600 -> 700: Space
+     Mono ships ONLY Regular (400) and Bold (700), no 600 — the Fase 1
+     placeholder (`--font-geist-mono` at 600) was a valid weight for
+     Geist Mono but is NOT a real Space Mono instance; leaving it at 600
+     here would force the browser into synthetic/faux bold on a font
+     that has no 600 face, a real (if subtle) visual degradation `18a`
+     §4.1 flags explicitly. 700 is the only weight this Mood's heading
+     token should ever use. */
+  --font-mood-heading: var(--font-space-mono-bold);
+  --font-mood-heading-weight: 700;
   --font-mood-heading-tracking: 0em;
   --font-mood-heading-transform: uppercase;
 }

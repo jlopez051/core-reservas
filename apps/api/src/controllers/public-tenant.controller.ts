@@ -12,11 +12,22 @@ import { requirePublicTenant } from "../middleware/resolve-public-tenant";
  *   public branding.
  * - NEVER `isActive`/`createdAt`/`updatedAt` — internal bookkeeping fields
  *   with no reason to be public.
+ *
+ * `coverImageUrl` (Hito 18, gate 4.1 already approved in Hito 17a for this
+ * column) was added here to close the blocker `18c` (`docs/hitos/18c_portal_splitscreen.md`,
+ * section "BLOQUEO declarado") left open: the split-screen portal's
+ * `PortalCoverPanel` (`apps/web/components/public/portal-cover-panel.tsx`) was already built to
+ * consume it, but this DTO never sent it, so no real tenant could ever show its real cover photo.
+ * Same pattern as the already-public `logoUrl`: an optional external URL, `null` when unset, host
+ * NOT validated here (already true for `logoUrl`, and the Hito 17a migration that added the
+ * column didn't validate it either — validating an external image host is a decision for a future
+ * hito, not implied by exposing the existing column on the wire).
  */
 export interface PublicTenantDto {
   slug: string;
   name: string;
   logoUrl: string | null;
+  coverImageUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
   timezone: string;
@@ -39,6 +50,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     slug: tenant.slug,
     name: tenant.name,
     logoUrl: tenant.logoUrl,
+    coverImageUrl: tenant.coverImageUrl,
     primaryColor: tenant.primaryColor,
     secondaryColor: tenant.secondaryColor,
     timezone: tenant.timezone,

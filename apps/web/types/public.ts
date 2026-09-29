@@ -30,11 +30,24 @@ export interface BusinessHoursWindow {
  * omit closed days entirely rather than setting them to `null`. */
 export type PublicBusinessHours = Partial<Record<Weekday, BusinessHoursWindow | null>>;
 
-/** `GET /api/public/tenants/:slug` response shape (Hito 8, Fase 1). */
+/**
+ * `GET /api/public/tenants/:slug` response shape (Hito 8, Fase 1).
+ *
+ * `coverImageUrl` (Hito 18, split-screen portal — `docs/hitos/18c_portal_splitscreen.md`)
+ * was added here as a forward-compatible type ahead of the backend change, then wired for
+ * real in `hito18-expose-cover-image`: `apps/api/src/controllers/public-tenant.controller.ts#getPublicTenant`
+ * now puts it on the wire (its `PublicTenantDto` there gained the field, mapped straight from
+ * `tenant.coverImageUrl`, same pattern as `logoUrl`; confirmed by reading that file, not assumed).
+ * The field is therefore ALWAYS present on the response — `string` when the tenant has a cover
+ * photo set, `null` (not omitted) otherwise — so it is required here, not optional; matches the
+ * backend's `coverImageUrl: string | null` byte-for-byte (same name, same non-optionality, same
+ * nullability). `PortalCoverPanel` can now render a tenant's real photo in production.
+ */
 export interface PublicTenantDto {
   slug: string;
   name: string;
   logoUrl: string | null;
+  coverImageUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
   timezone: string;

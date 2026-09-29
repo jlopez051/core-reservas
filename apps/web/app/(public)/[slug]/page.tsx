@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { PortalCoverPanel } from "@/components/public/portal-cover-panel";
 import { PortalHeader, PortalIntro } from "@/components/public/portal-header";
 import { PAGE_CONTAINER } from "@/components/public/styles";
 import { Step1Service } from "@/components/public/step1-service";
@@ -285,90 +286,115 @@ export default function PublicPortalPage() {
     <>
       <PortalHeader tenant={tenant} step={chromeStep} />
 
-      {/* pb-8 (lg: 12): the step-3 sticky CTA bar cancels it with a negative bottom margin on mobile. */}
-      <main className={`${PAGE_CONTAINER} pb-8 lg:pb-12`}>
-        {showIntro ? <PortalIntro tenantName={tenant.name} /> : null}
+      {/*
+       * Split-screen (Hito 18, `docs/hitos/18c_portal_splitscreen.md`): a plain, unstyled `<div>`
+       * below 1440px (zero effect on mobile OR on today's existing ≥1024px two-column desktop layout
+       * — both stay byte-for-byte the same DOM/CSS they were before this hito), becoming a flex row
+       * ONLY at `min-[1440px]:`. `16a` §2.1 used "≥1280px" as a rough example; `16b` §1.2/§4 measured
+       * that a 50/50 split at that width leaves the form column at ~640px, well under the 960px
+       * `10a` §3.3 already ships as the real desktop container, and told Developers to fix it with
+       * EITHER a hard minimum width for the form column OR a higher breakpoint (its own words: "elevar
+       * el breakpoint de activación por encima de 1280px"). This implementation does both at once by
+       * construction: the form column (`<main>` below) is pinned to EXACTLY 960px
+       * (`min-[1440px]:w-[960px] min-[1440px]:shrink-0`) — not a percentage, so it can never be
+       * narrower than 960px real pixels, matching `10a`'s existing desktop container pixel-for-pixel —
+       * and the breakpoint is set to 1440px specifically because 1440 - 960 = 480px, a deliberately
+       * chosen minimum width for the image column (below which "split-screen" would read as a sliver,
+       * not an immersive half) — verified in real Chromium at 1440/1536/1920px, see `18c`.
+       */}
+      <div className="min-[1440px]:flex min-[1440px]:items-stretch">
+        <PortalCoverPanel
+          tenant={tenant}
+          className="hidden min-[1440px]:flex min-[1440px]:min-h-[640px] min-[1440px]:min-w-[480px] min-[1440px]:flex-1"
+        />
 
-        <div className="mt-4 grid gap-4 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
-          {/* The receipt comes first in the DOM (above the step on mobile) and moves to the right column from 1024px. */}
-          {chromeStep !== null ? (
-            <div className="lg:sticky lg:top-4 lg:order-2">
-              <TicketSummary
-                step={chromeStep}
-                service={service}
-                resource={visibleResource}
-                slot={step >= 3 ? selectedSlot : null}
-                isToday={isSelectedDayToday}
-                dayParts={selectedDayParts}
-                phoneNumber={step === 4 ? (submitted?.phoneNumber ?? null) : null}
-                email={step === 4 ? (submitted?.email ?? null) : null}
-                onChangeService={step === 2 || step === 3 ? goToServiceStep : null}
-                onChangeTime={step === 3 ? goToScheduleStep : null}
-              />
+        {/* pb-8 (lg: 12): the step-3 sticky CTA bar cancels it with a negative bottom margin on mobile. */}
+        <main
+          className={`${PAGE_CONTAINER} pb-8 lg:pb-12 min-[1440px]:mx-0 min-[1440px]:w-[960px] min-[1440px]:max-w-[960px] min-[1440px]:shrink-0 min-[1440px]:grow-0 min-[1440px]:basis-[960px]`}
+        >
+          {showIntro ? <PortalIntro tenantName={tenant.name} /> : null}
+
+          <div className="mt-4 grid gap-4 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+            {/* The receipt comes first in the DOM (above the step on mobile) and moves to the right column from 1024px. */}
+            {chromeStep !== null ? (
+              <div className="lg:sticky lg:top-4 lg:order-2">
+                <TicketSummary
+                  step={chromeStep}
+                  service={service}
+                  resource={visibleResource}
+                  slot={step >= 3 ? selectedSlot : null}
+                  isToday={isSelectedDayToday}
+                  dayParts={selectedDayParts}
+                  phoneNumber={step === 4 ? (submitted?.phoneNumber ?? null) : null}
+                  email={step === 4 ? (submitted?.email ?? null) : null}
+                  onChangeService={step === 2 || step === 3 ? goToServiceStep : null}
+                  onChangeTime={step === 3 ? goToScheduleStep : null}
+                />
+              </div>
+            ) : null}
+
+            <div className="min-w-0 lg:order-1">
+              {step === 1 ? (
+                <Step1Service
+                  tenant={tenant}
+                  view={step1View}
+                  todayStatus={today}
+                  services={services}
+                  retrying={servicesLoading}
+                  onRetry={fetchServices}
+                  onSelect={handleSelectService}
+                />
+              ) : null}
+
+              {step === 2 && service ? (
+                <Step2Schedule
+                  tenant={tenant}
+                  service={service}
+                  resources={resources}
+                  loading={resourcesLoading}
+                  loadFailed={resourcesFailed}
+                  onRetryResources={fetchResources}
+                  selectedResourceId={effectiveResourceId}
+                  onSelectResource={setSelectedResourceId}
+                  selectedDaysAhead={selectedDaysAhead}
+                  onSelectDate={handleSelectDate}
+                  selectedSlot={selectedSlot}
+                  onSelectSlot={handleSelectSlot}
+                  conflictError={conflictError}
+                  onDismissConflict={() => setConflictError(false)}
+                  onChangeService={goToServiceStep}
+                />
+              ) : null}
+
+              {step === 3 && service && selectedSlot ? (
+                <Step3Contact
+                  tenant={tenant}
+                  submitting={submitting}
+                  submitError={submitError}
+                  onErrorAction={handleErrorAction}
+                  onDismissError={handleDismissError}
+                  values={contactValues}
+                  onChangeValues={setContactValues}
+                  onSubmit={attemptSubmit}
+                />
+              ) : null}
+
+              {step === 4 && service && selectedSlot && submitted ? (
+                <Step4Confirmation
+                  tenant={tenant}
+                  service={service}
+                  resource={visibleResource}
+                  slot={selectedSlot}
+                  daysAhead={selectedDaysAhead}
+                  dayParts={selectedDayParts}
+                  phoneNumber={submitted.phoneNumber}
+                  email={submitted.email}
+                />
+              ) : null}
             </div>
-          ) : null}
-
-          <div className="min-w-0 lg:order-1">
-            {step === 1 ? (
-              <Step1Service
-                tenant={tenant}
-                view={step1View}
-                todayStatus={today}
-                services={services}
-                retrying={servicesLoading}
-                onRetry={fetchServices}
-                onSelect={handleSelectService}
-              />
-            ) : null}
-
-            {step === 2 && service ? (
-              <Step2Schedule
-                tenant={tenant}
-                service={service}
-                resources={resources}
-                loading={resourcesLoading}
-                loadFailed={resourcesFailed}
-                onRetryResources={fetchResources}
-                selectedResourceId={effectiveResourceId}
-                onSelectResource={setSelectedResourceId}
-                selectedDaysAhead={selectedDaysAhead}
-                onSelectDate={handleSelectDate}
-                selectedSlot={selectedSlot}
-                onSelectSlot={handleSelectSlot}
-                conflictError={conflictError}
-                onDismissConflict={() => setConflictError(false)}
-                onChangeService={goToServiceStep}
-              />
-            ) : null}
-
-            {step === 3 && service && selectedSlot ? (
-              <Step3Contact
-                tenant={tenant}
-                submitting={submitting}
-                submitError={submitError}
-                onErrorAction={handleErrorAction}
-                onDismissError={handleDismissError}
-                values={contactValues}
-                onChangeValues={setContactValues}
-                onSubmit={attemptSubmit}
-              />
-            ) : null}
-
-            {step === 4 && service && selectedSlot && submitted ? (
-              <Step4Confirmation
-                tenant={tenant}
-                service={service}
-                resource={visibleResource}
-                slot={selectedSlot}
-                daysAhead={selectedDaysAhead}
-                dayParts={selectedDayParts}
-                phoneNumber={submitted.phoneNumber}
-                email={submitted.email}
-              />
-            ) : null}
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </>
   );
 }

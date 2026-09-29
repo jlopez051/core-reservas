@@ -530,3 +530,59 @@ futura del founder es autohospedar tipografías reales). Detalle completo en `ap
   Mood debe usar el token base, nunca el derivado — ver `apps/web/CLAUDE.md` para el detalle completo
   y la corrección aplicada.
 - Sin dependencias nuevas, sin migración, sin endpoint nuevo (extensión de uno existente).
+
+## Tipografías reales por Mood, autohospedadas (Hito 18b, `docs/hitos/18a_fonts_selection.md`, `docs/hitos/18b_fonts_selfhost.md`)
+
+Cierra la "Fase 2" que la sección anterior (Hito 17a) dejaba explícitamente pendiente: el placeholder
+de Geist en Editorial/Artesanal se sustituye por 2 familias reales (**Fraunces** para titulares de
+Editorial, **Space Mono** Bold para titulares y datos de Artesanal), autohospedadas vía
+`next/font/local` — nunca `next/font/google` (`16c` §1.3: no admite carga dinámica por tenant).
+Contemporáneo no cambia (Geist ya era su carácter real, no una aproximación, según `16a`/`18a`).
+Ambas SIL OFL 1.1, con su `OFL.txt` real junto a cada `.woff2` en `apps/web/app/fonts/`. Detalle
+completo en `apps/web/CLAUDE.md`.
+
+- **Dónde se declaran (decisión de arquitectura, no un detalle menor):** `app/(dashboard)/layout.tsx`,
+  nunca `app/layout.tsx` (raíz). `next/font/local` solo descarga un archivo cuando se usa para pintar
+  texto en la página cargada; como `--font-mood-heading` solo existe bajo `[data-mood]`, que a su vez
+  solo existe en el shell del Dashboard (nunca en `<html>`, misma regla de aislamiento que ya protege
+  al Portal público del Hito 17a), declarar las 2 fuentes nuevas en el layout raíz las habría
+  convertido en peso muerto en `/login` y el portal público — verificado y corregido con medición de
+  red real (Playwright, `next dev` y `next start`): antes de mover la declaración, esas 2 superficies
+  descargaban los mismos ~138 KB de fuentes que nunca usan; después, vuelven a su peso de antes de
+  este hito.
+- **Peso medido por Mood** (red real, no estimado): Contemporáneo 51.2 KB (sin cambio), Editorial
+  169.3 KB (+118.1 KB Fraunces), Artesanal 67.5 KB (+16.3 KB Space Mono). Nunca se descargan las 2
+  fuentes nuevas a la vez — solo la del Mood activo del tenant.
+- **Corrección de bug de diseño detectado antes de cablear (`18a` §4.1):** `--font-mood-heading-weight`
+  de Artesanal estaba fijado a `600`, un peso que Space Mono no tiene (solo 400/700) — corregido a
+  `700` en el mismo cambio, evitando negrita sintética.
+- Sin dependencias nuevas (`next/font/local` viene con Next.js), sin migración, sin endpoint nuevo. El
+  eje de color de marca (`getAccessibleBrandColors()`) se verificó sin regresión con 2 colores
+  extremos en los 3 Moods.
+
+## Portal público — split-screen de escritorio ancho (Hito 18c, `docs/hitos/16a_design_blueprint.md`
+§2, `docs/hitos/16b_marketing_cro_review.md`, `docs/hitos/18c_portal_splitscreen.md`)
+
+Evoluciona la Dirección 1 "Recibo" (Hito 12 M5, intacta) exclusivamente en escritorio MUY ancho
+(`min-[1440px]:`, no el "≥1280px" de ejemplo que citaba `16a` §2.1 — ver el razonamiento numérico
+completo en `apps/web/CLAUDE.md`). Nueva pieza de UI en `components/public/portal-cover-panel.tsx`,
+consumida por `app/(public)/[slug]/page.tsx`; ningún componente de la Dirección 1 existente cambia de
+estructura, copy ni lógica (el flujo de 4 pasos, el honeypot y el recibo son literalmente los mismos).
+
+- **Regla de diseño no negociable, verificada con medición real:** la columna del formulario nunca
+  cae por debajo de los 960px que `10a` §3.3 ya usa como contenedor de escritorio — no por una
+  proporción con un mínimo suave, sino porque está FIJADA a exactamente 960px de ancho
+  (`min-[1440px]:w-[960px] min-[1440px]:shrink-0`); el panel de imagen ocupa el resto del viewport.
+- **Degradación en 3 niveles** (nunca un degradado genérico ni un monograma inventado, misma
+  disciplina que el logo de `10a` §3.2): foto real de `Tenant.coverImageUrl` con velo de marca →
+  logo sobre composición tipográfica del nombre (logo nunca escalado por encima de su resolución
+  nativa) → solo composición tipográfica. Todo el panel es `aria-hidden` — el nombre del tenant sigue
+  siendo accesible únicamente como texto real, sin cambios, en la cabecera y el H1.
+- **Bloqueo de datos declarado:** `Tenant.coverImageUrl` existe en el esquema desde Hito 17a y ya es
+  editable desde `/settings`, pero el endpoint público que alimenta el portal
+  (`GET /api/public/tenants/:slug`) todavía no lo expone en su DTO — es una extensión de campo en un
+  endpoint EXISTENTE (no un endpoint nuevo), pero queda fuera de la propiedad de archivos de esta
+  tarea (solo `apps/web/components/public/**`/`apps/web/app/(public)/**`). Hasta que se apruebe y
+  construya esa extensión de `apps/api`, el portal en producción siempre usa el fallback de
+  logo/tipografía — comportamiento seguro por diseño, no un bug pendiente.
+- Sin dependencias nuevas, sin migración, sin endpoint nuevo, sin cambio de terminología de negocio.

@@ -595,3 +595,38 @@ Cero dependencias nuevas, cero migración (usa `Tenant.currencyCode` del Hito 17
   Verificación real contra Postgres con 2 tenants de prueba (uno EUR, uno USD) y comparación manual
   campo a campo con consultas Prisma directas — ver `docs/hitos/17c_finanzas_panel.md` para la salida
   exacta.
+
+## `GET /api/public/tenants/:slug` gana `coverImageUrl` (Hito 18, `hito18-expose-cover-image`, cierra el BLOQUEO declarado en `docs/hitos/18c_portal_splitscreen.md` §5)
+
+Extensión de una línea de tipo + una línea de mapeo en `controllers/public-tenant.controller.ts#PublicTenantDto`/
+`getPublicTenant` — mismo endpoint público ya existente desde Hito 8 Fase 1, **sin endpoint nuevo, sin
+migración, sin dependencia, sin tocar auth/RBAC/honeypot**. `Tenant.coverImageUrl` existe desde Hito 17a
+(`add_tenant_cover_and_currency`) y ya era editable por el `Operator` autenticado vía
+`PATCH /api/tenants/:id/branding`, pero el DTO anónimo de este endpoint nunca lo exponía — así que
+ningún negocio real podía mostrar su foto de portada en el portal público, aunque
+`apps/web/components/public/portal-cover-panel.tsx` (Hito 18c, split-screen de escritorio ancho) ya
+estaba construido para consumirla.
+
+- **Mismo patrón EXACTO que `logoUrl`, ya público**: `coverImageUrl: string | null` mapeado
+  directamente desde `tenant.coverImageUrl`, sin validar el host (la migración original de Hito 17a
+  tampoco lo hizo — validar un host de imagen externo es una decisión de un hito futuro, no algo que
+  este cambio deba implicar solo por exponer la columna en el wire).
+- **`apps/web/types/public.ts#PublicTenantDto.coverImageUrl`** pasó de opcional (`?:`, marcado como
+  "tipo, no dato todavía") a obligatorio (`string | null`, nunca `undefined`) — coincide byte a byte con
+  lo que el backend devuelve ahora: el campo SIEMPRE está presente, `null` explícito cuando el tenant no
+  tiene foto, nunca omitido.
+- **Verificado contra Postgres real** (tenant de prueba `h18-cover-verify`): `GET
+  /api/public/tenants/h18-cover-verify` devuelve `coverImageUrl` como cadena real tras fijarlo con
+  `PATCH /api/tenants/:id/branding`, y como `null` explícito antes de fijarlo — nunca ausente del JSON
+  en ningún caso. `tsc`/`eslint`/`build:server` limpios; los 335 `node:test` del monorepo (api + web)
+  siguen en verde.
+- **Verificado en navegador real** (Chromium/Playwright, ≥1440px, portal público real contra esta misma
+  base de datos): con `coverImageUrl` fijado a una foto real cargable, `PortalCoverPanel` renderiza la
+  foto a pantalla completa con el velo de marca — el camino que Hito 18c solo había podido verificar por
+  inyección SSR (el DTO real aún no lo enviaba) ahora es alcanzable end-to-end en producción. Con
+  `coverImageUrl` en `null`, el fallback tipográfico se sigue renderizando exactamente igual que antes de
+  este cambio — sin regresión.
+- **No tocado**: `public-tenant.controller.ts`'s middleware chain (`resolve-public-tenant.ts`), rate
+  limiting, ningún otro DTO público (`Resource`/`Service`/`Booking`), ni ningún archivo de
+  `apps/web/components/public/**`/`apps/web/app/(public)/**` — `PortalCoverPanel` ya estaba listo desde
+  Hito 18c y no necesitó ningún cambio.
