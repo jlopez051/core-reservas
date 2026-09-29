@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentOperator, getTenantBranding } from "@/lib/api-server";
 import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
+import { parseMood } from "@/lib/mood";
 import { PendingBookingsProvider } from "@/lib/pending-bookings-context";
 import { SessionProvider } from "@/lib/session-context";
 import { TenantScheduleProvider } from "@/lib/tenant-schedule-context";
@@ -28,6 +29,20 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar";
  * `docs/hitos/06_dashboard_skeleton.md`): `hito5-tenant-a`
  * (`admin@hito5-a.example`), whose `primaryColor` was deliberately set to
  * a pale, low-contrast color to prove the correction actually engages.
+ *
+ * Hito 17a adds `data-mood` on the same shell `<div>` the brand `style`
+ * already lives on — resolved server-side, per request, from
+ * `tenant.configJson.mood` (`lib/mood.ts#parseMood`, defaulting to
+ * `"contemporaneo"` for every tenant that never picked one — zero visual
+ * regression). This is the "atributo en el contenedor del dashboard" option
+ * `docs/hitos/16c_dev_technical_feasibility.md` section 1.1 explicitly
+ * allows (as opposed to `<html>`, which would also theme the public portal —
+ * out of scope, `app/(public)/**`/`components/public/**` are untouched by
+ * this hito). The Mood axis (typography/radius/spacing/motion) and the
+ * brand-color axis (`--brand-primary`/`--primary`) are deliberately
+ * independent `style`/`data-*` mechanisms on the SAME element, never
+ * merged — the non-negotiable rule from `16a` §4.2: "el Mood decide la
+ * forma, el Tenant decide siempre el color."
  */
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const operator = await getCurrentOperator();
@@ -37,6 +52,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   const tenant = await getTenantBranding(operator.tenantId);
   const accessible = getAccessibleBrandColors(tenant?.primaryColor ?? "#111111", NEUTRAL_SURFACE_HEX);
+  const mood = parseMood(tenant?.configJson);
 
   const brandStyle: CSSProperties & Record<`--${string}`, string> = {
     "--brand-primary": accessible.brandPrimary,
@@ -53,7 +69,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         {/* Hito 9 (fix calendar range): the Calendario sizes its time grid from
             `Tenant.businessHours`, read off the same response as the branding. */}
         <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
-          <div style={brandStyle} className="flex h-svh w-full">
+          <div data-mood={mood} style={brandStyle} className="flex h-svh w-full">
             <DashboardSidebar
               tenantName={tenant?.name ?? "Core Reservas"}
               logoUrl={tenant?.logoUrl ?? null}

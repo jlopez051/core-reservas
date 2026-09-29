@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createAppColumnHelper, DataTable } from "@/components/ui/data-table";
+import { InitialsAvatar } from "@/components/dashboard/initials-avatar";
 import { apiGet } from "@/lib/api-client";
 import type { UserDto } from "@/types/user";
 import { ClientFormDialog } from "./client-form-dialog";
@@ -28,6 +29,14 @@ import { ClientFormDialog } from "./client-form-dialog";
  * `user.routes.ts`'s own doc comment) — this screen only offers "Editar"
  * (name only; `phoneNumber` is immutable after creation, see
  * `client-form-dialog.tsx`).
+ *
+ * Hotfix (Hito 17, `docs/hitos/17d_hotfix_visual_bugs.md`, FIX 3) — SCOPE
+ * ADJUSTMENT: the founder narrowed `InitialsAvatar` (`16a` §3.2, line 94,
+ * originally called for BOTH `Resource` and `User`) to `/clients` only,
+ * after seeing both in the running app. Reused as-is from
+ * `components/dashboard/initials-avatar.tsx` (`/resources` already had
+ * it; not duplicated), rendered inside the "Nombre" column's own `cell`
+ * so avatar+name sit in the same `DataTable` cell.
  */
 const columnHelper = createAppColumnHelper<UserDto>();
 
@@ -83,7 +92,15 @@ export default function ClientsPage() {
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor("name", { header: "Nombre" }),
+      columnHelper.accessor("name", {
+        header: "Nombre",
+        cell: (info) => (
+          <div className="flex items-center gap-3">
+            <InitialsAvatar name={info.getValue()} />
+            <span className="truncate">{info.getValue()}</span>
+          </div>
+        ),
+      }),
       columnHelper.accessor("phoneNumber", { header: "Teléfono" }),
       columnHelper.display({
         id: "actions",

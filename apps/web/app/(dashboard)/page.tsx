@@ -16,6 +16,7 @@ import {
   isSameCalendarDay,
   BOOKING_STATUS_LABELS,
 } from "@/lib/booking-lookups";
+import { cn } from "@/lib/utils";
 import { usePendingBookings } from "@/lib/pending-bookings-context";
 import type {
   BookingDto,
@@ -333,20 +334,31 @@ function DashboardHome() {
         <p className="text-sm text-ink-muted">Cargando…</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          {/* Bento Box (Hito 17a, `docs/hitos/16a_design_blueprint.md` §3): the 3
+              KPIs are no longer 3 identical rectangles — "Pendientes" is the
+              HERO cell (2x2), because it is the one that requires a human
+              action, per §3.1's own example ("la más urgente para el negocio
+              (probablemente 'Pendientes', porque requiere una acción
+              humana)"). "Reservas"/"Ingresos" are secondary cells stacked
+              beside it. Single column on narrow screens (no bento at
+              320-639px: 3 cells racing for hierarchy on a 320px-wide screen
+              is noise, not signal — same call `10a` made for the portal). */}
+          <div className="grid grid-cols-1 gap-[var(--space-sm)] sm:grid-cols-3 sm:grid-rows-2">
+            <KpiCard
+              label={isSelectedDateToday ? "Pendientes de hoy" : "Pendientes de este día"}
+              value={String(kpis.pendingConfirmationCount)}
+              tone="hero"
+              className="sm:col-span-2 sm:row-span-2"
+            />
             <KpiCard
               label={isSelectedDateToday ? "Reservas de hoy" : "Reservas del día"}
               value={String(kpis.todayBookingsCount)}
+              tone="secondary"
             />
             <KpiCard
               label={isSelectedDateToday ? "Ingresos proyectados hoy" : "Ingresos proyectados del día"}
               value={kpis.projectedRevenueToday.toFixed(2)}
-            />
-            {/* Renamed in Hito 9 (`09a` section 7): the sidebar badge is now the
-                tenant-wide count, so this day-scoped card must say so. */}
-            <KpiCard
-              label={isSelectedDateToday ? "Pendientes de hoy" : "Pendientes de este día"}
-              value={String(kpis.pendingConfirmationCount)}
+              tone="secondary"
             />
           </div>
 
@@ -386,11 +398,71 @@ function DashboardHome() {
   );
 }
 
-function KpiCard({ label, value }: { label: string; value: string }) {
+/**
+ * Bento cell (Hito 17a, `16a` §3.1: "el tamaño de cada celda de la rejilla
+ * es una afirmación de importancia relativa"). `tone="hero"` gets a bigger
+ * number, more internal padding (`--space-lg`) and the Mood's heading
+ * typeface/weight/tracking/case (`--font-mood-heading-*`, `app/globals.css`)
+ * — the ONE piece of the dashboard that visibly "speaks" the Mood's
+ * character. `tone="secondary"` stays close to the pre-existing look
+ * (smaller number, `--space-md` padding) — deliberately not identical to
+ * `hero`, that would just be the old "3 equal rectangles" problem again.
+ * Explicitly NOT `backdrop-filter`/glassmorphism (`16a` §3.3: permanent
+ * panels never get glass — contrast against an arbitrary tenant brand color
+ * can't be guaranteed in build time). Hover/focus use ONLY `transform`
+ * (`scale`) — never `width`/`height`/`padding` — per the performance limits
+ * in `docs/hitos/16c_dev_technical_feasibility.md` §3.1 (no layout/reflow
+ * animation). `motion-reduce:` disables the transform transition entirely,
+ * same Tailwind-variant pattern already used in
+ * `components/public/portal-header.tsx` (Hito 12 M5) — extended here to the
+ * Dashboard, not duplicated with a second mechanism.
+ */
+function KpiCard({
+  label,
+  value,
+  tone = "secondary",
+  className,
+}: {
+  label: string;
+  value: string;
+  tone?: "hero" | "secondary";
+  className?: string;
+}) {
+  const isHero = tone === "hero";
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
+    <div
+      className={cn(
+        "flex flex-col justify-center rounded-lg border border-border bg-card outline-none",
+        "transition-transform duration-[var(--motion-duration-hover)] ease-[var(--motion-ease-base)]",
+        "hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        isHero ? "p-[var(--space-lg)]" : "p-[var(--space-md)]",
+        className,
+      )}
+      data-tone={tone}
+    >
+      <p
+        className={cn(
+          "font-medium tracking-wide text-ink-muted uppercase",
+          isHero ? "text-sm" : "text-xs",
+        )}
+      >
+        {label}
+      </p>
+      <p
+        className={cn("mt-1 tabular-nums text-ink", isHero ? "text-4xl" : "text-2xl")}
+        style={
+          isHero
+            ? {
+                fontFamily: "var(--font-mood-heading)",
+                fontWeight: "var(--font-mood-heading-weight)",
+                letterSpacing: "var(--font-mood-heading-tracking)",
+              }
+            : undefined
+        }
+      >
+        {value}
+      </p>
     </div>
   );
 }

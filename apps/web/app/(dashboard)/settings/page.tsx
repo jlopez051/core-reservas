@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { apiGet, apiPatch, isApiRequestError } from "@/lib/api-client";
 import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
+import { cn } from "@/lib/utils";
+import { MOOD_LABELS, MOOD_VALUES, parseMood, type Mood } from "@/lib/mood";
 import { useSession } from "@/lib/session-context";
 import type { TenantBrandingDto } from "@/types/tenant";
 
@@ -72,12 +75,22 @@ function isValidUrlOrEmpty(value: string): boolean {
 
 const settingsFormSchema = z.object({
   logoUrl: z.string().refine(isValidUrlOrEmpty, { message: "El logo debe ser una URL válida, o déjalo vacío." }),
+  // Hito 17a: same nullable/unvalidated-host pattern as `logoUrl` above — the
+  // backend already accepts this field (`updateTenantBrandingSchema`, Hito
+  // 17), only the UI to set it was out of scope until now.
+  coverImageUrl: z
+    .string()
+    .refine(isValidUrlOrEmpty, { message: "La imagen de portada debe ser una URL válida, o déjala vacía." }),
   primaryColor: z.string().refine((value) => HEX_COLOR_PATTERN.test(value), {
     message: "El color primario debe ser un hex válido (ej. #1a2b3c).",
   }),
   secondaryColor: z.string().refine((value) => HEX_COLOR_PATTERN.test(value), {
     message: "El color secundario debe ser un hex válido (ej. #1a2b3c).",
   }),
+  // `z.enum` mirrors the backend's `updateTenantBrandingSchema#mood` exactly
+  // (`apps/api/src/schemas/tenant.schema.ts`) — a small closed list, not an
+  // open format, so no separate predicate function is needed on this side.
+  mood: z.enum(MOOD_VALUES),
 });
 
 type SettingsFormValues = z.infer<typeof settingsFormSchema>;
@@ -85,6 +98,7 @@ type SettingsFormValues = z.infer<typeof settingsFormSchema>;
 export default function SettingsPage() {
   const { tenantId } = useSession();
   const isAdmin = useCan("TENANT_ADMIN");
+  const router = useRouter();
 
   const [tenant, setTenant] = useState<TenantBrandingDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -124,22 +138,32 @@ export default function SettingsPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useZodForm(settingsFormSchema, {
-    defaultValues: { logoUrl: "", primaryColor: "#000000", secondaryColor: "#000000" },
+    defaultValues: {
+      logoUrl: "",
+      coverImageUrl: "",
+      primaryColor: "#000000",
+      secondaryColor: "#000000",
+      mood: "contemporaneo",
+    },
   });
 
   useEffect(() => {
     if (tenant) {
       reset({
         logoUrl: tenant.logoUrl ?? "",
+        coverImageUrl: tenant.coverImageUrl ?? "",
         primaryColor: tenant.primaryColor,
         secondaryColor: tenant.secondaryColor,
+        mood: parseMood(tenant.configJson),
       });
     }
   }, [tenant, reset]);
 
   const watchedLogoUrl = watch("logoUrl");
+  const watchedCoverImageUrl = watch("coverImageUrl");
   const watchedPrimaryColor = watch("primaryColor");
   const watchedSecondaryColor = watch("secondaryColor");
+  const watchedMood = watch("mood");
 
   /**
    * Live preview (task brief): re-derives the SAME WCAG-accessible pair
@@ -177,12 +201,32 @@ export default function SettingsPage() {
     try {
       const saved = await apiPatch<TenantBrandingDto>(`/api/tenants/${tenantId}/branding`, {
         logoUrl: values.logoUrl.trim().length > 0 ? values.logoUrl : null,
+        coverImageUrl: values.coverImageUrl.trim().length > 0 ? values.coverImageUrl : null,
         primaryColor: values.primaryColor,
         secondaryColor: values.secondaryColor,
+        mood: values.mood,
       });
       setTenant(saved);
-      reset({ logoUrl: saved.logoUrl ?? "", primaryColor: saved.primaryColor, secondaryColor: saved.secondaryColor });
+      reset({
+        logoUrl: saved.logoUrl ?? "",
+        coverImageUrl: saved.coverImageUrl ?? "",
+        primaryColor: saved.primaryColor,
+        secondaryColor: saved.secondaryColor,
+        mood: parseMood(saved.configJson),
+      });
       setSaveSuccess(true);
+      // Hotfix (`docs/hitos/17d_hotfix_visual_bugs.md`, FIX 1): this PATCH
+      // saves logo/cover/colors/mood correctly, but `app/(dashboard)/layout.tsx`
+      // (the Server Component that reads `tenant.configJson.mood` and the
+      // brand colors on every request) only re-runs on navigation/refresh —
+      // Next.js does NOT know this client-side mutation invalidated it.
+      // Without this call, the save is real (confirmed in the DB) but every
+      // OTHER part of the dashboard shell (sidebar logo, `data-mood`,
+      // `--brand-primary`) keeps showing the stale value until a manual F5.
+      // `router.refresh()` re-fetches the current route's Server Components
+      // (this layout included) with the new data, in place, no full reload —
+      // it covers ALL branding fields saved here in one call, not just Mood.
+      router.refresh();
     } catch (err) {
       setError("primaryColor", {
         type: "server",
@@ -248,6 +292,44 @@ export default function SettingsPage() {
               )}
             </div>
 
+            <div className="space-y-1">
+              <label htmlFor="settings-cover" className="text-sm font-medium text-ink">
+                Imagen de portada (URL)
+              </label>
+              <input
+                id="settings-cover"
+                type="text"
+                placeholder="https://…"
+                disabled={!isAdmin}
+                className={inputClassName}
+                {...register("coverImageUrl")}
+              />
+              {errors.coverImageUrl && (
+                <p role="alert" className="text-xs text-status-cancelled">
+                  {errors.coverImageUrl.message}
+                </p>
+              )}
+              {watchedCoverImageUrl.trim().length > 0 && !errors.coverImageUrl && (
+                // Same rationale as the logo preview above: arbitrary external
+                // tenant-supplied URL, no next/image remote-pattern allowlist.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={watchedCoverImageUrl}
+                  alt="Vista previa de la imagen de portada"
+                  className="h-24 w-full rounded border border-border object-cover"
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                  }}
+                  onLoad={(event) => {
+                    event.currentTarget.style.display = "";
+                  }}
+                />
+              )}
+              <p className="text-xs text-ink-muted">
+                Aún no se usa en el portal público de reservas — se guarda para uso futuro.
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label htmlFor="settings-primary" className="text-sm font-medium text-ink">
@@ -273,7 +355,13 @@ export default function SettingsPage() {
                   />
                 </div>
                 {errors.primaryColor && (
-                  <p role="alert" className="text-xs text-status-cancelled">
+                  // `tactile-error-shake` (`16a` §5.2 "Error"): appears with
+                  // NO entrance animation (the message is what matters, seen
+                  // immediately) plus a single ≤4px shake — this field also
+                  // surfaces the `PATCH` server error (see `onValid`'s catch
+                  // block), so a rejected save reads as clearly different
+                  // from silence, without a blocking dialog.
+                  <p role="alert" className="tactile-error-shake text-xs text-status-cancelled">
                     {errors.primaryColor.message}
                   </p>
                 )}
@@ -314,6 +402,14 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          <MoodSelector
+            value={watchedMood}
+            onChange={(mood) => setValue("mood", mood, { shouldValidate: true, shouldDirty: true })}
+            disabled={!isAdmin}
+            brandPrimary={preview?.brandPrimary ?? watchedPrimaryColor}
+            brandOnPrimary={preview?.brandOnPrimary ?? "#ffffff"}
+          />
+
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="mb-3 text-sm font-medium text-ink">
               Vista previa {!isAdmin && <span className="text-ink-muted">(valores actuales)</span>}
@@ -340,7 +436,7 @@ export default function SettingsPage() {
           </div>
 
           {saveSuccess && (
-            <p role="status" className="text-sm text-status-confirmed-foreground">
+            <p role="status" className="tactile-success text-sm text-status-confirmed-foreground">
               Cambios guardados.
             </p>
           )}
@@ -360,3 +456,107 @@ export default function SettingsPage() {
 
 const inputClassName =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+
+/**
+ * Mood selector (Hito 17a, `16a` §4.3: "el tenant elige un Mood de una lista
+ * de 3 con nombre y una vista previa en vivo con SU PROPIO color de marca ya
+ * inyectado — nunca una vista previa genérica"). Implemented as a
+ * `role="radiogroup"` of 3 buttons, each with `data-mood={value}` on its own
+ * preview box — this is the REAL token engine from `app/globals.css`
+ * (`[data-mood="..."]`), scoped to just that box, not a hand-drawn mockup —
+ * so the radius/spacing/typography shown are the exact values that Mood
+ * will apply, honestly, the same "no fake it" discipline `10a`'s decision
+ * prototype already established for color contrast. `brandPrimary`/
+ * `brandOnPrimary` come from the SAME live preview computation the color
+ * section above already derives (`getAccessibleBrandColors`), never a fake
+ * placeholder swatch. Labels/descriptions from `lib/mood.ts#MOOD_LABELS` are
+ * deliberately business-agnostic (root `CLAUDE.md` §2 / `16` §5: the
+ * sector→Mood mapping from the design blueprint must never leak here).
+ */
+function MoodSelector({
+  value,
+  onChange,
+  disabled,
+  brandPrimary,
+  brandOnPrimary,
+}: {
+  value: Mood;
+  onChange: (mood: Mood) => void;
+  disabled: boolean;
+  brandPrimary: string;
+  brandOnPrimary: string;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <p className="mb-1 text-sm font-medium text-ink">Estilo del panel (Mood)</p>
+      <p className="mb-3 text-xs text-ink-muted">
+        Cambia la forma (radios, espaciado, tipografía y movimiento) del panel de administración. El color
+        de marca no cambia.
+      </p>
+      <div role="radiogroup" aria-label="Estilo del panel" className="grid gap-3 sm:grid-cols-3">
+        {MOOD_VALUES.map((mood) => {
+          const isSelected = mood === value;
+          const { name, description } = MOOD_LABELS[mood];
+          return (
+            <button
+              key={mood}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              disabled={disabled}
+              onClick={() => onChange(mood)}
+              className={cn(
+                "flex flex-col items-start gap-2 rounded-lg border-2 p-3 text-left outline-none transition-colors",
+                `duration-[var(--motion-duration-hover)]`,
+                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+                isSelected ? "border-ring bg-accent" : "border-border hover:border-ring/60",
+              )}
+            >
+              {/* The live token preview: `data-mood` here re-triggers the exact
+                  `[data-mood="..."]` block in `app/globals.css`, scoped to this
+                  box only (custom properties cascade, they don't leak upward).
+                  Uses `var(--radius)` DIRECTLY, never `var(--radius-lg)` — a
+                  real bug found in browser verification (see
+                  `docs/hitos/17b_moods_engine_dashboard.md`): `--radius-lg`
+                  (an `@theme inline` token) is substituted ONCE at `:root` and
+                  every descendant inherits that frozen value, so redeclaring
+                  `--radius` under `[data-mood]` never changes what
+                  `--radius-lg` resolves to here. Tailwind's OWN `rounded-lg`
+                  utility class is unaffected (it compiles straight to
+                  `border-radius: var(--radius)`) — only hand-written
+                  `var(--radius-lg)` falls into this trap. */}
+              <div
+                data-mood={mood}
+                className="flex h-16 w-full items-center justify-center border border-border-strong bg-surface"
+                style={{ borderRadius: "var(--radius)" }}
+                aria-hidden="true"
+              >
+                <span
+                  className="px-3 py-1 text-xs"
+                  style={{
+                    borderRadius:
+                      mood === "artesanal"
+                        ? "var(--radius-corner-accent) var(--radius) var(--radius) var(--radius)"
+                        : "var(--radius)",
+                    background: brandPrimary,
+                    color: brandOnPrimary,
+                    fontFamily: "var(--font-mood-heading)",
+                    fontWeight: "var(--font-mood-heading-weight)",
+                    letterSpacing: "var(--font-mood-heading-tracking)",
+                    textTransform: "var(--font-mood-heading-transform)" as CSSProperties["textTransform"],
+                  }}
+                >
+                  Reservas
+                </span>
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-ink">{name}</p>
+                <p className="text-xs text-ink-muted">{description}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

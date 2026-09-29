@@ -319,6 +319,13 @@ riesgos residuales y verificación: `docs/hitos/12b_m2_prepilot_hardening.md` y 
   `configJson Json? @default("{}")` — configuración/copys personalizables por
   tenant sin tocar el esquema (ver Hito 1 closeout, punto 4, donde se postergó
   explícitamente a Hito 2).
+- **Hito 17** (gate 4.1 aprobado, `docs/hitos/17a_tenant_schema_migration.md`):
+  migración aditiva `add_tenant_cover_and_currency` — `Tenant.coverImageUrl
+  String?` (mismo patrón que `logoUrl`, sin validar host) y
+  `Tenant.currencyCode String @default("EUR")` (ISO 4217, formato validado con
+  `isValidCurrencyCode`, no una lista real de monedas). Desbloquea, como
+  trabajo futuro NO implementado en este hito, el selector de Mood/Dashboard y
+  el panel de Finanzas (`16d_finanzas_analytics_spec.md`).
 - **Decisión de versión:** Prisma está fijado en `6.19.3` (CLI y `@prisma/client`),
   no en la última disponible (`7.x`/`8.x`). Prisma 7 elimina el campo
   `datasource.url` del schema y exige mover la conexión a `prisma.config.ts` con
@@ -464,3 +471,62 @@ el único chequeo real sigue siendo el `POST` en sí (`409`/`400 OUTSIDE_BUSINES
   tope, último día permitido, día siguiente al tope deshabilitado en la UI, `400 BOOKING_TOO_FAR_AHEAD` real (cliente
   deliberadamente desincronizado) y `400 OUTSIDE_BUSINESS_HOURS` real (domingo cerrado, vía intercepción de la petición ya
   que la UI nunca ofrece ese día) con el copy firmado renderizado en ambos casos.
+
+## Panel "Finanzas" (Hito 17b, `docs/hitos/16d_finanzas_analytics_spec.md`, `docs/hitos/17c_finanzas_panel.md`)
+
+Analítica del negocio del propio `Tenant` (no de Core Reservas como empresa), dentro del Dashboard
+del `Operator`. Detalle completo de fórmulas y verificación en `apps/api/CLAUDE.md`/
+`apps/web/CLAUDE.md` (secciones dedicadas) y `docs/hitos/17c_finanzas_panel.md`; resumen
+arquitectónico aquí.
+
+- **Un endpoint nuevo, autenticado, no público:** `GET /api/analytics/finance`
+  (`apps/api/src/routes/finance-analytics.routes.ts`), detrás del mismo `authenticate`+`authorize`
+  que el resto de `/api/*` con sesión de `Operator` — no dispara el gate de endpoints públicos de la
+  constitución raíz. Sirve las 4 métricas de `16d` en un solo payload (proyección de ingresos,
+  matriz de ingreso generado por servicio, recurrencia de clientes, alertas de churn de cliente y de
+  negocio) en vez de 4 rutas separadas, porque comparten fuente de datos y auth.
+- **Capas nuevas, mismo split de Clean Architecture que el resto de `apps/api`:**
+  `repositories/finance-analytics.repository.ts` → `validation/finance-analytics.rules.ts` (capa
+  PURA, testeada con `node:test`, sin Prisma/HTTP — mismo patrón "regla pura + test" que
+  `booking.rules.ts`) → `services/finance-analytics.service.ts` → `controllers/finance-analytics.controller.ts`.
+  El cálculo de las 4 fórmulas ocurre enteramente en el backend; el cliente nunca recibe `Booking`s
+  crudos para agregarlos él mismo.
+- **Nueva ruta de frontend `apps/web/app/(dashboard)/finanzas/`** (`page.tsx` + `finanzas-cards.tsx`),
+  solo lectura, patrón Bento (`docs/hitos/16a_design_blueprint.md` §3: tamaño de celda = jerarquía,
+  sin glassmorphism permanente). Usa `Tenant.currencyCode` (Hito 17a) para formatear cualquier cifra
+  monetaria vía `Intl.NumberFormat` — antes de esta pieza, la única cifra monetaria del dashboard se
+  mostraba sin símbolo de moneda (el número en sí, `Service.price`, ya existía desde mucho antes).
+- **Riesgo heredado, documentado explícitamente y sin mitigación en este esquema:** las 4 métricas
+  dependen de `Booking.status`, que el propio `Tenant` controla sin verificación externa (mismo
+  riesgo que `docs/hitos/15b_precios_monetizacion.md` ya documentó para el modelo de comisión) — un
+  negocio que deja de marcar reservas `COMPLETED` sesga su propia analítica sin que el sistema pueda
+  detectarlo.
+- Sin migración nueva, sin dependencia nueva, sin cambio al modelo de datos más allá del ya aprobado
+  en Hito 17a (`Tenant.coverImageUrl`/`currencyCode`).
+
+## Motor de Moods + Bento Box del Dashboard (Hito 17a, `docs/hitos/16a_design_blueprint.md` §4,
+`docs/hitos/16c_dev_technical_feasibility.md`, `docs/hitos/17b_moods_engine_dashboard.md`)
+
+Capa de personalización visual del Dashboard, ortogonal al color de marca por `Tenant`
+(`getAccessibleBrandColors()`, sin cambios): un `Tenant` elige uno de 3 "Moods"
+(`contemporaneo`/`editorial`/`artesanal`) que cambia carácter tipográfico, radios, espaciado y
+movimiento — **nunca el color, nunca fuentes nuevas** (restricción explícita de esta fase; Fase 2
+futura del founder es autohospedar tipografías reales). Detalle completo en `apps/web/CLAUDE.md`.
+
+- **Arquitectura:** atributo `data-mood` en el `<div>` shell de `app/(dashboard)/layout.tsx`
+  (deliberadamente NO en `<html>`, para no tocar el Portal público) + custom properties CSS bajo
+  `[data-mood="..."]` en `app/globals.css` — mismo modelo `@theme inline` de Tailwind v4 que ya
+  gobierna `--radius`, así que redefinir `--radius`/tipografía/espaciado/movimiento por Mood no toca
+  ninguna clase Tailwind existente. `mood` vive en `Tenant.configJson.mood` (sin migración, extensión
+  de `PATCH /api/tenants/:id/branding` con Zod), leído server-side con `apps/web/lib/mood.ts#parseMood`
+  (nunca confía en el `Json` de Prisma sin validar).
+- **Bento Box:** el patrón "el tamaño de la celda es la jerarquía" (`16a` §3) se aplicó pantalla por
+  pantalla, no de forma uniforme — panel principal (KPIs con una celda hero), `/resources` (tarjetas
+  con avatar de iniciales, sustituyendo `DataTable`), `/services` (se MANTUVO `DataTable`: sus 2
+  columnas numéricas se benefician de la alineación tabular, decisión documentada en `17b`).
+- **Hallazgo técnico real** (no solo teórico): los tokens DERIVADOS de `@theme inline`
+  (`--radius-lg`, etc.) se congelan en `:root` y no vuelven a resolverse por Mood en un descendiente —
+  solo el token BASE (`--radius`) cascada con normalidad. Cualquier CSS/estilo nuevo que dependa del
+  Mood debe usar el token base, nunca el derivado — ver `apps/web/CLAUDE.md` para el detalle completo
+  y la corrección aplicada.
+- Sin dependencias nuevas, sin migración, sin endpoint nuevo (extensión de uno existente).

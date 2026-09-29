@@ -59,10 +59,12 @@ export async function updateTenant(req: Request, res: Response<ApiSuccessRespons
 }
 
 /**
- * PATCH /api/tenants/:id/branding — Hito 7, Tanda 3, Fase 6. Lets a
- * `TENANT_ADMIN` self-serve edit their OWN tenant's visual branding
- * (`logoUrl`/`primaryColor`/`secondaryColor` ONLY — `updateTenantBrandingSchema`
- * is `.strict()` and rejects anything else with `400`, see
+ * PATCH /api/tenants/:id/branding — Hito 7, Tanda 3, Fase 6; extended in
+ * Hito 17 (gate 4.1 approved) to also accept `coverImageUrl`/
+ * `currencyCode`. Lets a `TENANT_ADMIN` self-serve edit their OWN tenant's
+ * visual branding + currency (`logoUrl`/`coverImageUrl`/`primaryColor`/
+ * `secondaryColor`/`currencyCode` ONLY — `updateTenantBrandingSchema` is
+ * `.strict()` and rejects anything else with `400`, see
  * `tenant.schema.ts`). `:id` must match the caller's own
  * `req.auth.tenantId`, otherwise `404` — EXACT same "don't leak
  * cross-tenant existence, never 403" pattern `getTenantById` already uses

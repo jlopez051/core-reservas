@@ -29,12 +29,13 @@ import { createTenantSchema, updateTenantBrandingSchema, updateTenantSchema } fr
  *   — any authenticated Operator may read their OWN tenant's details (see
  *   `tenant.controller.ts#getTenantById`'s `req.auth.tenantId` check),
  *   which has nothing to do with platform management.
- * - `PATCH /api/tenants/:id/branding` (Hito 7, Tanda 3, Fase 6) is a
- *   THIRD, separate mechanism: `authenticate` + `authorize('TENANT_ADMIN')`
- *   (Operator/JWT auth, like `GET /api/tenants/:id`, never `platformAuth`)
- *   lets a `TENANT_ADMIN` self-serve edit their OWN tenant's visual
- *   branding (`logoUrl`/`primaryColor`/`secondaryColor` ONLY — see
- *   `updateTenantBrandingSchema`). This is a NEW route, distinct from
+ * - `PATCH /api/tenants/:id/branding` (Hito 7, Tanda 3, Fase 6; extended in
+ *   Hito 17, gate 4.1 approved) is a THIRD, separate mechanism:
+ *   `authenticate` + `authorize('TENANT_ADMIN')` (Operator/JWT auth, like
+ *   `GET /api/tenants/:id`, never `platformAuth`) lets a `TENANT_ADMIN`
+ *   self-serve edit their OWN tenant's visual branding (`logoUrl`/
+ *   `coverImageUrl`/`primaryColor`/`secondaryColor`/`currencyCode` ONLY —
+ *   see `updateTenantBrandingSchema`). This is a NEW route, distinct from
  *   `PATCH /api/tenants/:id` above — that existing platform-managed route
  *   is untouched by this addition, same middleware chain and behavior as
  *   before.

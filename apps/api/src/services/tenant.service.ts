@@ -1,7 +1,14 @@
 import type { Prisma, Tenant } from "@prisma/client";
 import { tenantRepository, type TenantCreateData, type TenantUpdateData } from "../repositories/tenant.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
-import { isReservedSlug, isUrlSafeSlug, isValidBusinessHoursShape, isValidHexColor } from "../validation/tenant.rules";
+import {
+  isReservedSlug,
+  isUrlSafeSlug,
+  isValidBusinessHoursShape,
+  isValidCurrencyCode,
+  isValidHexColor,
+  isValidMood,
+} from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 
 /**
@@ -94,14 +101,26 @@ export const tenantService = {
 
   /**
    * Hito 7, Tanda 3, Fase 6 — persists ONLY `logoUrl`/`primaryColor`/
-   * `secondaryColor` for a tenant. Scoped, narrower sibling of
-   * `updateTenant` above (not a call to it): re-validates just the 2
-   * format rules relevant to these 3 fields (`isValidHexColor`, same as
-   * `assertValidTenantFields` uses for `updateTenant`) — defense in depth
-   * for any future non-HTTP caller, same rationale as every other method
-   * here. The caller (`tenant.controller.ts#updateTenantBranding`) has
-   * already verified `id` is the acting `TENANT_ADMIN`'s own tenant before
-   * this ever runs.
+   * `secondaryColor` for a tenant; extended in Hito 17 (gate 4.1 approved)
+   * to also accept `coverImageUrl`/`currencyCode`, and in Hito 17a to also
+   * accept `mood`. Scoped, narrower sibling of `updateTenant` above (not a
+   * call to it): re-validates just the format rules relevant to these
+   * fields (`isValidHexColor`/`isValidCurrencyCode`/`isValidMood`, same as
+   * `assertValidTenantFields` would use for `updateTenant`) — defense in
+   * depth for any future non-HTTP caller, same rationale as every other
+   * method here. `coverImageUrl` needs no extra rule beyond the Zod
+   * `.url()` check already applied at the HTTP boundary (same as
+   * `logoUrl`, never re-validated here either). The caller
+   * (`tenant.controller.ts#updateTenantBranding`) has already verified
+   * `id` is the acting `TENANT_ADMIN`'s own tenant before this ever runs.
+   *
+   * `mood` is NOT a real `Tenant` column (`docs/hitos/16c_dev_technical_feasibility.md`
+   * section 2: it lives inside `Tenant.configJson.mood`, chosen precisely to
+   * avoid a migration). This is the ONLY place that writes it: reads the
+   * tenant's CURRENT `configJson` (defensively narrowed — Prisma types it
+   * `Prisma.JsonValue | null`, never trusted) and spreads `mood` into a
+   * COPY of it, so any other key a future feature stores in `configJson`
+   * survives this write untouched.
    */
   async updateTenantBranding(id: string, input: UpdateTenantBrandingInput): Promise<Tenant> {
     const current = await tenantRepository.findById(id);
@@ -115,16 +134,40 @@ export const tenantService = {
     if (input.secondaryColor !== undefined && !isValidHexColor(input.secondaryColor)) {
       throw new ValidationError("secondaryColor must be a valid hex color (e.g. '#1a2b3c').");
     }
+    if (input.currencyCode !== undefined && !isValidCurrencyCode(input.currencyCode)) {
+      throw new ValidationError("currencyCode must be a 3-letter uppercase ISO 4217 code (e.g. 'EUR').");
+    }
+    if (input.mood !== undefined && !isValidMood(input.mood)) {
+      throw new ValidationError("mood must be one of 'contemporaneo', 'editorial', 'artesanal'.");
+    }
 
     const data: TenantUpdateData = {
       ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl } : {}),
+      ...(input.coverImageUrl !== undefined ? { coverImageUrl: input.coverImageUrl } : {}),
       ...(input.primaryColor !== undefined ? { primaryColor: input.primaryColor } : {}),
       ...(input.secondaryColor !== undefined ? { secondaryColor: input.secondaryColor } : {}),
+      ...(input.currencyCode !== undefined ? { currencyCode: input.currencyCode } : {}),
+      ...(input.mood !== undefined
+        ? { configJson: mergeMoodIntoConfigJson(current.configJson, input.mood) }
+        : {}),
     };
 
     return tenantRepository.update(id, data);
   },
 };
+
+/** Narrows `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted) to
+ * a plain object so `mood` can be spread into a COPY without clobbering any
+ * other key. A non-object `configJson` (should never happen — the column
+ * defaults to `"{}"` — but Prisma's type doesn't guarantee it) is treated
+ * as empty rather than thrown away silently in a confusing way. */
+function mergeMoodIntoConfigJson(configJson: Prisma.JsonValue | null, mood: string): Prisma.InputJsonValue {
+  const currentObject =
+    configJson !== null && typeof configJson === "object" && !Array.isArray(configJson)
+      ? (configJson as Record<string, Prisma.JsonValue>)
+      : {};
+  return { ...currentObject, mood } as Prisma.InputJsonValue;
+}
 
 /** Re-validates the format-level business rules (slug/hex/businessHours)
  * for whichever fields are present on the input. Throws

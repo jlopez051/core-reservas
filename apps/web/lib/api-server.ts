@@ -61,6 +61,13 @@ export interface TenantBrandingInfo {
   businessHours: unknown;
   /** `Tenant.timezone` (IANA): the clock `businessHours` is expressed in (Hito 9 fix, `09h`). */
   timezone: string;
+  /** Prisma `Json | null`, hence `unknown` — same rule as `businessHours`
+   * above. `app/(dashboard)/layout.tsx` reads `configJson.mood` off this
+   * (Hito 17a, `lib/mood.ts#parseMood`) to set `data-mood` on the dashboard
+   * shell server-side, so the Mood is present in the very first HTML byte
+   * (no flash-of-wrong-Mood, same discipline `getAccessibleBrandColors`
+   * already applies to the brand color). */
+  configJson: unknown;
 }
 
 /**

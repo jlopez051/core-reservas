@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { createAppColumnHelper, DataTable } from "@/components/ui/data-table";
 import { RoleGate } from "@/components/auth/role-gate";
 import { apiDelete, apiGet, isApiRequestError } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import type { ResourceDto } from "@/types/resource";
 import { ResourceFormDialog } from "./resource-form-dialog";
 
@@ -12,7 +12,7 @@ import { ResourceFormDialog } from "./resource-form-dialog";
  * `/resources` (Fase 1) — lists the tenant's `Resource`s (personal/sala
  * reservable), scoped server-side to the authenticated Operator's
  * `tenantId` (never sent by the client, see `resource.controller.ts`).
- * `TENANT_STAFF` sees the same table; only mutation controls
+ * `TENANT_STAFF` sees the same grid; only mutation controls
  * (create/edit/deactivate) are gated by `<RoleGate allow={["TENANT_ADMIN"]}>`
  * — UX only, `apps/api`'s `authorize()` is the real enforcement.
  *
@@ -27,12 +27,35 @@ import { ResourceFormDialog } from "./resource-form-dialog";
  * /api/resources` only ever returns ACTIVE resources. A deactivated
  * resource therefore disappears from `GET /api/resources` immediately,
  * even though its row still exists — so this screen removes it from the
- * visible table right after a successful "Desactivar" (`upsertLocal`
+ * visible grid right after a successful "Desactivar" (`upsertLocal`
  * would be wrong here: it would keep showing a row a fresh page load
  * would never return). This is the "según el filtro esperado" the task
  * brief's verification step calls out.
+ *
+ * Hito 17a — DataTable replaced by a Bento card grid (decision documented
+ * in `docs/hitos/17b_moods_engine_dashboard.md` "Decisiones por pantalla").
+ * `Resource` is a single-column, name-only, small-cardinality entity
+ * (`16a` §3.2: "la mayoría de tenants de un SaaS de reservas tiene <20
+ * recursos") with no tabular data worth aligning (no numbers, no
+ * multi-column comparison) — exactly the case `16a` calls out as NOT
+ * needing a table: a row here was already "the most neutral structure
+ * possible, zero visual curation" per the design blueprint's own critique
+ * of this screen (`16a` §1.2). `MAX_ANIMATED_CARDS` still caps the hover
+ * animation on an unusually large resource list (`16c`'s performance
+ * limits: no animated entrance for >30-40 visible cards) and gives
+ * "Desactivar" more room to read as a deliberate, separate action instead
+ * of a cramped table cell.
+ *
+ * Hotfix (Hito 17, `docs/hitos/17d_hotfix_visual_bugs.md`, FIX 3) — SCOPE
+ * ADJUSTMENT, not a bug fix: `17a`/`16a` §3.2 (line 94) DID call for an
+ * `InitialsAvatar` on both `Resource` and `User` cards, and this screen
+ * implemented that faithfully. The founder later narrowed the scope
+ * himself, after seeing both in the running app, to avatars ONLY on
+ * `/clients` — plain name here. `InitialsAvatar` was removed from this
+ * file (not deleted from the codebase: `components/dashboard/initials-avatar.tsx`
+ * is reused as-is by `app/(dashboard)/clients/page.tsx`).
  */
-const columnHelper = createAppColumnHelper<ResourceDto>();
+const MAX_ANIMATED_CARDS = 40;
 
 export default function ResourcesPage() {
   const [resources, setResources] = useState<ResourceDto[]>([]);
@@ -102,29 +125,6 @@ export default function ResourcesPage() {
     }
   }, []);
 
-  const columns = useMemo(
-    () => [
-      columnHelper.accessor("name", { header: "Nombre" }),
-      columnHelper.display({
-        id: "actions",
-        header: "Acciones",
-        cell: ({ row }) => (
-          <RoleGate allow={["TENANT_ADMIN"]} fallback={<span className="text-xs text-ink-disabled">—</span>}>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => openEditDialog(row.original)}>
-                Editar
-              </Button>
-              <Button variant="destructive" size="sm" onClick={() => void handleDeactivate(row.original)}>
-                Desactivar
-              </Button>
-            </div>
-          </RoleGate>
-        ),
-      }),
-    ],
-    [openEditDialog, handleDeactivate],
-  );
-
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
@@ -153,13 +153,48 @@ export default function ResourcesPage() {
 
       {isLoading ? (
         <p className="text-sm text-ink-muted">Cargando…</p>
+      ) : resources.length === 0 ? (
+        // Empty state as a full Bento cell, not a bare message floating in
+        // space (`16a` §3.2: "el estado vacío es una celda de pleno
+        // derecho... con una llamada a la acción específica").
+        <div className="rounded-lg border border-dashed border-border bg-card p-[var(--space-lg)] text-center">
+          <p className="text-sm text-ink-muted">Todavía no hay recursos.</p>
+          <RoleGate allow={["TENANT_ADMIN"]}>
+            <Button onClick={openCreateDialog} variant="outline" size="sm" className="mt-3">
+              Crear el primero
+            </Button>
+          </RoleGate>
+        </div>
       ) : (
-        <DataTable
-          columns={columns}
-          data={resources}
-          emptyMessage="Todavía no hay recursos."
-          caption="Recursos"
-        />
+        <div
+          role="list"
+          aria-label="Recursos"
+          className="grid grid-cols-1 gap-[var(--space-sm)] sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {resources.map((resource) => (
+            <div
+              key={resource.id}
+              role="listitem"
+              className={cn(
+                "flex items-center gap-3 rounded-lg border border-border bg-card p-[var(--space-md)] outline-none",
+                resources.length <= MAX_ANIMATED_CARDS &&
+                  "transition-transform duration-[var(--motion-duration-hover)] ease-[var(--motion-ease-base)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+              )}
+            >
+              <p className="flex-1 truncate text-sm font-medium text-ink">{resource.name}</p>
+              <RoleGate allow={["TENANT_ADMIN"]}>
+                <div className="flex shrink-0 gap-2">
+                  <Button variant="outline" size="sm" onClick={() => openEditDialog(resource)}>
+                    Editar
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => void handleDeactivate(resource)}>
+                    Desactivar
+                  </Button>
+                </div>
+              </RoleGate>
+            </div>
+          ))}
+        </div>
       )}
 
       <ResourceFormDialog open={dialogOpen} onOpenChange={setDialogOpen} resource={editingResource} onSaved={upsertLocal} />

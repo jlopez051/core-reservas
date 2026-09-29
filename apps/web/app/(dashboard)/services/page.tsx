@@ -26,6 +26,21 @@ import { ServiceFormDialog } from "./service-form-dialog";
  * reasoning — `handleDeactivate` removes the row locally rather than
  * upserting it with `isActive: false`, matching what a fresh reload would
  * show.
+ *
+ * Hito 17a — decision (documented in
+ * `docs/hitos/17b_moods_engine_dashboard.md` "Decisiones por pantalla"):
+ * `DataTable` stays HERE, deliberately NOT converted to Bento cards like
+ * `/resources`. Reasoning, per `16a` §1.1/§3.4: `Service` carries 2 genuine
+ * NUMBER columns (`durationMin`/`price`) that benefit from column alignment
+ * and right-aligned tabular figures — exactly the "cifras tabulares
+ * alineadas a la derecha" pattern `16a` §3.4 calls out as the correct
+ * treatment for dense numeric data, not a card grid (which would force
+ * those 2 numbers into unaligned prose per card, a real regression for
+ * comparing services at a glance). `DataTable` (`components/ui/data-table.tsx`)
+ * already renders with `rounded-lg` (Tailwind utility → `var(--radius-lg)`
+ * → `app/globals.css`'s `[data-mood]` block), so it already re-skins per
+ * Mood with ZERO changes needed here — no bento treatment was skipped by
+ * omission, it was evaluated and rejected for THIS screen's data shape.
  */
 const columnHelper = createAppColumnHelper<ServiceDto>();
 

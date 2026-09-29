@@ -56,11 +56,23 @@ import { PortalLink } from "@/components/dashboard/portal-link";
  * Data comes from `lib/pending-bookings-context.tsx`, the same source the
  * Agenda/Calendario actions update optimistically.
  */
+/**
+ * `Finanzas` (Hito 17a): added here because this Mood/Bento task restyles
+ * the sidebar anyway and the founder's task brief for this hito explicitly
+ * assigns this ONE link to Developers — the `/finanzas` ROUTE itself is
+ * built in parallel by another agent (`hito17-finanzas-panel`) and is NOT
+ * touched by this file/task (`app/(dashboard)/finanzas/**` is off-limits
+ * here, per the coordination rules for this hito). `adminOnly: false`
+ * mirrors `Resources`/`Services`/`Clientes` — no route-level permission
+ * check exists yet to gate it differently (same "visible to both roles,
+ * gate inside the screen if needed" default every non-`Equipo` item uses).
+ */
 const NAV_ITEMS = [
   { href: "/", label: "Panel", adminOnly: false },
   { href: "/clients", label: "Clientes", adminOnly: false },
   { href: "/resources", label: "Recursos", adminOnly: false },
   { href: "/services", label: "Servicios", adminOnly: false },
+  { href: "/finanzas", label: "Finanzas", adminOnly: false },
   { href: "/team", label: "Equipo", adminOnly: true },
   { href: "/settings", label: "Ajustes", adminOnly: false },
 ] as const;
@@ -116,7 +128,13 @@ export function DashboardSidebar({
     <aside
       id="dashboard-sidebar"
       className={cn(
-        "flex h-svh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150",
+        // Hito 17a: the collapse transition now uses the Mood's base motion
+        // token instead of a hardcoded `duration-150` — `width` is a
+        // layout-affecting property (per `16c` §3.2's rule against animating
+        // it for FREQUENT interactions like hover), but collapse/expand is a
+        // deliberate, rare, user-initiated toggle, not a repeated hover — the
+        // same distinction `16c` draws for Bento "grow" interactions.
+        "flex h-svh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-[var(--motion-duration-base)] ease-[var(--motion-ease-base)] motion-reduce:transition-none",
         collapsed ? "w-16" : "w-64",
       )}
     >
@@ -164,7 +182,9 @@ export function DashboardSidebar({
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium outline-none transition-colors",
+                  "duration-[var(--motion-duration-hover)] motion-reduce:transition-none",
+                  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                   isActive
                     ? "bg-sidebar-accent text-sidebar-accent-foreground"
                     : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",

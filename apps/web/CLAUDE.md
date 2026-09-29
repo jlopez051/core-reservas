@@ -434,3 +434,143 @@ devolver `409 CONFLICT`, `400 OUTSIDE_BUSINESS_HOURS` o `400 BOOKING_TOO_FAR_AHE
   build de producción (`next start`) probado en navegador (solo `next build` estático); el caso genuino de H5
   (dispositivo en zona distinta a la del tenant cerca de medianoche) solo se verificó con test unitario
   inyectando el reloj, no con el reloj real del sistema del navegador en otra zona.
+
+## `types/tenant.ts` gana `coverImageUrl`/`currencyCode` (Hito 17, gate 4.1 aprobado, `docs/hitos/17a_tenant_schema_migration.md`)
+
+`TenantBrandingDto` (el DTO que mira la forma real de `GET`/`PATCH /api/tenants/:id/branding`) gana
+los 2 campos aditivos nuevos de `Tenant` (ver `apps/api/CLAUDE.md`), para no quedar desincronizado del
+JSON real que ya devuelve el backend. **Ningún componente los lee ni los escribe todavía** —
+`/settings` (`app/(dashboard)/settings/page.tsx`) sigue enviando solo `logoUrl`/`primaryColor`/
+`secondaryColor` en su `PATCH` (el endpoint es `.partial()`, así que omitirlos es válido y no los
+toca). Cablear un input de portada o de moneda en `/settings`, un selector de Mood, o un panel de
+Finanzas es trabajo de un hito posterior — deliberadamente fuera de alcance aquí (no tocado:
+`components/public/**`, `components/dashboard/sidebar.tsx`).
+
+## `/finanzas` — panel de analítica del negocio (Hito 17b, `docs/hitos/16d_finanzas_analytics_spec.md`, `docs/hitos/17c_finanzas_panel.md`)
+
+Ruta nueva `app/(dashboard)/finanzas/` (`page.tsx` + `finanzas-cards.tsx`), consumiendo el endpoint
+AUTENTICADO nuevo `GET /api/analytics/finance` (ver `apps/api/CLAUDE.md`). Mismo patrón
+fetch-on-mount que `/resources`/`/services`/`/clients` (`react-hooks/set-state-in-effect`: sin
+`setState` antes de un `await`, `cancelled` guarda contra un set tras desmontar) — es una vista de
+SOLO LECTURA, ningún `apiPost`/`apiPatch` en esta página. `proxy.ts` gana `/finanzas/:path*` en el
+allowlist (regla obligatoria de este archivo — ver arriba) y `apps/api/src/validation/tenant.rules.ts#RESERVED_TENANT_SLUGS`
+gana `"finanzas"` (evita que un `Tenant.slug` futuro colisione con esta ruta estática, mismo mecanismo
+que ya protege `clients`/`resources`/etc.). **No toca** `components/dashboard/sidebar.tsx` (el enlace
+de navegación lo añade la tarea paralela de Hito 17, Moods/Dashboard) ni `app/globals.css`.
+
+- **Moneda real, por fin.** `Service.price` siempre existió (`Decimal` no-nullable) — lo que NO
+  existía hasta el Hito 17a era un `Tenant.currencyCode` real con el que formatearlo. Antes de este
+  hito, la única cifra monetaria del dashboard (`app/(dashboard)/page.tsx`, "Ingresos proyectados
+  hoy") se pintaba con un `toFixed(2)` desnudo, sin símbolo. `lib/finanzas-format.ts#formatCurrencyAmount`
+  es el primer sitio de este código que convierte un precio en una cadena de moneda real y correcta
+  vía `Intl.NumberFormat("es-ES", { style: "currency", currency: tenant.currencyCode })` — nunca un
+  `"$"`/`"€"` fijo. Un `currencyCode` bien formado (3 letras, pasa `isValidCurrencyCode` en el
+  backend) pero no reconocido por `Intl` cae a `"<importe> <código>"` en vez de lanzar y romper todo
+  el panel. `currencyCode` viaja en la MISMA respuesta de `/api/analytics/finance` (no una segunda
+  petición a `/api/tenants/:id`) porque cada cifra monetaria de la vista lo necesita.
+- **Bento, sin rejilla rígida.** `finanzas-cards.tsx` sigue el espíritu de
+  `docs/hitos/16a_design_blueprint.md` §3 (tamaño de celda = jerarquía, sin tablas rígidas por
+  defecto, glassmorphism prohibido en paneles permanentes) con composición propia de esta tarea —
+  ningún pixel-perfect venía dado. Proyección de ingresos es la celda más ancha (2 columnas, el dato
+  más urgente); matriz de servicio y alertas de churn ocupan la fila siguiente a 2 columnas cada una.
+- **4 métricas de `16d`, tratamiento honesto de "datos insuficientes":** ningún estado vacío se pinta
+  como `0%`/`-100%` — recurrencia, variación de actividad y matriz de servicio muestran
+  explícitamente "Datos insuficientes" (`FinanceRecurrence.status`/`FinanceActivityVariation.status`/
+  tier `"sin_datos"`) cuando el schema no da suficiente historial, réplica exacta de la regla que
+  `apps/api/src/validation/finance-analytics.rules.ts` calcula server-side — esta página nunca
+  reinterpreta ni recalcula esos estados, solo los formatea.
+- **`types/finance.ts`** (nuevo) — DTOs mano-a-mano con `apps/api/src/services/finance-analytics.service.ts#FinanceAnalyticsDto`,
+  mismo patrón "hand-picked, no 1:1 con Prisma" que `types/tenant.ts`. `apps/web`/`apps/api` no
+  comparten código de runtime (ver sección "Zona horaria" arriba) — mantener en sincronía a mano si
+  cualquiera de los dos cambia.
+- **Tests:** `lib/finanzas-format.test.ts` (12 casos: EUR vs. USD renderizan visiblemente distinto,
+  código no reconocido no lanza, signo `+`/`-` de variaciones, singular/plural de "días"). Verificado
+  en navegador real (Chromium/Playwright fuera del repo) contra 2 tenants de prueba reales, uno EUR y
+  uno USD, con datos variados en Postgres — capturas y comparación manual en
+  `docs/hitos/17c_finanzas_panel.md`.
+
+## Motor de Moods + Bento Box (Hito 17a, `docs/hitos/16a_design_blueprint.md` §4, `docs/hitos/16c_dev_technical_feasibility.md`, `docs/hitos/17b_moods_engine_dashboard.md`)
+
+Sistema de 3 "Moods" (`contemporaneo`/`editorial`/`artesanal`) que cambia carácter tipográfico, radios,
+espaciado y movimiento del Dashboard. **El color de marca NUNCA cambia por Mood** — sigue derivándose
+al 100% de `getAccessibleBrandColors()` (`lib/contrast.ts`), inyectado como un `style` independiente
+en el MISMO elemento. Cero fuentes nuevas/autohospedadas (restricción explícita de esta fase — solo
+`Geist`/`Geist Mono`, ya instaladas); cero dependencias nuevas; cero migración (`mood` vive en
+`Tenant.configJson.mood`).
+
+- **Mecanismo:** atributo `data-mood="contemporaneo"|"editorial"|"artesanal"` en el `<div>` shell de
+  `app/(dashboard)/layout.tsx` (NO en `<html>` — deliberado, así el Portal público `(public)/[slug]/`
+  queda intacto), resuelto server-side por request desde `tenant.configJson.mood`
+  (`lib/mood.ts#parseMood`, default `"contemporaneo"` para todo tenant sin Mood elegido — cero
+  regresión). `app/globals.css` define un bloque `[data-mood="..."]` por Mood con: `--radius`
+  (reescala TODA la escala `--radius-sm..4xl` vía `@theme inline`, cero clases Tailwind tocadas),
+  `--radius-corner-accent` (solo `artesanal` lo usa con un valor distinto — la asimetría de esquina),
+  una escala `--space-xs..xl` NOMBRADA (nueva, NO retroactiva — ver limitación abajo), `--motion-duration-base`/
+  `--motion-ease-base` (timing de confirmaciones/transiciones, varía por Mood) y `--font-mood-heading*`
+  (familia/peso/tracking/mayúsculas — SOLO `Geist`/`Geist Mono`, nunca una fuente nueva; `artesanal`
+  reutiliza `--font-geist-mono` para titulares/datos, per `16a` §4.1). `--motion-duration-hover`
+  (120ms) y `--motion-duration-shake` (220ms) son Mood-INVARIANTES (`16a` §5.2: el hover es una regla
+  universal, no por Mood), definidos una sola vez en `:root`.
+
+  **BUG REAL encontrado y corregido en verificación de navegador:** `--radius-lg` (y el resto de
+  `--radius-sm..4xl`, tokens derivados bajo `@theme inline`) se sustituye UNA VEZ en `:root` y todo
+  descendiente hereda esa cadena ya resuelta — redeclarar `--radius` bajo `[data-mood="..."]` NO
+  cambia retroactivamente lo que `--radius-lg` resuelve para un descendiente. La utilidad `rounded-lg`
+  de Tailwind no cae en esta trampa (compila directamente a `border-radius: var(--radius)`, verificado
+  con `getComputedStyle` real) — SOLO el CSS/estilo inline escrito a mano que referenciaba
+  `var(--radius-lg)` (la celda Bento "hero" con esquina asimétrica, el preview del selector de Mood)
+  se congelaba. Corregido: ambos usan `var(--radius)` directamente. Regla para código futuro: **para
+  cualquier custom property nueva que dependa del Mood activo, usa siempre `var(--radius)` (el token
+  base), nunca `var(--radius-lg)`/`--radius-sm`/etc.**
+
+- **Persistencia (`configJson`, sin migración):** `PATCH /api/tenants/:id/branding` (mismo endpoint
+  del Hito 7/17, extensión — ver `apps/api/CLAUDE.md`) gana `mood` (`z.enum`, `apps/api/src/schemas/tenant.schema.ts`).
+  `tenant.service.ts#updateTenantBranding` es el ÚNICO sitio que escribe `configJson.mood`: lee el
+  `configJson` ACTUAL del tenant y hace spread (`{ ...actual, mood }`), nunca lo reemplaza entero —
+  así cualquier otra clave que una futura feature guarde ahí sobrevive. `apps/web/lib/mood.ts#parseMood`
+  (puro, testeado, `mood.test.ts`) narrows el `unknown` de `TenantBrandingDto.configJson`/
+  `TenantBrandingInfo.configJson` (Prisma `Json`) a un `Mood` real, default `"contemporaneo"` ante
+  cualquier valor ausente/malformado — nunca un `as Mood` sin verificar, mismo patrón que
+  `lib/calendar-range.ts#parseBusinessHours`.
+
+- **UI (`/settings`):** selector de Mood (`role="radiogroup"`, 3 `role="radio"`) con vista previa EN
+  VIVO — cada opción tiene su propio `data-mood={value}` en una caja pequeña que re-dispara el motor
+  de tokens real (no una maqueta), teñida con el color de marca REAL del tenant (misma
+  `getAccessibleBrandColors` que la vista previa de color ya usaba). Copy (`lib/mood.ts#MOOD_LABELS`)
+  deliberadamente agnóstico de nicho — el mapeo sector→Mood de `16a` NUNCA se expone aquí (`16` §5).
+  Campo `coverImageUrl` (URL, mismo patrón que `logoUrl`) cableado por primera vez — el backend ya lo
+  aceptaba desde el Hito 17 (migración previa), solo faltaba la UI.
+
+- **Bento Box, decisiones por pantalla (documentadas también en `17b`):**
+  - **`/` (panel principal):** los 3 `KpiCard` dejaron de ser 3 rectángulos iguales — "Pendientes" es
+    la celda HERO (2×2, tipografía del Mood, `data-tone="hero"`), "Reservas"/"Ingresos" son celdas
+    secundarias. Es la ÚNICA celda con la esquina asimétrica de `artesanal` en producción (regla CSS
+    pura `[data-mood="artesanal"] [data-tone="hero"]`, cero JS Mood-aware en el componente).
+  - **`/resources`:** `DataTable` → grid de tarjetas Bento (`InitialsAvatar` con color determinista
+    por nombre, nunca de la marca). Decisión: `Resource` es de baja cardinalidad y una sola columna de
+    texto — exactamente el caso que `16a` §3.2 señala como NO necesitando tabla. Estado vacío = celda
+    de pleno derecho con CTA. Límite de rendimiento: >40 tarjetas visibles desactiva la animación de
+    hover (`MAX_ANIMATED_CARDS`, `16c` §3.2).
+  - **`/services`:** `DataTable` se MANTIENE — decisión opuesta, razonada: `durationMin`/`price` son
+    cifras reales que se benefician de alineación tabular (`16a` §3.4), convertirlas a prosa por
+    tarjeta sería una regresión. `DataTable` ya usa `rounded-lg` (Tailwind), así que ya re-skinea por
+    Mood sin cambios.
+  - **Sidebar:** enlace nuevo "Finanzas" → `/finanzas` (ruta construida en paralelo por el otro agente
+    de este hito, `hito17-finanzas-panel`; `proxy.ts`/`RESERVED_TENANT_SLUGS` ya la registran). Colapso
+    y hover del nav ahora usan los tokens de movimiento del Mood en vez de `duration-150` fijo.
+
+- **Capa táctil:** `.tactile-success`/`.tactile-error-shake` (nuevas, `app/globals.css`) — SOLO
+  `transform`/`opacity`, `prefers-reduced-motion` las desactiva sin excepción (verificado: bajo
+  `reducedMotion: "reduce"` de Playwright, `transitionDuration` de la celda hero cae a `0s`). Hover de
+  KPIs/tarjetas de Recursos: `transform: translateY`, nunca `width`/`height`/`padding`. El foco sigue
+  DOS patrones legítimos y preexistentes: `components/ui/button.tsx` usa `outline` nativo (Hito 12
+  M5), el sidebar y el nuevo selector de Mood usan `focus-visible:ring-2` (box-shadow) — ambos
+  verificados visibles con teclado real en los 3 Moods.
+
+- **Limitación declarada (`16c` §1.2, NO resuelta aquí):** la escala `--space-*` es NUEVA y NOMBRADA
+  pero solo alimenta las superficies Bento construidas en este hito (KPIs, tarjetas de Recursos,
+  selector de Mood) — NO se retroactivó a cada `p-4`/`gap-3` existente en la app (sería tocar
+  virtualmente cada componente visual, proyecto aparte per `16c` Fase 6).
+
+- **NO verificado (declarado):** Safari/Firefox (solo Chromium vía Playwright), móvil real, lector de
+  pantalla. Ver `docs/hitos/17b_moods_engine_dashboard.md` para la salida completa de la verificación.

@@ -508,3 +508,90 @@ registro real, solo construidos y probados en el equipo del desarrollador contra
   `docker run` exactos, salida de los smoke tests (API respondiendo con datos reales de `core-reservas-db`,
   frontend sirviendo `/login`, el rewrite de `apps/web` alcanzando `apps/api`), y la sección explícita de
   pendientes (nunca probado contra un proveedor cloud real ni un proxy de borde real).
+
+## `Tenant.coverImageUrl` / `Tenant.currencyCode` (Hito 17, gate 4.1 aprobado, `docs/hitos/17a_tenant_schema_migration.md`)
+
+Migración aditiva `add_tenant_cover_and_currency` — SOLO 2 `ADD COLUMN`, sin borrar ni alterar nada
+existente, sin backfill destructivo (el `DEFAULT` de Postgres rellena las filas actuales al vuelo).
+Cero dependencias nuevas, cero endpoints nuevos.
+
+- `Tenant.coverImageUrl String?` — mismo patrón EXACTO que `logoUrl` ya existente: URL externa
+  opcional, sin validar el host, `nullable()` en Zod. Filas existentes: `NULL`.
+- `Tenant.currencyCode String @default("EUR")` — `NOT NULL` con default, así que las filas
+  existentes quedan con un valor real (`'EUR'`), nunca `NULL`. Formato validado (ISO 4217, 3 letras
+  mayúsculas) por `validation/tenant.rules.ts#isValidCurrencyCode` — mismo patrón ligero que
+  `isValidHexColor` (chequeo de forma, no una lista real de monedas). **Decisión de default: `EUR`**,
+  razonada en `docs/hitos/17a_tenant_schema_migration.md` (mercado objetivo España/LatAm según
+  `docs/hitos/15a_analisis_competitivo.md`, founder radicado en España).
+- **`PATCH /api/tenants/:id/branding` extendido** (mismo endpoint del Hito 7, Tanda 3, Fase 6 —
+  NINGÚN endpoint nuevo): `updateTenantBrandingSchema` (`.strict()`, `.partial()`) gana
+  `coverImageUrl`/`currencyCode`, ambos opcionales. `tenant.service.ts#updateTenantBranding`
+  re-valida `currencyCode` (defensa en profundidad, mismo patrón que `primaryColor`/`secondaryColor`).
+  `createTenantSchema`/`updateTenantSchema` (rutas de plataforma, `platformAuth`) NO se tocaron —
+  fuera del alcance aprobado; un `POST /api/tenants` nuevo simplemente recibe el `DEFAULT` de Postgres.
+- **`GET /api/tenants/:id`** (y cualquier otro `GET` que devuelva un `Tenant`) expone los 2 campos
+  nuevos SIN ningún cambio de código: el controller devuelve la fila Prisma cruda (mismo patrón que
+  `contactName` en `Booking`, Hito 9 fix `09g`), así que el cliente Prisma regenerado ya los incluye.
+  Verificado con un `GET` real tras el `PATCH` de prueba (ver doc de cierre).
+
+## `GET /api/analytics/finance` — panel "Finanzas" (Hito 17b, `docs/hitos/16d_finanzas_analytics_spec.md`, `docs/hitos/17c_finanzas_panel.md`)
+
+Endpoint nuevo, **AUTENTICADO** (mismo `authenticate` + `authorize('TENANT_ADMIN', 'TENANT_STAFF')`
+que el resto de `/api/*` detrás de sesión de `Operator` — NO dispara el gate de "exponer nuevos
+endpoints públicos" de la constitución raíz, porque no es público). Sirve las 4 métricas agregadas
+de `16d` del `Tenant` del `Operator` autenticado, EN UN SOLO endpoint (no 4): comparten la misma
+fuente de datos (todo `Booking` del tenant) y el mismo auth/RBAC; separarlas habría significado 4
+round trips desde `/finanzas` en cada carga, o 4 rutas duplicando el mismo fetch de repositorio.
+Cero dependencias nuevas, cero migración (usa `Tenant.currencyCode` del Hito 17a), cero cambio a
+`tenant.routes.ts`/`booking.routes.ts` ni a sus controllers/services existentes (solo LEE, vía
+`tenantRepository`/reutilización read-only, nunca los modifica).
+
+- **Capas nuevas, mismo Clean Architecture del resto del repo:**
+  `repositories/finance-analytics.repository.ts` (el único módulo autorizado a tocar
+  `@prisma/client` para esto: `findBookingRecords`/`findCustomerRecords`/`findActiveServices`,
+  TODO el `Booking`/`User`/`Service` activo del tenant en 3 queries, sin filtro de fecha —
+  mismo precedente de "sin paginación en ningún sitio del monorepo" que `booking.repository.ts#findMany`)
+  → `validation/finance-analytics.rules.ts` (capa PURA, cero Prisma/HTTP, mismo patrón "regla pura +
+  test" que `booking.rules.ts`/`business-hours.rules.ts`: recibe los arrays ya cargados + un `now:
+  Date` inyectado, y calcula las 4 métricas con matemática JS plana) → `services/finance-analytics.service.ts`
+  (orquesta repo+reglas, valida `?recurrenceWindowDays=`, añade `currencyCode` del `Tenant`) →
+  `controllers/finance-analytics.controller.ts` (`tenantId` SIEMPRE de `req.auth`, nunca de query/body)
+  → `routes/finance-analytics.routes.ts` (montada en `app.ts`).
+- **Las 4 métricas de `16d`, fórmulas EXACTAS:**
+  1. Proyección de ingresos: `Booking CONFIRMED` con `startTime` en `[hoy, hoy+7d)` y `[hoy,
+     hoy+30d)` (`REVENUE_PROJECTION_NEAR_DAYS`/`MID_DAYS`, constantes nombradas, 7/30), más el
+     "ingreso realizado" complementario (`COMPLETED`, `[hoy-30d, hoy)`, `REALIZED_REVENUE_TRAILING_DAYS`).
+  2. Matriz de servicio: por cada `Service` ACTIVO, `completedCount`/`incomeGenerated` (`COMPLETED`
+     en una ventana de `SERVICE_MATRIX_WINDOW_DAYS` = 90 por defecto) y un tier `alto`/`bajo` contra
+     la MEDIANA de los propios servicios activos del tenant (nunca un umbral absoluto ni datos de
+     otro tenant) — con menos de 2 servicios activos, todo tier es `sin_datos` (nada que comparar).
+     El campo se llama `incomeGenerated`, JAMÁS "rentabilidad"/"margin": el esquema no tiene ningún
+     campo de coste.
+  3. Recurrencia: `User` con `COMPLETED` en >= 2 fechas de calendario DISTINTAS dentro de la ventana
+     (`DEFAULT_RECURRENCE_WINDOW_DAYS = 90`, override real vía `?recurrenceWindowDays=1..365`,
+     validado en el servicio) es "recurrente"; "cliente nuevo" = su PRIMER `COMPLETED` de TODA su
+     historia cae dentro de la ventana. `status: "insufficient_data"` (nunca un `0%`) si nadie tiene
+     ningún `COMPLETED` en la ventana.
+  4. Churn: (a) por cliente, días desde su último `COMPLETED` (o desde `User.createdAt` si nunca
+     tuvo uno), umbrales `2x`/`3x` la ventana de recurrencia (`CHURN_YELLOW_WINDOW_MULTIPLIER`/`RED_`,
+     nunca un número independiente) — lista capada a `CUSTOMER_CHURN_ALERTS_MAX_RESULTS = 50`, con
+     `yellowCount`/`redCount` siempre exactos aunque la lista se recorte; (b) por negocio, variación
+     de `Booking COMPLETED` semana-vs-semana (umbral `-25%`) y mes-vs-mes (umbral `-40%`, más estricto
+     — el ruido semanal es mayor en un negocio pequeño), `status: "insufficient_data"` (nunca un `%`)
+     si el periodo ANTERIOR tiene menos de `TENANT_ACTIVITY_MIN_PREVIOUS_COMPLETED = 5` `COMPLETED`
+     (cierra la trampa "0->1 se lee +∞%" que `16d` exige evitar explícitamente).
+- **Fecha:** todas las ventanas usan aritmética UTC simple (`Date` + `MS_PER_DAY`), NO el reloj local
+  del tenant como `business-hours.rules.ts`/`zoned-time.ts` — declarado como aproximación aceptada
+  (una analítica de "ventana de N días" no tiene el mismo riesgo que "¿está dentro del horario de
+  apertura HOY?", donde un error de zona horaria rechazaría una reserva válida), NO una desviación
+  silenciosa. Ver `docs/hitos/17c_finanzas_panel.md` para la lista completa de límites declarados.
+- **`price`** se convierte de `Decimal` a `number` UNA VEZ, en el repositorio (mismo patrón que
+  `apps/web/lib/booking-lookups.ts#Number(service.price)`) — es un agregado de visualización, no un
+  libro contable; el precio usado es el ACTUAL del `Service`, no un snapshot histórico del momento
+  de la reserva (mismo tipo de aproximación que `16d` §1 ya declara para la ausencia de moneda).
+- **Tests:** `validation/finance-analytics.rules.test.ts` (24 casos `node:test`, sin Postgres — un
+  `Tenant` nuevo sin reservas, reservas fuera de la ventana de recurrencia, un `Service` sin ningún
+  `COMPLETED`, umbrales de churn exactos, el caso "insuficientes reservas en el periodo anterior").
+  Verificación real contra Postgres con 2 tenants de prueba (uno EUR, uno USD) y comparación manual
+  campo a campo con consultas Prisma directas — ver `docs/hitos/17c_finanzas_panel.md` para la salida
+  exacta.

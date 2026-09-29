@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { isReservedSlug, isUrlSafeSlug, isValidBusinessHoursShape, isValidHexColor } from "../validation/tenant.rules";
+import {
+  isReservedSlug,
+  isUrlSafeSlug,
+  isValidBusinessHoursShape,
+  isValidCurrencyCode,
+  isValidHexColor,
+  MOOD_VALUES,
+} from "../validation/tenant.rules";
 
 /**
  * Request DTO schemas for `/api/tenants`. These validate the *shape* of the
@@ -37,23 +44,42 @@ export const updateTenantSchema = createTenantSchema.partial();
 
 /**
  * Request DTO schema for `PATCH /api/tenants/:id/branding` (Hito 7, Tanda
- * 3, Fase 6) — deliberately NARROWER than `updateTenantSchema`: only the 3
- * visual-branding fields a `TENANT_ADMIN` may self-serve edit for their
- * own tenant (see `tenant.routes.ts`/`tenant.controller.ts`). Reuses the
- * EXACT same field definitions/validators as `createTenantSchema`'s
- * `logoUrl`/`primaryColor`/`secondaryColor` (same `isValidHexColor` from
- * `src/validation/tenant.rules.ts`, re-read directly before writing this —
- * root CLAUDE.md section 5), not redefined. `.strict()` so a body with any
- * other field (`slug`, `isActive`, `whatsappNumber`, `businessHours`,
- * `configJson`, or anything else) is rejected with `400
+ * 3, Fase 6; extended in Hito 17, gate 4.1 approved, to add
+ * `coverImageUrl`/`currencyCode`) — deliberately NARROWER than
+ * `updateTenantSchema`: only the 5 fields a `TENANT_ADMIN` may self-serve
+ * edit for their own tenant (see `tenant.routes.ts`/`tenant.controller.ts`).
+ * Reuses the EXACT same field definitions/validators as
+ * `createTenantSchema`'s `logoUrl`/`primaryColor`/`secondaryColor` (same
+ * `isValidHexColor` from `src/validation/tenant.rules.ts`, re-read directly
+ * before writing this — root CLAUDE.md section 5), not redefined.
+ * `coverImageUrl` mirrors `logoUrl` exactly (nullable URL, no host
+ * validation). `currencyCode` is a NEW format rule (`isValidCurrencyCode`,
+ * same file) since no prior endpoint validated it. `.strict()` so a body
+ * with any other field (`slug`, `isActive`, `whatsappNumber`,
+ * `businessHours`, `configJson`, or anything else) is rejected with `400
  * VALIDATION_ERROR` — this endpoint can NEVER be used to change anything
- * beyond the 3 branding fields.
+ * beyond these 6 fields.
+ *
+ * `mood` (Hito 17a, `docs/hitos/16c_dev_technical_feasibility.md` section 2):
+ * despite living inside `Tenant.configJson` (not a real column — no
+ * migration), it is validated here at the HTTP boundary exactly like every
+ * other field on this endpoint. `z.enum(MOOD_VALUES)` rather than a
+ * `.refine()` (unlike `currencyCode`/hex colors) because the value set is a
+ * small closed list, not an open format — `z.enum` gives a precise error
+ * listing the 3 valid values for free. `tenant.service.ts#updateTenantBranding`
+ * is the one place that merges it into `configJson` without clobbering any
+ * other key that object may hold.
  */
 export const updateTenantBrandingSchema = z
   .object({
     logoUrl: z.string().url("logoUrl must be a valid URL").nullable(),
+    coverImageUrl: z.string().url("coverImageUrl must be a valid URL").nullable(),
     primaryColor: z.string().refine(isValidHexColor, "primaryColor must be a valid hex color (e.g. '#1a2b3c')"),
     secondaryColor: z.string().refine(isValidHexColor, "secondaryColor must be a valid hex color (e.g. '#1a2b3c')"),
+    currencyCode: z
+      .string()
+      .refine(isValidCurrencyCode, "currencyCode must be a 3-letter uppercase ISO 4217 code (e.g. 'EUR')"),
+    mood: z.enum(MOOD_VALUES),
   })
   .partial()
   .strict();

@@ -14,6 +14,11 @@ model Tenant {
   isActive       Boolean   @default(true)
 
   logoUrl        String?
+  /// External cover image URL for the tenant's public portal (Hito 17,
+  /// `coverImageUrl String?`, gate 4.1 approved). Same pattern as `logoUrl`:
+  /// nullable, no host validation. Additive, no default — existing rows
+  /// come back `NULL`.
+  coverImageUrl  String?
   primaryColor   String
   secondaryColor String
 
@@ -21,6 +26,12 @@ model Tenant {
   businessHours  Json
   configJson     Json?     @default("{}")
   whatsappNumber String
+  /// ISO 4217 currency code for `Service.price` (Hito 17, gate 4.1
+  /// approved; see `docs/hitos/16d_finanzas_analytics_spec.md` for the
+  /// finance-panel motivation and `docs/hitos/17a_tenant_schema_migration.md`
+  /// for the default-market reasoning). `NOT NULL` with `@default("EUR")`
+  /// so existing rows backfill to a real value instead of staying `NULL`.
+  currencyCode   String    @default("EUR")
 
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt

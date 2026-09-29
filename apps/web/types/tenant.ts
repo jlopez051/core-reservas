@@ -11,13 +11,33 @@
  * `lib/api-server.ts#TenantBrandingInfo`, this type's server-only sibling
  * used by `app/(dashboard)/layout.tsx` for the initial SSR theming pass —
  * see `settings/page.tsx`'s doc comment for why both exist).
+ *
+ * `coverImageUrl`/`currencyCode` (Hito 17, gate 4.1 approved, migration
+ * `add_tenant_cover_and_currency`) are added here to keep this DTO in sync
+ * with the actual `PATCH /api/tenants/:id/branding` request/response shape
+ * (see `apps/api/src/schemas/tenant.schema.ts#updateTenantBrandingSchema`).
+ * `/settings` (Hito 17a) now reads/writes both, plus `configJson` (below)
+ * for the Mood selector.
  */
 export interface TenantBrandingDto {
   id: string;
   name: string;
   logoUrl: string | null;
+  /** External cover image URL for the tenant's public portal. Same nullable,
+   * unvalidated-host pattern as `logoUrl`. Wired into `/settings` in Hito 17a. */
+  coverImageUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
+  /** ISO 4217 currency code (e.g. `"EUR"`). `NOT NULL` at the database level
+   * (`@default("EUR")`), so always a real 3-letter code, never `null`. */
+  currencyCode: string;
+  /** Prisma `Json | null` (`@default("{}")`), hence `unknown` — same
+   * "validate at the point of use, never trust the wire type" rule as
+   * `TenantScheduleDto.businessHours` below. Holds `{ mood?: "contemporaneo" |
+   * "editorial" | "artesanal" }` (Hito 17a) plus whatever else a future
+   * feature stores there. Read with `lib/mood.ts#parseMood`, never accessed
+   * directly. */
+  configJson: unknown;
 }
 
 /** Weekday keys of `Tenant.businessHours` (`mon`..`sun`), mirroring

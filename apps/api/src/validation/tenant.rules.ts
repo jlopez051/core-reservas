@@ -33,6 +33,7 @@ const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const RESERVED_TENANT_SLUGS = [
   "login",
   "clients",
+  "finanzas",
   "resources",
   "services",
   "settings",
@@ -59,6 +60,34 @@ export function isUrlSafeSlug(slug: string): boolean {
 
 export function isValidHexColor(color: string): boolean {
   return HEX_COLOR_PATTERN.test(color);
+}
+
+/** Matches a 3-letter uppercase ISO 4217 currency code shape, e.g. `EUR` or
+ * `USD`. Same lightweight approach as {@link isValidHexColor}: a structural
+ * format check, not a lookup against the real ISO 4217 currency list — see
+ * root CLAUDE.md, section 5. */
+const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
+
+export function isValidCurrencyCode(currencyCode: string): boolean {
+  return CURRENCY_CODE_PATTERN.test(currencyCode);
+}
+
+/**
+ * The 3 visual "Moods" a tenant can pick for its dashboard (Hito 17a,
+ * `docs/hitos/16a_design_blueprint.md` section 4 / `docs/hitos/16c_dev_technical_feasibility.md`
+ * section 2). Stored inside `Tenant.configJson.mood` — NOT a real column, no
+ * migration (see `tenant.service.ts#updateTenantBranding`) — so this is a
+ * plain string union re-checked here for defense in depth, mirroring the
+ * `isValidCurrencyCode` shape-check pattern above. Kept in sync BY HAND with
+ * `apps/web/lib/mood.ts#MOOD_VALUES` (the two apps don't share runtime code,
+ * same rule already documented in `apps/api/CLAUDE.md` for
+ * `business-hours.rules.ts`/`apps/web/lib/business-hours.ts`).
+ */
+export const MOOD_VALUES = ["contemporaneo", "editorial", "artesanal"] as const;
+export type Mood = (typeof MOOD_VALUES)[number];
+
+export function isValidMood(value: string): value is Mood {
+  return (MOOD_VALUES as readonly string[]).includes(value);
 }
 
 /**

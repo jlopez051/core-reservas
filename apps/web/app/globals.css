@@ -235,6 +235,228 @@
   --status-pending-ring: color-mix(in oklch, var(--status-pending-foreground) 25%, transparent);
 }
 
+/**
+ * Mood engine (Hito 17a, `docs/hitos/16a_design_blueprint.md` §4,
+ * `docs/hitos/16c_dev_technical_feasibility.md` §1). An atomic per-request
+ * `data-mood="contemporaneo"|"editorial"|"artesanal"` attribute — set on the
+ * dashboard shell `<div>` in `app/(dashboard)/layout.tsx`, resolved
+ * server-side from `Tenant.configJson.mood` (`lib/mood.ts#parseMood`) — that
+ * redefines an ADDITIVE layer of custom properties. This block is new: no
+ * `--space-*`/`--duration-*`/`--ease-*` tokens existed in this file before
+ * this hito (confirmed by `16c` against the real file). `--radius` already
+ * existed as the single value `@theme inline` above derives the WHOLE radius
+ * scale from (`--radius-sm..4xl`) — redefining it per Mood therefore
+ * restyles every `rounded-*` utility with ZERO class-level changes, exactly
+ * the leverage point `16c` §1.1 identified.
+ *
+ * Typography is a DELIBERATE constraint of this phase (task brief, not a
+ * technical wall): the installed `Geist`/`Geist Mono` (`app/layout.tsx`) are
+ * the ONLY families in play — Mood typographic "character" comes from
+ * weight, letter-spacing, scale and case (uppercase/small-caps) applied via
+ * `--font-mood-*` tokens, never a new or self-hosted font (that is the
+ * founder's explicit Fase 2, `16c` §1.3 — self-hosting 3 families is real,
+ * separate, unstarted work). "Artesanal" reuses `--font-geist-mono` for
+ * headings/data (`16a` §4.1: "mono o slab de carácter marcado") — the one
+ * Mood where the already-installed second family IS the differentiator,
+ * not a compromise.
+ *
+ * Color is explicitly OUT of this layer in all 3 Moods — `--brand-primary`/
+ * `--primary` keep coming ONLY from `getAccessibleBrandColors()`, injected
+ * as a separate inline `style` on the SAME element (`app/(dashboard)/layout.tsx`),
+ * never touched here (`16a` §4.2, non-negotiable).
+ *
+ * Spacing: `--space-*` is a NAMED scale (not a retroactive multiplier —
+ * `16c` §1.2 confirmed a Tailwind `p-4` can't be rescaled after the fact).
+ * It only drives the NEW Bento surfaces built in this hito (KPI cards,
+ * Resources card grid, the Mood/cover selector in `/settings`) — retrofitting
+ * every existing `p-4`/`gap-3` across the app to the named scale is real,
+ * separate work (`16c` §1.2/Fase 6, explicitly deferred, not done here).
+ *
+ * Motion: hover is a SINGLE constant (`--motion-duration-hover: 120ms`)
+ * across all 3 Moods, never mood-varied — `16a` §5.2 states the ≤120ms hover
+ * rule as universal, not per-Mood (only `--motion-duration-base`/
+ * `--motion-ease-base`, for confirmations/transitions, vary by Mood, per the
+ * `16a` §4.1 table). `--motion-overshoot-ease` is ONLY defined (and ONLY
+ * used) under `artesanal` — the 1-2% overshoot `16a` reserves exclusively
+ * for that Mood's success confirmations.
+ */
+[data-mood="contemporaneo"] {
+  --radius: 0.625rem; /* identical to the pre-Mood global default — zero regression */
+  --radius-corner-accent: var(--radius-lg); /* symmetric: no corner stands out */
+
+  --space-unit: 0.25rem;
+  --space-xs: calc(var(--space-unit) * 2); /* 8px */
+  --space-sm: calc(var(--space-unit) * 3); /* 12px */
+  --space-md: calc(var(--space-unit) * 4); /* 16px */
+  --space-lg: calc(var(--space-unit) * 6); /* 24px */
+  --space-xl: calc(var(--space-unit) * 8); /* 32px */
+
+  --motion-duration-base: 200ms;
+  --motion-ease-base: cubic-bezier(0.2, 0, 0, 1);
+
+  --font-mood-heading: var(--font-geist-sans);
+  --font-mood-heading-weight: 600;
+  --font-mood-heading-tracking: -0.01em;
+  --font-mood-heading-transform: none;
+}
+
+[data-mood="editorial"] {
+  --radius: 1.25rem;
+  --radius-corner-accent: var(--radius-lg);
+
+  --space-unit: 0.3rem;
+  --space-xs: calc(var(--space-unit) * 2); /* ~9.6px */
+  --space-sm: calc(var(--space-unit) * 3.5); /* ~16.8px */
+  --space-md: calc(var(--space-unit) * 5); /* 24px */
+  --space-lg: calc(var(--space-unit) * 7.5); /* 36px */
+  --space-xl: calc(var(--space-unit) * 10.5); /* 50.4px */
+
+  --motion-duration-base: 320ms;
+  --motion-ease-base: ease-in-out;
+
+  --font-mood-heading: var(--font-geist-sans);
+  --font-mood-heading-weight: 500;
+  --font-mood-heading-tracking: 0.01em;
+  --font-mood-heading-transform: none;
+}
+
+[data-mood="artesanal"] {
+  --radius: 0.875rem;
+  /* The one Mood that breaks corner symmetry on purpose (`16a` §4.1,
+     `16c` §4.3: cannot be expressed by `--radius` alone). A component that
+     wants the asymmetry applies
+     `rounded-tl-[var(--radius-corner-accent)] rounded-tr-[var(--radius-lg)]
+     rounded-br-[var(--radius-lg)] rounded-bl-[var(--radius-lg)]` (or the
+     equivalent inline `border-radius` shorthand) — never a blanket
+     `rounded-*` change to every element, which would just be a resized
+     symmetric radius, not the deliberate asymmetry the Mood calls for. */
+  --radius-corner-accent: 0.25rem;
+
+  --space-unit: 0.26rem;
+  --space-xs: calc(var(--space-unit) * 2); /* ~8.3px */
+  --space-sm: calc(var(--space-unit) * 3.2); /* ~13.3px */
+  --space-md: calc(var(--space-unit) * 4.4); /* ~18.3px */
+  --space-lg: calc(var(--space-unit) * 6.6); /* ~27.5px */
+  --space-xl: calc(var(--space-unit) * 8.8); /* ~36.6px */
+
+  --motion-duration-base: 240ms;
+  --motion-ease-base: cubic-bezier(0.32, 0.72, 0, 1);
+  /* 1-2% overshoot, reserved for success confirmations, this Mood only
+     (`16a` §5.2 "Éxito" row: "el Mood 'Artesanal' es el único que se
+     permite un overshoot de 1-2%, y solo ahí"). */
+  --motion-overshoot-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
+
+  --font-mood-heading: var(--font-geist-mono);
+  --font-mood-heading-weight: 600;
+  --font-mood-heading-tracking: 0em;
+  --font-mood-heading-transform: uppercase;
+}
+
+:root {
+  /* Hover is a single, Mood-INVARIANT token (`16a` §5.2: "≤120ms, sin
+     curva de entrada perceptible" is stated as a universal rule, not a
+     per-Mood one — only `--motion-duration-base`/`--motion-ease-base`
+     above vary by Mood). Defined once here so it resolves even before
+     `data-mood` is known (e.g. the pre-login shell). */
+  --motion-duration-hover: 120ms;
+  /* A single, one-shot shake for a repeated form error (`16a` §5.2
+     "Error" row), Mood-invariant like hover — a personality-flavoured
+     shake would fight the "the user needs to see it NOW" principle. */
+  --motion-duration-shake: 220ms;
+}
+
+/**
+ * Tactile layer utilities (Hito 17a, `16a` §5 — "Éxito"/"Error" rows).
+ * `transform`/`opacity` ONLY (`16c` §3.1: both resolve in the compositor,
+ * never trigger layout/reflow). `prefers-reduced-motion` disables BOTH
+ * without exception (`16a` §5.3: "esta regla se extiende sin excepción al
+ * Dashboard y a cualquier Mood") — same discipline as the existing
+ * `motion-reduce:` Tailwind variant used elsewhere in this file/the portal,
+ * consolidated here as plain CSS `@keyframes` + a media query because these
+ * two are one-shot mount animations, not hover/transition states a
+ * Tailwind variant class can express as cleanly.
+ *
+ * `.tactile-success`: a single, quiet confirmation fade+lift — the
+ * Mood-varying `--motion-overshoot-ease` (only ever DEFINED under
+ * `artesanal`, see above) gives Artesanal alone the "1-2% overshoot" `16a`
+ * §5.2 reserves for it; the other 2 Moods fall back to `--motion-ease-base`
+ * (no `--motion-overshoot-ease` in scope there), which is a small overshoot
+ * risk only in Artesanal, matching the spec.
+ *
+ * `.tactile-error-shake`: one 4px lateral shake, `--motion-duration-shake`
+ * (Mood-invariant, defined once above) — for a form error that reappears
+ * after a first failed attempt, per `16a` §5.2 "Error" row.
+ */
+@keyframes tactile-success-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tactile-error-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+.tactile-success {
+  animation: tactile-success-in var(--motion-duration-base, 200ms) var(--motion-overshoot-ease, var(--motion-ease-base, ease-out));
+}
+
+.tactile-error-shake {
+  animation: tactile-error-shake var(--motion-duration-shake, 220ms) ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-success,
+  .tactile-error-shake {
+    animation: none;
+  }
+}
+
+/**
+ * The one REAL, production surface where "artesanal"'s asymmetric corner
+ * (`--radius-corner-accent`, defined above) is applied outside the
+ * `/settings` Mood-selector preview swatch: the Bento hero KPI cell
+ * (`data-tone="hero"`, `app/(dashboard)/page.tsx`'s "Pendientes" cell).
+ * Pure CSS cascade — `[data-mood="artesanal"]` on the dashboard shell
+ * `<div>` (`app/(dashboard)/layout.tsx`) reaches this descendant selector
+ * with zero JavaScript Mood-awareness needed in the component itself. Every
+ * OTHER Bento surface (secondary KPI cells, Resources cards) stays
+ * symmetric (`rounded-lg`) in all 3 Moods — applying the asymmetry
+ * everywhere at once would just be "a resized symmetric radius", not the
+ * deliberate, singular accent `16a` §4.1/`16c` §4.3 describe. This scoping
+ * decision (ONE hero cell gets it, not a blanket change) is documented in
+ * `docs/hitos/17b_moods_engine_dashboard.md`.
+ */
+[data-mood="artesanal"] [data-tone="hero"] {
+  /* `var(--radius)` DIRECTLY, not `var(--radius-lg)` — a real bug found
+     during browser verification (`docs/hitos/17b_moods_engine_dashboard.md`):
+     `--radius-lg` (declared once under `@theme inline`'s `:root` block) is a
+     CSS custom property that gets substituted ONCE, at `:root`, and every
+     descendant inherits that ALREADY-RESOLVED string — redeclaring `--radius`
+     under `[data-mood="..."]` does NOT retroactively change what `--radius-lg`
+     resolves to for a descendant. Tailwind's OWN `rounded-lg` utility class
+     never hits this trap because `@theme inline` compiles it straight to
+     `border-radius: var(--radius)` in the generated utility CSS (verified: a
+     plain `rounded-lg` element's computed `border-radius` DOES vary correctly
+     per Mood) — it's only HAND-WRITTEN CSS/inline styles referencing
+     `var(--radius-lg)` (instead of `var(--radius)`) that silently freeze. */
+  border-radius: var(--radius-corner-accent) var(--radius) var(--radius) var(--radius);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
