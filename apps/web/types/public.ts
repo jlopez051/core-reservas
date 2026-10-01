@@ -1,3 +1,5 @@
+import type { Mood } from "@/lib/mood";
+
 /**
  * Hand-picked DTOs mirroring the JSON shapes the 4 public, unauthenticated
  * endpoints (Hito 8, Fases 1-2) actually return — see
@@ -52,6 +54,8 @@ export interface PublicTenantDto {
   secondaryColor: string;
   timezone: string;
   businessHours: PublicBusinessHours;
+  /** Hito 20a: the tenant's validated Mood (`apps/api` derives it from `configJson.mood`, never sends `configJson`). */
+  mood: Mood;
 }
 
 /** `GET /api/public/tenants/:slug/resources` element shape. */

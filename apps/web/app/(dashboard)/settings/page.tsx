@@ -326,7 +326,7 @@ export default function SettingsPage() {
                 />
               )}
               <p className="text-xs text-ink-muted">
-                Aún no se usa en el portal público de reservas — se guarda para uso futuro.
+                Se muestra junto al formulario de tu página de reservas en pantallas anchas (desde 1440 px). Si no hay imagen, se usa tu logo o tu nombre.
               </p>
             </div>
 

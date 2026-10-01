@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { ApiSuccessResponse } from "@core-reservas/types";
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
+import { resolveMoodFromConfigJson, type Mood } from "../validation/tenant.rules";
 
 /**
  * Public branding DTO for `GET /api/public/tenants/:slug` (Hito 8, Fase 1).
@@ -32,6 +33,8 @@ export interface PublicTenantDto {
   secondaryColor: string;
   timezone: string;
   businessHours: unknown;
+  /** Hito 20a: ONLY the validated Mood is derived from `configJson`; `configJson` itself stays private. */
+  mood: Mood;
 }
 
 /**
@@ -55,6 +58,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     secondaryColor: tenant.secondaryColor,
     timezone: tenant.timezone,
     businessHours: tenant.businessHours,
+    mood: resolveMoodFromConfigJson(tenant.configJson),
   };
 
   res.status(200).json({ success: true, data: dto });

@@ -698,6 +698,25 @@ lógica, su copy firmado ni el honeypot. Cero dependencias, endpoints ni migraci
   `PortalCoverPanel` consume con `var(..., fallback)` resuelve siempre al fallback `--font-geist-sans`
   hoy, verificado).
 
+## Moods de composición (Hito 20, `docs/hitos/20d_moods_composicion_implementacion.md`)
+
+- **Regla:** una pieza nueva de portal o panel que deba variar por Mood se añade al contrato de
+  `types/mood-components.ts` y a LOS TRES Moods (`components/public/moods/*` o
+  `components/dashboard/moods/*`); el registro no compila si falta una. El estado, las peticiones y los
+  errores nunca viven en una pieza de Mood: van en `hooks/use-booking-funnel.ts` (portal) o en
+  `app/(dashboard)/page.tsx` (panel, `handleTransition`).
+- Portal: `data-mood` y la clase de fuente en el contenedor raíz de `app/(public)/[slug]/layout.tsx`;
+  `mood` llega en `PublicTenantDto` (`lib/public-api.ts` lo valida con `parseMood`). Las piezas viven en
+  `components/public/moods/` por el límite de imports de ESLint del portal.
+- Panel: `lib/dashboard-mood-context.tsx` (Mood + slug desde el layout). La navegación cambia por Mood
+  (`DashboardSidebar` `variant="grouped" | "block"`, `DashboardTopNav` para Editorial) y por debajo de
+  768 px TODOS los Moods usan `DashboardTopNav`. Ítems, rol y badge de pendientes salen de
+  `useDashboardNav()` (un solo sitio).
+- Vista del día: `lib/day-overview.ts` (puro, con tests). El tablero de Artesanal es UNA rejilla plana
+  para que una tarjeta conserve su estado al cambiar de columna; no partirlo en tres listas.
+- Fuentes: `app/fonts/mood-fonts.ts` con `preload: false` (si no, ambas se precargan en todas las páginas).
+- Clases útiles: `.mood-heading` / `.mood-figure` (`globals.css`) aplican la tipografía del Mood.
+
 ## `/finanzas`, fase 1 (Hito 20c, `docs/hitos/20c_finanzas_fase1.md`)
 
 `finanzas-insights.tsx`: previsión del mes con objetivo editable (solo `TENANT_ADMIN`, `useCan`), ocupación,

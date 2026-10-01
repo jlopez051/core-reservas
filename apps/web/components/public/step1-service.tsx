@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { EmptyState } from "@/components/public/empty-state";
 import { LoadError } from "@/components/public/load-error";
-import { ServiceCard, ServiceCardSkeleton } from "@/components/public/service-card";
+import { getPortalMood } from "@/components/public/moods/registry";
 import { stepHeadingClassName } from "@/components/public/portal-header";
 import { copy } from "@/lib/public-copy";
 import type { TodayStatus } from "@/lib/business-hours";
@@ -38,6 +38,7 @@ export function Step1Service({
   onRetry: () => void;
   onSelect: (service: PublicServiceDto) => void;
 }) {
+  const { ServiceList } = getPortalMood(tenant.mood);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -79,10 +80,8 @@ export function Step1Service({
           ) : null}
           <p className="mt-1 text-[13px] text-ink-muted">{copy("step1.payNote")}</p>
 
-          <div className="mt-4 flex flex-col gap-2">
-            {view === "loading" || services === null
-              ? Array.from({ length: 3 }, (_, i) => <ServiceCardSkeleton key={i} />)
-              : services.map((service) => <ServiceCard key={service.id} service={service} onSelect={() => onSelect(service)} />)}
+          <div className="mt-4">
+            <ServiceList services={view === "loading" ? null : services} onSelect={onSelect} />
           </div>
         </section>
       );

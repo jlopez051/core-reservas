@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RoleGate } from "@/components/auth/role-gate";
+import { InitialsAvatar } from "@/components/dashboard/initials-avatar";
 import { apiDelete, apiGet, isApiRequestError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { ResourceDto } from "@/types/resource";
@@ -54,6 +55,12 @@ import { ResourceFormDialog } from "./resource-form-dialog";
  * `/clients` — plain name here. `InitialsAvatar` was removed from this
  * file (not deleted from the codebase: `components/dashboard/initials-avatar.tsx`
  * is reused as-is by `app/(dashboard)/clients/page.tsx`).
+ *
+ * Hito 20a: the founder approved bringing the avatar back here ("Aprobado
+ * todo" on `docs/hitos/20a_moods_composicion_propuesta.md` §5.3), in all
+ * three Moods — a `Resource` is also a lane label on the Contemporáneo
+ * timeline and a name on the Artesanal board, and the initials make it
+ * findable at a glance.
  */
 const MAX_ANIMATED_CARDS = 40;
 
@@ -176,12 +183,15 @@ export default function ResourcesPage() {
               key={resource.id}
               role="listitem"
               className={cn(
-                "flex items-center gap-3 rounded-lg border border-border bg-card p-[var(--space-md)] outline-none",
+                "flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-[var(--space-md)] outline-none",
                 resources.length <= MAX_ANIMATED_CARDS &&
                   "transition-transform duration-[var(--motion-duration-hover)] ease-[var(--motion-ease-base)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
               )}
             >
-              <p className="flex-1 truncate text-sm font-medium text-ink">{resource.name}</p>
+              <InitialsAvatar name={resource.name} />
+              <p className="min-w-[8rem] flex-1 truncate text-sm font-medium text-ink" title={resource.name}>
+                {resource.name}
+              </p>
               <RoleGate allow={["TENANT_ADMIN"]}>
                 <div className="flex shrink-0 gap-2">
                   <Button variant="outline" size="sm" onClick={() => openEditDialog(resource)}>

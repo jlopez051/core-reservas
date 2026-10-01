@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { moodFontClassName } from "@/app/fonts/mood-fonts";
 import { getPublicTenant } from "@/lib/public-api";
 import { getPortalBrandColors } from "@/lib/public-theme";
 import { PublicTenantProvider } from "@/lib/public-tenant-context";
@@ -64,7 +65,9 @@ export default async function PublicPortalLayout({
   // The old `pb-16` is gone (it stacked with the page's own bottom padding: 112px of dead space).
   return (
     <PublicTenantProvider tenant={tenant}>
-      <div style={brandStyle} className="min-h-svh bg-muted">
+      {/* Hito 20a: `data-mood` on the portal's own root (never `<html>`, same isolation as the dashboard shell),
+          plus ONLY the active Mood's font variable, so a visitor never downloads another Mood's family. */}
+      <div data-mood={tenant.mood} style={brandStyle} className={`${moodFontClassName(tenant.mood)} min-h-svh bg-muted`}>
         {children}
       </div>
     </PublicTenantProvider>

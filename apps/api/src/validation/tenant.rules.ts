@@ -90,6 +90,25 @@ export function isValidMood(value: string): value is Mood {
   return (MOOD_VALUES as readonly string[]).includes(value);
 }
 
+/** Mood a tenant gets when `configJson.mood` is absent or invalid. Same value as `apps/web/lib/mood.ts#DEFAULT_MOOD`. */
+export const DEFAULT_MOOD: Mood = "contemporaneo";
+
+/**
+ * Extracts ONLY the Mood from an untrusted `Tenant.configJson` (Hito 20a), so the public
+ * portal DTO can carry it without ever exposing `configJson` itself. Anything malformed,
+ * absent or unrecognized falls back to {@link DEFAULT_MOOD}.
+ *
+ * @param configJson raw `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted)
+ * @returns a valid {@link Mood}
+ */
+export function resolveMoodFromConfigJson(configJson: unknown): Mood {
+  if (configJson === null || typeof configJson !== "object" || Array.isArray(configJson)) {
+    return DEFAULT_MOOD;
+  }
+  const raw = (configJson as Record<string, unknown>).mood;
+  return typeof raw === "string" && isValidMood(raw) ? raw : DEFAULT_MOOD;
+}
+
 /**
  * Basic shape check for `Tenant.businessHours`.
  *

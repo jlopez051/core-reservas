@@ -164,6 +164,19 @@ export const PORTAL_COPY = {
   // Load failure of the `Resource` list (10b only covers the services list). Body/action reuse `step1.loadError.*` - SIGNED.
   "step2.loadError.title": "No hemos podido cargar las opciones de {{tenantName}}.",
 
+  // ---- Hito 20a: per-Mood composition pieces (SIN FIRMA, see UNSIGNED_COPY_KEYS)
+  // Day picker (replaces the native date input): short labels, the full date stays in the signed `step2.dayLabel*`.
+  "day.today": "Hoy",
+  "day.prev": "Día anterior",
+  "day.next": "Día siguiente",
+  "day.closed": "Cerrado",
+  // Editorial summary: the receipt as one sentence. `{{when}}` is always the signed `ticket.time.value*` text.
+  "summary.choose": "Has elegido {{serviceName}}. Ahora elige el día y la hora.",
+  "summary.request": "Vas a solicitar {{serviceName}}, {{when}}.",
+  "summary.request.resource": "Vas a solicitar {{serviceName}} con {{resourceName}}, {{when}}.",
+  "summary.meta": "Son {{durationMin}} minutos.",
+  "summary.meta.price": "Son {{durationMin}} minutos y {{price}} €, que pagas en el negocio.",
+
   // ======== SIN FIRMA DE MARKETING (see UNSIGNED_COPY_KEYS) ========
   // The pending-lines above are all signed (13b for the M5 batch; Hito 14 for the M6
   // remainder — see the class-level doc comment). Only `step1.closedNow.*.body` remain
@@ -197,6 +210,16 @@ export type PortalCopyKey = keyof typeof PORTAL_COPY;
 export const UNSIGNED_COPY_KEYS = [
   "step1.closedNow.pastLast.body",
   "step1.closedNow.closed.body",
+  // Hito 20a (Moods de composición), written by Design for the new per-Mood pieces.
+  "day.today",
+  "day.prev",
+  "day.next",
+  "day.closed",
+  "summary.choose",
+  "summary.request",
+  "summary.request.resource",
+  "summary.meta",
+  "summary.meta.price",
 ] as const satisfies readonly PortalCopyKey[];
 
 export type CopyVars = Readonly<Record<string, string | number>>;

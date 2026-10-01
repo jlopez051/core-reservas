@@ -67,23 +67,55 @@ import { PortalLink } from "@/components/dashboard/portal-link";
  * check exists yet to gate it differently (same "visible to both roles,
  * gate inside the screen if needed" default every non-`Equipo` item uses).
  */
+/** Hito 20a: section of the nav, by the job the operator is doing (labels sin firma de Marketing). */
+type NavGroup = "dia" | "catalogo" | "negocio";
+
+export const NAV_GROUPS: readonly { id: NavGroup; label: string }[] = [
+  { id: "dia", label: "Día a día" },
+  { id: "catalogo", label: "Catálogo" },
+  { id: "negocio", label: "Negocio" },
+];
+
 const NAV_ITEMS = [
-  { href: "/", label: "Panel", adminOnly: false },
-  { href: "/clients", label: "Clientes", adminOnly: false },
-  { href: "/resources", label: "Recursos", adminOnly: false },
-  { href: "/services", label: "Servicios", adminOnly: false },
-  { href: "/finanzas", label: "Finanzas", adminOnly: false },
-  { href: "/team", label: "Equipo", adminOnly: true },
-  { href: "/settings", label: "Ajustes", adminOnly: false },
-] as const;
+  { href: "/", label: "Panel", adminOnly: false, group: "dia" },
+  { href: "/clients", label: "Clientes", adminOnly: false, group: "dia" },
+  { href: "/resources", label: "Recursos", adminOnly: false, group: "catalogo" },
+  { href: "/services", label: "Servicios", adminOnly: false, group: "catalogo" },
+  { href: "/finanzas", label: "Finanzas", adminOnly: false, group: "negocio" },
+  { href: "/team", label: "Equipo", adminOnly: true, group: "negocio" },
+  { href: "/settings", label: "Ajustes", adminOnly: false, group: "negocio" },
+] as const satisfies readonly { href: string; label: string; adminOnly: boolean; group: NavGroup }[];
+
+export type DashboardNavItem = (typeof NAV_ITEMS)[number];
 
 // Marketing sign-off, unchanged (Hito 13, `docs/hitos/13b_copy_signoff.md`):
 // clear, agnostic labels already used consistently in `/team` — was flagged
 // "sin firma de Marketing" in `docs/hitos/12c_m3_emails_operator.md`.
-const ROLE_LABELS: Record<OperatorRole, string> = {
+export const ROLE_LABELS: Record<OperatorRole, string> = {
   TENANT_ADMIN: "Administrador",
   TENANT_STAFF: "Personal",
 };
+
+/**
+ * Everything any Mood's navigation needs (Hito 20a: the side bar and Editorial's top bar share it, so the
+ * role filter, the active-item rule and the pending badge can never drift between them).
+ */
+export function useDashboardNav() {
+  const { role } = useSession();
+  const pathname = usePathname();
+  const isAdmin = useCan("TENANT_ADMIN");
+  const { count: pendingCount, oldest: oldestPending } = usePendingBookings();
+  const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  return {
+    items,
+    isActive,
+    role,
+    pendingCount,
+    /** Id of the oldest `PENDING` request, `null` when the badge must not render. */
+    pendingTargetId: pendingCount > 0 && oldestPending !== null ? oldestPending.id : null,
+  };
+}
 
 /**
  * Structural dashboard shell — collapsible, dense, keyboard-accessible.
@@ -103,8 +135,15 @@ export function DashboardSidebar({
   tenantName,
   logoUrl,
   portalSlug = null,
+  variant = "grouped",
 }: {
   tenantName: string;
+  /**
+   * Hito 20a. `"grouped"` (Contemporáneo): neutral bar, items under "Día a día / Catálogo / Negocio".
+   * `"block"` (Artesanal): the whole bar is a solid block of the tenant's colour (`--brand-on-primary`
+   * text, contrast guaranteed by `getAccessibleBrandColors`), the active item a tab cut into the page.
+   */
+  variant?: "grouped" | "block";
   /** `Tenant.slug`, to show the public portal link (`PortalLink`) at the bottom of the
    * expanded sidebar (Hito 12, M3 / B5). `null` (tenant fetch failed) hides it. */
   portalSlug?: string | null;
@@ -118,11 +157,8 @@ export function DashboardSidebar({
   logoUrl?: string | null;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const { role } = useSession();
-  const pathname = usePathname();
-  const isAdmin = useCan("TENANT_ADMIN");
-  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
-  const { count: pendingCount, oldest: oldestPending } = usePendingBookings();
+  const { items, isActive, role, pendingCount, pendingTargetId } = useDashboardNav();
+  const block = variant === "block";
 
   return (
     <aside
@@ -134,11 +170,14 @@ export function DashboardSidebar({
         // it for FREQUENT interactions like hover), but collapse/expand is a
         // deliberate, rare, user-initiated toggle, not a repeated hover — the
         // same distinction `16c` draws for Bento "grow" interactions.
-        "flex h-svh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-[var(--motion-duration-base)] ease-[var(--motion-ease-base)] motion-reduce:transition-none",
+        "hidden h-svh shrink-0 flex-col md:flex transition-[width] duration-[var(--motion-duration-base)] ease-[var(--motion-ease-base)] motion-reduce:transition-none",
+        block
+          ? "bg-brand-primary text-brand-on-primary"
+          : "border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
         collapsed ? "w-16" : "w-64",
       )}
     >
-      <div className="flex h-14 items-center justify-between gap-2 border-b border-sidebar-border px-3">
+      <div className={cn("flex h-14 items-center justify-between gap-2 px-3", !block && "border-b border-sidebar-border")}>
         {!collapsed &&
           (logoUrl ? (
             // Founder's second polish round (post-Tanda-3 closeout,
@@ -166,43 +205,69 @@ export function DashboardSidebar({
           aria-controls="dashboard-sidebar"
           aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
           onClick={() => setCollapsed((prev) => !prev)}
-          className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/70 outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className={cn(
+            "ml-auto flex size-8 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+            block
+              ? "hover:bg-[color-mix(in_oklab,currentColor_15%,transparent)]"
+              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+          )}
         >
           <ChevronIcon collapsed={collapsed} />
         </button>
       </div>
 
-      <nav aria-label="Principal" className="flex-1 space-y-1 px-2 py-3">
-        {visibleNavItems.map((item) => {
-          const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          const showPendingBadge = item.href === "/" && pendingCount > 0 && oldestPending !== null;
+      <nav aria-label="Principal" className={cn("flex-1 overflow-y-auto py-3", block ? "pl-2" : "px-2")}>
+        {NAV_GROUPS.map((group) => {
+          const groupItems = items.filter((item) => item.group === group.id);
+          if (groupItems.length === 0) return null;
           return (
-            <div key={item.href} className="relative">
-              <Link
-                href={item.href}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium outline-none transition-colors",
-                  "duration-[var(--motion-duration-hover)] motion-reduce:transition-none",
-                  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  isActive
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  collapsed && "justify-center",
-                )}
-              >
-                <span aria-hidden="true">•</span>
-                {!collapsed && <span>{item.label}</span>}
-              </Link>
-              {showPendingBadge && (
-                <SidebarPendingBadge count={pendingCount} oldestBookingId={oldestPending.id} collapsed={collapsed} />
+            <div key={group.id} className="mb-3 last:mb-0">
+              {/* Collapsed: the heading would be a clipped word; a thin rule keeps the grouping visible. */}
+              {collapsed ? (
+                <div aria-hidden="true" className="mx-2 mb-2 border-t border-current opacity-20" />
+              ) : (
+                <p className={cn("mb-1 px-2.5 text-[11px] font-semibold tracking-wide uppercase", block ? "opacity-80" : "text-ink-muted")}>
+                  {group.label}
+                </p>
               )}
+              <ul className="space-y-0.5">
+                {groupItems.map((item) => {
+                  const active = isActive(item.href);
+                  return (
+                    <li key={item.href} className="relative">
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex items-center gap-2 px-2.5 py-2 text-sm font-medium outline-none transition-colors",
+                          "duration-[var(--motion-duration-hover)] motion-reduce:transition-none",
+                          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                          block
+                            ? active
+                              ? "rounded-l-[var(--radius)] bg-muted text-ink"
+                              : "rounded-l-[var(--radius)] hover:bg-[color-mix(in_oklab,currentColor_15%,transparent)]"
+                            : active
+                              ? "rounded-md bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "rounded-md text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                          collapsed && "justify-center",
+                        )}
+                      >
+                        <span aria-hidden="true">•</span>
+                        {!collapsed && <span>{item.label}</span>}
+                      </Link>
+                      {item.href === "/" && pendingTargetId !== null && (
+                        <SidebarPendingBadge count={pendingCount} oldestBookingId={pendingTargetId} collapsed={collapsed} />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           );
         })}
       </nav>
 
-      <div className="border-t border-sidebar-border p-2">
+      <div className={cn("p-2", block ? "m-2 rounded-[var(--radius)] bg-surface text-ink" : "border-t border-sidebar-border")}>
         {!collapsed && portalSlug && <PortalLink slug={portalSlug} />}
         {/* Role label in the owner's language (Hito 12, M3; same labels as `/team`) — sin firma de Marketing. */}
         {!collapsed && <p className="mb-2 truncate px-1 text-xs text-ink-muted">Rol: {ROLE_LABELS[role]}</p>}
@@ -225,7 +290,7 @@ export function DashboardSidebar({
  * phrase gives the whole meaning ("5 solicitudes pendientes de
  * confirmación"), so a screen reader never announces a bare "5".
  */
-function SidebarPendingBadge({
+export function SidebarPendingBadge({
   count,
   oldestBookingId,
   collapsed,

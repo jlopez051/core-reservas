@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isValidCurrencyCode, isValidMood, MOOD_VALUES } from "./tenant.rules";
+import { DEFAULT_MOOD, isValidCurrencyCode, isValidMood, MOOD_VALUES, resolveMoodFromConfigJson } from "./tenant.rules";
 
 /**
  * Tests for `isValidCurrencyCode` (Hito 17, `Tenant.currencyCode`, gate 4.1
@@ -64,5 +64,19 @@ describe("isValidMood", () => {
     assert.equal(isValidMood("artesanal2"), false);
     assert.equal(isValidMood(""), false);
     assert.equal(isValidMood("minimalista"), false);
+  });
+});
+
+describe("resolveMoodFromConfigJson", () => {
+  it("returns the stored Mood when it is valid", () => {
+    for (const mood of MOOD_VALUES) {
+      assert.equal(resolveMoodFromConfigJson({ mood, other: 1 }), mood);
+    }
+  });
+
+  it("falls back to the default Mood for anything else", () => {
+    for (const raw of [null, undefined, "editorial", [], {}, { mood: "Editorial" }, { mood: 3 }]) {
+      assert.equal(resolveMoodFromConfigJson(raw), DEFAULT_MOOD);
+    }
   });
 });

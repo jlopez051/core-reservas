@@ -595,3 +595,14 @@ estructura, copy ni lógica (el flujo de 4 pasos, el honeypot y el recibo son li
   y el registro de la tarea. El portal en producción ya puede mostrar la foto real del negocio; el
   fallback de logo/tipografía sigue activo solo cuando el tenant no tiene `coverImageUrl`.
 - Sin dependencias nuevas, sin migración, sin endpoint nuevo, sin cambio de terminología de negocio.
+
+## Moods de composición en portal y panel (Hito 20, `docs/hitos/20a_moods_composicion_propuesta.md`, `docs/hitos/20d_moods_composicion_implementacion.md`)
+
+Un Mood (`Tenant.configJson.mood`) decide la composición, no solo tokens, y es el mismo para panel y
+portal. Cada Mood implementa unas piezas con contrato tipado (`apps/web/types/mood-components.ts`) y un
+registro elige el set: `components/public/moods/registry.ts` (portal, Editorial/Artesanal en
+`next/dynamic`) y `components/dashboard/moods/registry.ts` (panel). Toda la lógica sigue compartida
+(`hooks/use-booking-funnel.ts`, `handleTransition` del panel); una pieza solo decide cómo se dispone.
+El DTO público `GET /api/public/tenants/:slug` gana `mood` (sin exponer `configJson`). Fraunces y Space
+Mono (`app/fonts/mood-fonts.ts`) van sin `preload`: cada Mood descarga solo su familia. El color de marca
+sigue fuera del Mood (`getAccessibleBrandColors`).

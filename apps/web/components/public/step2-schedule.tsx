@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef } from "react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/public/empty-state";
 import { ErrorBanner } from "@/components/public/error-banner";
-import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { LoadError } from "@/components/public/load-error";
 import { stepHeadingClassName } from "@/components/public/portal-header";
-import { ResourceChip } from "@/components/public/resource-chip";
-import { TimeSlotGrid, TimeSlotGridSkeleton } from "@/components/public/time-slot-grid";
-import { diagnoseSlots, dayNumberToCalendarDate, formatCalendarDate } from "@/lib/business-hours";
+import { getPortalMood } from "@/components/public/moods/registry";
+import { TimeSlotGridSkeleton } from "@/components/public/time-slot-grid";
+import { diagnoseSlots } from "@/lib/business-hours";
 import { getBookingErrorCopy } from "@/lib/booking-error-copy";
 import { copy } from "@/lib/public-copy";
 import { getDayLabelParts } from "@/lib/public-format";
-import { dayLooksDifferentOnDevice, getSelectableDateRange, parseSelectedDateToDaysAhead } from "@/lib/public-advance";
+import { dayLooksDifferentOnDevice } from "@/lib/public-advance";
+import { getDayOptions } from "@/lib/portal-days";
 import type { PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 /**
  * Step 2 - schedule and resource (`10b` section 4, `10a` 3.3; Hito 12 M5; day selector added Hito 13 M6,
  * `docs/hitos/13c_m6_future_dates.md`). The heading now says "Elige el día y el horario" (`10b`'s own
- * "con selector" variant): a native `<input type="date">` picks the TARGET day, `min` = today and `max` =
+ * "con selector" variant): since Hito 20a the Mood's `DayPicker` (strip / stepper / folder tabs, see
+ * `components/public/moods/`) picks the TARGET day from `lib/portal-days.ts#getDayOptions` - today up to
  * the last day the server actually accepts (see `lib/public-advance.ts` — mirrors
  * `apps/api/src/validation/booking-advance.rules.ts` exactly, so a day the server would reject with `400
  * BOOKING_TOO_FAR_AHEAD` can never be selected here). Changing the day clears any selected slot (a slot
@@ -78,13 +78,10 @@ export function Step2Schedule({
     () => getDayLabelParts(new Date(), tenant.timezone, selectedDaysAhead),
     [tenant.timezone, selectedDaysAhead],
   );
-  // `range` is `null` only for an invalid `tenant.timezone` (the grid is empty in that case anyway, see
-  // `diagnoseSlots`'s own "closed" fallback), so the picker is simply omitted then.
-  const range = useMemo(() => getSelectableDateRange(tenant.timezone), [tenant.timezone]);
-  const selectedDateValue = useMemo(
-    () => (range ? formatCalendarDate(dayNumberToCalendarDate(range.todayDayNumber + selectedDaysAhead)) : ""),
-    [range, selectedDaysAhead],
-  );
+  // Hito 20a: the explicit list of selectable days (same `0..MAX_ADVANCE_DAYS` window the native
+  // `<input type="date">` of M6 had as `min`/`max`), laid out by the Mood's `DayPicker`. `null` only for an
+  // invalid `tenant.timezone` (the grid is empty then anyway), so the picker is simply omitted.
+  const days = useMemo(() => getDayOptions(tenant.businessHours, tenant.timezone), [tenant.businessHours, tenant.timezone]);
   // H5 (`09h` §6): the day about to be booked may silently differ from "today" on the customer's OWN
   // device (near midnight, different zone) - computed once per render, not on a live tick (same
   // simplicity `dayParts` above already accepts: this component only ever mounts client-side, after a
@@ -92,22 +89,15 @@ export function Step2Schedule({
   // comment on `dayLooksDifferentOnDevice`).
   const showTimezoneNote = dayLooksDifferentOnDevice(tenant.timezone, selectedDaysAhead);
 
-  function handleDateChange(value: string) {
-    if (!range) {
-      return;
+  function handleSelectDay(daysAhead: number) {
+    // The picker only ever offers days inside the window, but keep this component the guard (`13c`'s
+    // "ni un día más ni uno menos"), exactly like the M6 `handleDateChange` it replaces.
+    if (days && days.some((day) => day.daysAhead === daysAhead)) {
+      onSelectDate(daysAhead);
     }
-    const daysAhead = parseSelectedDateToDaysAhead(value, range.todayDayNumber);
-    const maxDaysAhead = parseSelectedDateToDaysAhead(range.max, range.todayDayNumber);
-    // Belt-and-braces: `min`/`max` stop the native picker UI, but a hand-typed value can still slip
-    // through as an `onChange` with an out-of-range date in some browsers - never forward one (the point
-    // of `10b`/`13c`'s "ni un día más ni uno menos" requirement is that this component itself is the
-    // guard, not just the picker's own `min`/`max` attributes).
-    if (daysAhead === null || maxDaysAhead === null || daysAhead < 0 || daysAhead > maxDaysAhead) {
-      return;
-    }
-    onSelectDate(daysAhead);
   }
 
+  const { DayPicker, ResourcePicker, SlotPicker } = getPortalMood(tenant.mood);
   const selectedResource = resources?.find((r) => r.id === selectedResourceId) ?? null;
   const resourcesReady = !loading && !loadFailed && resources !== null;
   const hasSlots = diagnosis.kind === "ok";
@@ -155,7 +145,7 @@ export function Step2Schedule({
     );
   } else {
     body = (
-      <TimeSlotGrid
+      <SlotPicker
         slots={diagnosis.slots}
         selected={selectedSlot}
         onSelect={onSelectSlot}
@@ -175,22 +165,13 @@ export function Step2Schedule({
         <ErrorBanner copy={getBookingErrorCopy("CONFLICT")} onAction={onDismissConflict} onDismiss={onDismissConflict} />
       ) : null}
 
-      {range ? (
+      {days ? (
         <div className="mt-4">
-          <label htmlFor="portal-day" className="text-[13px] text-ink-muted">
-            {dayParts ? (isToday ? copy("step2.dayLabel", { ...dayParts }) : copy("step2.dayLabel.future", { ...dayParts })) : null}
-          </label>
-          <input
-            id="portal-day"
-            type="date"
-            min={range.min}
-            max={range.max}
-            value={selectedDateValue}
-            onChange={(e) => handleDateChange(e.target.value)}
-            className={cn(
-              "mt-1 block h-11 rounded-sm border border-border-strong bg-surface px-3 text-sm text-ink",
-              FOCUS_OUTLINE,
-            )}
+          <DayPicker
+            days={days}
+            selectedDaysAhead={selectedDaysAhead}
+            onSelect={handleSelectDay}
+            label={dayParts ? (isToday ? copy("step2.dayLabel", { ...dayParts }) : copy("step2.dayLabel.future", { ...dayParts })) : copy("step2.h2")}
           />
           {showTimezoneNote ? (
             <p className="mt-1.5 text-[13px] text-ink-muted">{copy("step2.timezoneNote", { tenantName: tenant.name, timezone: tenant.timezone })}</p>
@@ -201,16 +182,8 @@ export function Step2Schedule({
       {showResourceRow ? (
         <div className="mt-4">
           <p className="text-[13px] text-ink-muted">{copy("step2.resourceLabel")}</p>
-          {/* p-1/-m-1: the scroll container would otherwise clip the 2px + 2px-offset focus outline of the chips */}
-          <div className="mt-2 -mx-1 flex snap-x gap-2 overflow-x-auto p-1">
-            {resources.map((resource) => (
-              <ResourceChip
-                key={resource.id}
-                resource={resource}
-                selected={resource.id === selectedResourceId}
-                onSelect={() => onSelectResource(resource.id)}
-              />
-            ))}
+          <div className="mt-2">
+            <ResourcePicker resources={resources} selectedId={selectedResourceId} onSelect={onSelectResource} />
           </div>
         </div>
       ) : null}

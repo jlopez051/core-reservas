@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { redirect } from "next/navigation";
-import localFont from "next/font/local";
+import { moodFontClassName } from "@/app/fonts/mood-fonts";
 import { getCurrentOperator, getTenantBranding } from "@/lib/api-server";
 import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
 import { parseMood } from "@/lib/mood";
@@ -8,47 +8,11 @@ import { PendingBookingsProvider } from "@/lib/pending-bookings-context";
 import { SessionProvider } from "@/lib/session-context";
 import { TenantScheduleProvider } from "@/lib/tenant-schedule-context";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
+import { DashboardTopNav } from "@/components/dashboard/top-nav";
+import { DashboardMoodProvider } from "@/lib/dashboard-mood-context";
 
-/**
- * Mood "Editorial"/"Artesanal" real self-hosted fonts (Hito 18b,
- * `docs/hitos/18a_fonts_selection.md`), deliberately declared HERE and
- * not in the root `app/layout.tsx` — same reasoning as `data-mood` itself
- * (see the big comment below): `--font-mood-heading` only ever resolves
- * inside `[data-mood="..."]`, which only ever exists on THIS layout's
- * shell `<div>`, never on `<html>`. `next/font/local`'s preload/download
- * is scoped to whichever layout the font function's output (`.variable`)
- * is actually referenced in — declaring these in the root layout would
- * make `/login` and the public portal (`app/(public)/[slug]/`, a
- * mobile-oriented, anonymous surface) pay for ~138 KB of fonts they never
- * render a single character in. Scoping here means only THIS layout's
- * routes (`/`, `/clients`, `/resources`, `/services`, `/settings`,
- * `/team`, `/finanzas`) preload them — verified with real Playwright
- * network capture, see `docs/hitos/18b_fonts_selfhost.md`.
- *
- * `frauncesRoman`: Fraunces Roman Variable, `wght` 100-900 in one file
- * (the `opsz`/`SOFT`/`WONK` axes ride along in the same variable
- * instance). Editorial headings only (`18a` §1.2) — body/data stay on
- * `--font-sans` (Geist), untouched.
- *
- * `spaceMonoBold`: Space Mono, weight 700 ONLY — the single static
- * instance `globals.css`'s `[data-mood="artesanal"]` block actually uses
- * (`--font-mood-heading-weight: 700`, corrected from the Fase 1
- * placeholder's `600`, a weight Space Mono doesn't have — `18a` §4.1).
- * Artesanal headings AND data (`18a` §1.3) — body stays on Geist Sans.
- */
-const frauncesRoman = localFont({
-  src: "../fonts/fraunces/Fraunces-Roman-Variable.woff2",
-  variable: "--font-fraunces",
-  weight: "100 900",
-  style: "normal",
-});
-
-const spaceMonoBold = localFont({
-  src: "../fonts/space-mono/SpaceMono-Bold.woff2",
-  variable: "--font-space-mono-bold",
-  weight: "700",
-  style: "normal",
-});
+// Mood fonts (Hito 18b) now live in `app/fonts/mood-fonts.ts`, shared with the public portal (Hito 20a);
+// this shell applies only the active Mood's variable (`moodFontClassName`).
 
 /**
  * Real guard for every `/` (dashboard) route — a Server Component, so it
@@ -95,6 +59,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const tenant = await getTenantBranding(operator.tenantId);
   const accessible = getAccessibleBrandColors(tenant?.primaryColor ?? "#111111", NEUTRAL_SURFACE_HEX);
   const mood = parseMood(tenant?.configJson);
+  const tenantName = tenant?.name ?? "Core Reservas";
 
   const brandStyle: CSSProperties & Record<`--${string}`, string> = {
     "--brand-primary": accessible.brandPrimary,
@@ -111,18 +76,33 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         {/* Hito 9 (fix calendar range): the Calendario sizes its time grid from
             `Tenant.businessHours`, read off the same response as the branding. */}
         <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
-          <div
-            data-mood={mood}
-            style={brandStyle}
-            className={`${frauncesRoman.variable} ${spaceMonoBold.variable} flex h-svh w-full`}
-          >
-            <DashboardSidebar
-              tenantName={tenant?.name ?? "Core Reservas"}
-              logoUrl={tenant?.logoUrl ?? null}
-              portalSlug={tenant?.slug ?? null}
-            />
-            <main className="flex-1 overflow-y-auto p-6">{children}</main>
-          </div>
+          {/* Hito 20a: the Mood also picks the navigation and page frame - a grouped side bar
+              (Contemporáneo), a top bar over one reading column (Editorial), a side bar that is a block
+              of the brand colour (Artesanal). The brand `style` and `data-mood` stay on the same element. */}
+          <DashboardMoodProvider value={{ mood, portalSlug: tenant?.slug ?? null }}>
+            {mood === "editorial" ? (
+              <div data-mood={mood} style={brandStyle} className={`${moodFontClassName(mood)} flex h-svh w-full flex-col`}>
+                <DashboardTopNav tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
+                <main className="flex-1 overflow-y-auto">
+                  <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8 sm:py-8">{children}</div>
+                </main>
+              </div>
+            ) : (
+              <div data-mood={mood} style={brandStyle} className={`${moodFontClassName(mood)} flex h-svh w-full flex-col md:flex-row`}>
+                {/* Under 768px a 256px side bar covered most of the screen: every Mood uses the top bar there. */}
+                <div className="md:hidden">
+                  <DashboardTopNav tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
+                </div>
+                <DashboardSidebar
+                  tenantName={tenantName}
+                  logoUrl={tenant?.logoUrl ?? null}
+                  portalSlug={tenant?.slug ?? null}
+                  variant={mood === "artesanal" ? "block" : "grouped"}
+                />
+                <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
+              </div>
+            )}
+          </DashboardMoodProvider>
         </TenantScheduleProvider>
       </PendingBookingsProvider>
     </SessionProvider>

@@ -51,7 +51,7 @@ export function Step4Confirmation({
 
   return (
     <section>
-      <h2 ref={headingRef} tabIndex={-1} className="text-xl leading-[1.3] font-bold text-ink outline-none">
+      <h2 ref={headingRef} tabIndex={-1} className="mood-heading text-xl leading-[1.3] font-bold text-ink outline-none">
         {copy("step4.h2")}
       </h2>
 

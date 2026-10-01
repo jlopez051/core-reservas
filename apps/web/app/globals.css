@@ -447,36 +447,9 @@
   }
 }
 
-/**
- * The one REAL, production surface where "artesanal"'s asymmetric corner
- * (`--radius-corner-accent`, defined above) is applied outside the
- * `/settings` Mood-selector preview swatch: the Bento hero KPI cell
- * (`data-tone="hero"`, `app/(dashboard)/page.tsx`'s "Pendientes" cell).
- * Pure CSS cascade — `[data-mood="artesanal"]` on the dashboard shell
- * `<div>` (`app/(dashboard)/layout.tsx`) reaches this descendant selector
- * with zero JavaScript Mood-awareness needed in the component itself. Every
- * OTHER Bento surface (secondary KPI cells, Resources cards) stays
- * symmetric (`rounded-lg`) in all 3 Moods — applying the asymmetry
- * everywhere at once would just be "a resized symmetric radius", not the
- * deliberate, singular accent `16a` §4.1/`16c` §4.3 describe. This scoping
- * decision (ONE hero cell gets it, not a blanket change) is documented in
- * `docs/hitos/17b_moods_engine_dashboard.md`.
- */
-[data-mood="artesanal"] [data-tone="hero"] {
-  /* `var(--radius)` DIRECTLY, not `var(--radius-lg)` — a real bug found
-     during browser verification (`docs/hitos/17b_moods_engine_dashboard.md`):
-     `--radius-lg` (declared once under `@theme inline`'s `:root` block) is a
-     CSS custom property that gets substituted ONCE, at `:root`, and every
-     descendant inherits that ALREADY-RESOLVED string — redeclaring `--radius`
-     under `[data-mood="..."]` does NOT retroactively change what `--radius-lg`
-     resolves to for a descendant. Tailwind's OWN `rounded-lg` utility class
-     never hits this trap because `@theme inline` compiles it straight to
-     `border-radius: var(--radius)` in the generated utility CSS (verified: a
-     plain `rounded-lg` element's computed `border-radius` DOES vary correctly
-     per Mood) — it's only HAND-WRITTEN CSS/inline styles referencing
-     `var(--radius-lg)` (instead of `var(--radius)`) that silently freeze. */
-  border-radius: var(--radius-corner-accent) var(--radius) var(--radius) var(--radius);
-}
+/* Hito 20a: the `[data-tone="hero"]` asymmetric-corner rule of Hito 17a is gone with the KPI bento it
+   styled; Artesanal now applies its corner through its own composition (`ASYM` in
+   `components/{public,dashboard}/moods/artesanal.tsx`), still from the base `--radius` tokens. */
 
 @layer base {
   * {
@@ -489,4 +462,24 @@
   html {
     @apply font-sans;
   }
+}
+
+/**
+ * Hito 20a: the Mood's display voice as two reusable classes, for the per-Mood composition pieces
+ * (`components/public/moods/**`, `components/dashboard/moods/**`). Both read the BASE tokens of the
+ * `[data-mood]` blocks above (never a derived `@theme` token, see the radius note in this file), so
+ * they resolve per Mood with no JavaScript. Outside any `[data-mood]` they fall back to Geist.
+ */
+.mood-heading {
+  font-family: var(--font-mood-heading, var(--font-geist-sans));
+  font-weight: var(--font-mood-heading-weight, 600);
+  letter-spacing: var(--font-mood-heading-tracking, -0.01em);
+  text-transform: var(--font-mood-heading-transform, none);
+}
+
+/** Figures (times, prices, counts) in the Mood's display face, always tabular. */
+.mood-figure {
+  font-family: var(--font-mood-heading, var(--font-geist-sans));
+  font-weight: var(--font-mood-heading-weight, 600);
+  font-variant-numeric: tabular-nums;
 }

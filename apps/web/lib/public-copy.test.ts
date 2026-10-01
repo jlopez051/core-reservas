@@ -19,6 +19,8 @@ const ALLOWED_VARS = new Set([
   "phoneNumber",
   "email",
   "timezone", // Hito 13 M6, step2.timezoneNote (H5)
+  "resourceName", // Hito 20a, summary.*.resource
+  "when", // Hito 20a, summary.* (always the signed ticket.time.value* text)
 ]);
 
 test("every placeholder is a known variable and copy() fills all of them", () => {

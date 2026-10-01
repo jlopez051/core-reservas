@@ -1,3 +1,4 @@
+import { parseMood } from "@/lib/mood";
 import type { PublicTenantDto } from "@/types/public";
 
 /**
@@ -32,5 +33,9 @@ export async function getPublicTenant(slug: string): Promise<PublicTenantDto | n
     return null;
   }
   const body = (await res.json()) as { success: boolean; data?: PublicTenantDto };
-  return body.success && body.data ? body.data : null;
+  if (!body.success || !body.data) {
+    return null;
+  }
+  // Hito 20a: never trust the wire value as a `Mood` (an older API omits it) - same narrowing as the dashboard.
+  return { ...body.data, mood: parseMood({ mood: body.data.mood }) };
 }
