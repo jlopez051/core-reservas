@@ -15,7 +15,7 @@
 #
 # Runtime env vars (never baked into the image, always passed at `docker run`
 # time, see apps/api/CLAUDE.md and root CLAUDE.md section 4):
-#   DATABASE_URL, JWT_SECRET, PLATFORM_API_KEY, PORT (default 4000),
+#   DATABASE_URL, DIRECT_URL (only for migrations), JWT_SECRET, PLATFORM_API_KEY, PORT (default 4000),
 #   NODE_ENV, TRUST_PROXY, DASHBOARD_ORIGIN, RESEND_API_KEY, RESEND_FROM_EMAIL,
 #   PORTAL_BASE_URL, PLATFORM_NAME (see .env.example for the full list).
 

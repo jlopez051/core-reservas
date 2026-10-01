@@ -2,9 +2,15 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// `url` es la conexion que usa la app en runtime. `directUrl` la usa solo el CLI de
+/// Prisma (migrate deploy/dev, studio). En local (Docker) ambas apuntan al mismo
+/// Postgres. En Supabase, `DATABASE_URL` va por el pooler en modo transaccion
+/// (puerto 6543, `?pgbouncer=true`) y `DIRECT_URL` por la sesion directa (5432),
+/// porque las migraciones necesitan una conexion sin pooler. Ver .env.example.
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Tenant {

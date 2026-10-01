@@ -359,8 +359,26 @@ riesgos residuales y verificación: `docs/hitos/12b_m2_prepilot_hardening.md` y 
   de TTY interactivo — ver `docs/hitos/04_user_booking_crud.md` sección 2
   para el detalle completo. El archivo generado vive en
   `prisma/migrations/20260916185247_add_user_phone_unique_per_tenant/`.
-- Variables de entorno: `DATABASE_URL` (ver `.env.example`). El `.env` local apunta
-  al contenedor `docker-compose.yml` (`postgresql://core_reservas_dev:***@localhost:5432/core_reservas_dev`).
+- Variables de entorno: `DATABASE_URL` y `DIRECT_URL` (ver `.env.example`). El `.env` local apunta
+  ambas al contenedor `docker-compose.yml` (`postgresql://core_reservas_dev:***@localhost:5432/core_reservas_dev`).
+- Base de datos de producción (2026-10-01, gate 4.1 aprobado por el founder): Postgres gestionado en
+  Supabase, proyecto `core-reservas`, región `eu-west-3` (París, UE), plan gratuito, Postgres 17
+  (local sigue en 16 con Docker). La app accede solo vía Prisma desde `apps/api`:
+  - `DATABASE_URL` → Supavisor en modo transacción (6543, `pgbouncer=true&sslmode=require`), runtime.
+  - `DIRECT_URL` → Supavisor en modo sesión (5432, `sslmode=require`), solo CLI de Prisma (migraciones).
+  - Data API de Supabase (PostgREST) cerrada sobre `public`: RLS activado sin políticas en todas las
+    tablas y `REVOKE ALL` + `ALTER DEFAULT PRIVILEGES` para `anon`/`authenticated`. El rol `postgres`
+    (el de Prisma) tiene `BYPASSRLS`, así que la app no se ve afectada. Las tablas que creen
+    migraciones futuras heredan el `REVOKE` pero NO el RLS: el advisor `rls_disabled_in_public` lo
+    señalará; activarlo en la propia migración (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`).
+  - Carga inicial: las 7 migraciones hasta `20261001225800_add_booking_price_at_booking` se aplicaron
+    con el MCP de Supabase (sin contraseña en esta sesión) junto con la tabla `_prisma_migrations`
+    rellenada con los checksums SHA-256 de cada `migration.sql`, de modo que `prisma migrate deploy`
+    las trata como aplicadas y solo ejecuta las nuevas. No editar esos `migration.sql`: cambiar uno
+    rompe su checksum.
+  - Backups: el plan gratuito NO tiene backups automáticos (solo Pro o superior, 7 días) y pausa el
+    proyecto tras una semana sin actividad. Antes de datos de clientes reales: plan Pro o un `pg_dump`
+    periódico fuera de Supabase.
 
 ## Tipado y estilo
 

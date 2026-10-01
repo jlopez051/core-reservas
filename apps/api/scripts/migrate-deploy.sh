@@ -27,6 +27,11 @@
 #   DATABASE_URL="postgresql://user:pass@host:5432/dbname" \
 #     ./apps/api/scripts/migrate-deploy.sh
 #
+# With a connection pooler in front of Postgres (Supabase), DATABASE_URL is
+# the pooled runtime URL and DIRECT_URL must be set to the unpooled one
+# (schema.prisma `directUrl`); `migrate deploy` uses DIRECT_URL. Without a
+# pooler, DIRECT_URL may be omitted and defaults to DATABASE_URL.
+#
 # Intended callers: a deploy pipeline's release step, or a human operator
 # running it by hand on the target host AFTER the founder has explicitly
 # approved that specific migration run (root CLAUDE.md gate 4.1). This
@@ -46,8 +51,12 @@ fi
 # Never print DATABASE_URL itself (root CLAUDE.md section 4: never log
 # credentials). Print only enough to sanity-check which host/db is being
 # targeted, with the credentials portion masked.
-MASKED_TARGET="$(printf '%s' "$DATABASE_URL" | sed -E 's#^([a-zA-Z]+://)[^@]*@#\1***:***@#')"
-echo "[migrate-deploy] Target (credentials masked): ${MASKED_TARGET}"
+if [[ -z "${DIRECT_URL:-}" ]]; then
+  export DIRECT_URL="${DATABASE_URL}"
+  echo "[migrate-deploy] DIRECT_URL not set: using DATABASE_URL (no pooler assumed)."
+fi
+MASKED_TARGET="$(printf '%s' "$DIRECT_URL" | sed -E 's#^([a-zA-Z]+://)[^@]*@#\1***:***@#')"
+echo "[migrate-deploy] Target (DIRECT_URL, credentials masked): ${MASKED_TARGET}"
 
 if [[ "${NODE_ENV:-}" != "production" ]]; then
   echo "[migrate-deploy] WARNING: NODE_ENV is '${NODE_ENV:-<unset>}', not 'production'." >&2

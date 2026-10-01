@@ -501,7 +501,7 @@ registro real, solo construidos y probados en el equipo del desarrollador contra
   esa topología y qué asume (el puerto 4000 de `apps/api` nunca alcanzable salvo por esa cadena).
 - `apps/api/scripts/migrate-deploy.sh` (nuevo) — el único camino sancionado para aplicar migraciones en
   producción: siempre `prisma migrate deploy` (nunca `migrate dev`), exige `DATABASE_URL` explícito (sin
-  default), enmascara las credenciales en su propio log, y no intenta resolver una migración fallida por sí
+  default; con pooler, p. ej. Supabase, también `DIRECT_URL`, que si falta toma el valor de `DATABASE_URL`), enmascara las credenciales en su propio log, y no intenta resolver una migración fallida por sí
   solo (eso queda para una decisión humana bajo el gate 4.1 de la constitución raíz). El script en sí NO
   pide aprobación — la aprobación es un paso de proceso humano, no algo que un script pueda hacer cumplir.
 - Ver `docs/hitos/15d_security_deploy_artifacts.md` para la evidencia completa: comandos `docker build`/
