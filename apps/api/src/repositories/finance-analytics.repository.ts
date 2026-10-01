@@ -1,6 +1,12 @@
 import type { BookingStatus } from "@prisma/client";
 import { prisma } from "./prisma-client";
-import type { FinanceActiveService, FinanceBookingRecord, FinanceCustomerRecord } from "../validation/finance-analytics.rules";
+import {
+  resolveBookingPrice,
+  type FinanceActiveService,
+  type FinanceBookingRecord,
+  type FinanceCustomerRecord,
+} from "../validation/finance-analytics.rules";
+import type { FinanceExportRow, FinanceResourceRecord } from "../validation/finance-insights.rules";
 
 /**
  * Read-only data access for the "Finanzas" panel (Hito 17b). This is the
@@ -27,7 +33,8 @@ import type { FinanceActiveService, FinanceBookingRecord, FinanceCustomerRecord 
  * tenant would eventually need date-scoped Prisma queries per metric
  * instead of one full-table fetch).
  *
- * `price` is converted from Prisma's `Decimal` to a plain `number` HERE,
+ * `price` is `priceAtBooking` when set (Hito 20c), else the service's
+ * current price, converted from Prisma's `Decimal` to a plain `number` HERE,
  * once, at the repository boundary — same pattern already established by
  * `apps/web/lib/booking-lookups.ts` (`Number(service.price)`) for the
  * client-side dashboard KPIs. This is a display aggregate, not a payments
@@ -42,8 +49,12 @@ export const financeAnalyticsRepository = {
         id: true,
         serviceId: true,
         userId: true,
+        resourceId: true,
         status: true,
         startTime: true,
+        endTime: true,
+        createdAt: true,
+        priceAtBooking: true,
         service: { select: { price: true } },
       },
     });
@@ -52,9 +63,15 @@ export const financeAnalyticsRepository = {
       id: row.id,
       serviceId: row.serviceId,
       userId: row.userId,
+      resourceId: row.resourceId,
       status: row.status as BookingStatus,
       startTime: row.startTime,
-      price: Number(row.service.price),
+      endTime: row.endTime,
+      createdAt: row.createdAt,
+      price: resolveBookingPrice(
+        row.priceAtBooking === null ? null : Number(row.priceAtBooking),
+        Number(row.service.price),
+      ),
     }));
   },
 
@@ -72,5 +89,42 @@ export const financeAnalyticsRepository = {
       select: { id: true, name: true },
     });
     return rows;
+  },
+
+  async findActiveResources(tenantId: string): Promise<FinanceResourceRecord[]> {
+    return prisma.resource.findMany({
+      where: { tenantId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+  },
+
+  /**
+   * Rows for the accountant CSV (Hito 20b, F10), with a start time inside
+   * `[from, to)`. The caller widens the UTC bounds by a day on each side and
+   * the pure `buildBookingsCsv` trims to the exact local dates. Selects no
+   * customer field on purpose: the export carries no personal data.
+   */
+  async findExportRows(tenantId: string, from: Date, to: Date): Promise<FinanceExportRow[]> {
+    const rows = await prisma.booking.findMany({
+      where: { tenantId, startTime: { gte: from, lt: to } },
+      select: {
+        startTime: true,
+        status: true,
+        priceAtBooking: true,
+        service: { select: { name: true, price: true } },
+        resource: { select: { name: true } },
+      },
+    });
+    return rows.map((row) => ({
+      startTime: row.startTime,
+      status: row.status as BookingStatus,
+      serviceName: row.service.name,
+      resourceName: row.resource.name,
+      price: resolveBookingPrice(
+        row.priceAtBooking === null ? null : Number(row.priceAtBooking),
+        Number(row.service.price),
+      ),
+    }));
   },
 };

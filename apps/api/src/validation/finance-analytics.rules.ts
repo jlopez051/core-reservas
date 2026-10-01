@@ -85,16 +85,22 @@ export const SERVICE_MATRIX_WINDOW_DAYS = DEFAULT_RECURRENCE_WINDOW_DAYS;
 
 // --- Shared input shapes ----------------------------------------------------
 
-/** One `Booking` row, tenant-scoped, joined with its `Service`'s CURRENT
- * name/price (see the repository's doc comment for why "current price",
- * not a historical snapshot, is the same approximation `16d` §1 already
- * flags for the schema as a whole). */
+/** One `Booking` row, tenant-scoped. `price` is `priceAtBooking` when the
+ * booking has one (Hito 20c) and the `Service`'s CURRENT price otherwise
+ * (bookings created before that migration), see {@link resolveBookingPrice}. */
 export interface FinanceBookingRecord {
   id: string;
   serviceId: string;
   userId: string;
+  /** Added in Hito 20b for occupancy by resource (`finance-insights.rules.ts`). */
+  resourceId: string;
   status: BookingStatus;
   startTime: Date;
+  /** Added in Hito 20b: booked time for occupancy. */
+  endTime: Date;
+  /** Added in Hito 20b: when the booking entered the agenda, for the month
+   * forecast's "pickup" (`finance-insights.rules.ts#computeMonthForecast`). */
+  createdAt: Date;
   price: number;
 }
 
@@ -107,6 +113,15 @@ export interface FinanceCustomerRecord {
 export interface FinanceActiveService {
   id: string;
   name: string;
+}
+
+/**
+ * Revenue value of one booking (Hito 20c, F8): the price frozen when it was
+ * created, or the service's CURRENT price for bookings created before
+ * `Booking.priceAtBooking` existed (`NULL` there).
+ */
+export function resolveBookingPrice(priceAtBooking: number | null, currentServicePrice: number): number {
+  return priceAtBooking ?? currentServicePrice;
 }
 
 function round2(n: number): number {
@@ -319,7 +334,9 @@ export interface CustomerChurn {
  * derived from the SAME recurrence window (never a second independent
  * number). A brand-new customer with no bookings yet simply has few days
  * inactive — never an alert, never "insufficient data" (that state is
- * tenant-wide, see {@link computeTenantActivityChurn}, not per-customer). */
+ * tenant-wide, see {@link computeTenantActivityChurn}, not per-customer).
+ * A customer with an upcoming `PENDING`/`CONFIRMED` booking is skipped
+ * (Hito 20c), matching the CRM's "En riesgo"/"Perdido" segments. */
 export function computeCustomerChurnAlerts(
   bookings: FinanceBookingRecord[],
   customers: FinanceCustomerRecord[],
@@ -328,6 +345,15 @@ export function computeCustomerChurnAlerts(
 ): CustomerChurn {
   const yellowThresholdDays = windowDays * CHURN_YELLOW_WINDOW_MULTIPLIER;
   const redThresholdDays = windowDays * CHURN_RED_WINDOW_MULTIPLIER;
+
+  // Same rule as the CRM segments (`crm.rules.ts`): a customer with an
+  // upcoming `PENDING`/`CONFIRMED` booking is coming back, so never an alert.
+  const usersWithUpcoming = new Set<string>();
+  for (const b of bookings) {
+    if ((b.status === "PENDING" || b.status === "CONFIRMED") && b.startTime >= now) {
+      usersWithUpcoming.add(b.userId);
+    }
+  }
 
   const lastCompletedByUser = new Map<string, Date>();
   for (const b of bookings) {
@@ -341,6 +367,7 @@ export function computeCustomerChurnAlerts(
   let redCount = 0;
 
   for (const customer of customers) {
+    if (usersWithUpcoming.has(customer.id)) continue;
     const anchor = lastCompletedByUser.get(customer.id) ?? customer.createdAt;
     const daysInactive = Math.floor((now.getTime() - anchor.getTime()) / MS_PER_DAY);
     if (daysInactive >= redThresholdDays) {

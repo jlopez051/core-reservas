@@ -572,7 +572,7 @@ Cero dependencias nuevas, cero migración (usa `Tenant.currencyCode` del Hito 17
      validado en el servicio) es "recurrente"; "cliente nuevo" = su PRIMER `COMPLETED` de TODA su
      historia cae dentro de la ventana. `status: "insufficient_data"` (nunca un `0%`) si nadie tiene
      ningún `COMPLETED` en la ventana.
-  4. Churn: (a) por cliente, días desde su último `COMPLETED` (o desde `User.createdAt` si nunca
+  4. Churn: (a) por cliente (desde Hito 20c se omite a quien tiene una reserva futura `PENDING`/`CONFIRMED`, igual que el CRM), días desde su último `COMPLETED` (o desde `User.createdAt` si nunca
      tuvo uno), umbrales `2x`/`3x` la ventana de recurrencia (`CHURN_YELLOW_WINDOW_MULTIPLIER`/`RED_`,
      nunca un número independiente) — lista capada a `CUSTOMER_CHURN_ALERTS_MAX_RESULTS = 50`, con
      `yellowCount`/`redCount` siempre exactos aunque la lista se recorte; (b) por negocio, variación
@@ -630,3 +630,19 @@ estaba construido para consumirla.
   limiting, ningún otro DTO público (`Resource`/`Service`/`Booking`), ni ningún archivo de
   `apps/web/components/public/**`/`apps/web/app/(public)/**` — `PortalCoverPanel` ya estaba listo desde
   Hito 18c y no necesitó ningún cambio.
+
+## Finanzas, fase 1 (Hito 20c, `docs/hitos/20b_finanzas_mercado_propuesta.md`, `docs/hitos/20c_finanzas_fase1.md`)
+
+Sin migración ni dependencias. `validation/finance-insights.rules.ts` (puro, con tests) calcula ocupación,
+mapa de demanda, series de ingresos, previsión del mes con pickup, ritmo frente al objetivo y el CSV, todo por
+el **calendario local** del tenant (reutiliza `getLocalParts`/`readWindow`, ahora exportados de
+`business-hours.rules.ts`). `GET /api/analytics/finance` gana `insights`.
+
+- `PUT /api/analytics/finance/goal` (`TENANT_ADMIN`, `setMonthlyRevenueGoalSchema` `.strict()`): guarda o borra
+  (`null`) `configJson.monthlyRevenueGoal` con spread del `configJson` actual (mismo patrón que `mood`).
+- `GET /api/analytics/finance/export?from=YYYY-MM-DD&to=YYYY-MM-DD` (ambos roles): CSV `;`, coma decimal, BOM,
+  `Cache-Control: no-store`, máx. 366 días, **sin datos de clientes**, celdas `= + - @` neutralizadas.
+- `FinanceBookingRecord` gana `resourceId`/`endTime`/`createdAt`.
+- **`Booking.priceAtBooking Decimal?`** (F8, migración aditiva `add_booking_price_at_booking`, gate 4.1 aprobado por
+  el founder el 2026-10-01): `createBooking` guarda `service.price` al crear; nunca se actualiza. Lectura:
+  `finance-analytics.rules.ts#resolveBookingPrice` (`priceAtBooking ?? precio actual`; `NULL` en reservas anteriores).

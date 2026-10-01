@@ -220,7 +220,7 @@ export function CustomerChurnCell({ churn }: { churn: FinanceCustomerChurn }) {
     <Cell className="md:col-span-2">
       <CellLabel>Alertas de inactividad de clientes</CellLabel>
       <p className="mt-1 text-xs text-ink-muted">
-        Amarilla desde {churn.yellowThresholdDays} días sin volver, roja desde {churn.redThresholdDays}.
+        Amarilla desde {churn.yellowThresholdDays} días sin volver, roja desde {churn.redThresholdDays}. No incluye clientes con una reserva futura.
       </p>
       {churn.alerts.length === 0 ? (
         <InsufficientData>Ningún cliente supera el umbral de inactividad todavía.</InsufficientData>

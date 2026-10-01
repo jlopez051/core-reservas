@@ -88,6 +88,9 @@ export const bookingService = {
         startTime: input.startTime,
         endTime: input.endTime,
         status: BookingStatus.PENDING,
+        // Hito 20c (F8): freeze the price so later price changes never
+        // rewrite this booking's revenue in Finanzas.
+        priceAtBooking: service.price,
       };
 
       return bookingRepository.create(data, tx);

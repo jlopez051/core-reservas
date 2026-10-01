@@ -1,4 +1,5 @@
 import { financeAnalyticsRepository } from "../repositories/finance-analytics.repository";
+import type { Prisma } from "@prisma/client";
 import { tenantRepository } from "../repositories/tenant.repository";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import {
@@ -15,6 +16,23 @@ import {
   type ServiceMatrix,
   type TenantActivityChurn,
 } from "../validation/finance-analytics.rules";
+import {
+  EXPORT_MAX_RANGE_DAYS,
+  MONTHLY_REVENUE_GOAL_CONFIG_KEY,
+  buildBookingsCsv,
+  computeDemandHeatmap,
+  computeMonthForecast,
+  computeOccupancy,
+  computeRevenueTrend,
+  parseIsoDateKey,
+  rangeLengthDays,
+  readMonthlyRevenueGoal,
+  type DemandHeatmap,
+  type MonthForecast,
+  type Occupancy,
+  type RevenueTrend,
+  type TenantCalendar,
+} from "../validation/finance-insights.rules";
 
 /** Full response shape of `GET /api/analytics/finance` — the 4 metrics of
  * `docs/hitos/16d_finanzas_analytics_spec.md` in ONE payload (see this
@@ -33,6 +51,20 @@ export interface FinanceAnalyticsDto {
     customers: CustomerChurn;
     tenantActivity: TenantActivityChurn;
   };
+  /** Hito 20b (`docs/hitos/20b_finanzas_mercado_propuesta.md`, Parte A),
+   * bucketed by the tenant's local calendar. */
+  insights: {
+    occupancy: Occupancy;
+    demandHeatmap: DemandHeatmap;
+    revenueTrend: RevenueTrend;
+    monthForecast: MonthForecast;
+  };
+}
+
+/** `GET /api/analytics/finance/export` result: file name and CSV body. */
+export interface FinanceExportFile {
+  fileName: string;
+  csv: string;
 }
 
 const MIN_RECURRENCE_WINDOW_DAYS = 1;
@@ -72,13 +104,15 @@ export const financeAnalyticsService = {
       throw new NotFoundError(`Tenant '${tenantId}' not found.`);
     }
 
-    const [bookings, customers, activeServices] = await Promise.all([
+    const [bookings, customers, activeServices, activeResources] = await Promise.all([
       financeAnalyticsRepository.findBookingRecords(tenantId),
       financeAnalyticsRepository.findCustomerRecords(tenantId),
       financeAnalyticsRepository.findActiveServices(tenantId),
+      financeAnalyticsRepository.findActiveResources(tenantId),
     ]);
 
     const now = new Date();
+    const calendar: TenantCalendar = { timeZone: tenant.timezone, businessHours: tenant.businessHours };
 
     return {
       currencyCode: tenant.currencyCode,
@@ -90,6 +124,84 @@ export const financeAnalyticsService = {
         customers: computeCustomerChurnAlerts(bookings, customers, now, recurrenceWindowDays),
         tenantActivity: computeTenantActivityChurn(bookings, now),
       },
+      insights: {
+        occupancy: computeOccupancy(bookings, activeResources, calendar, now),
+        demandHeatmap: computeDemandHeatmap(bookings, calendar, now),
+        revenueTrend: computeRevenueTrend(bookings, calendar, now),
+        monthForecast: computeMonthForecast(bookings, calendar, now, readMonthlyRevenueGoal(tenant.configJson)),
+      },
+    };
+  },
+
+  /**
+   * F7: sets (or clears, with `null`) the tenant's monthly revenue goal in
+   * `Tenant.configJson.monthlyRevenueGoal`. Merges into a COPY of the current
+   * `configJson`, so `mood` and any other key survive (same approach as
+   * `tenant.service.ts#updateTenantBranding`). Last write wins on concurrent
+   * edits of `configJson`, same accepted tradeoff as that method.
+   *
+   * @param tenantId - The acting `TENANT_ADMIN`'s own tenant (from `req.auth`).
+   * @param monthlyRevenueGoal - Positive amount in the tenant's currency, or `null`.
+   * @returns The goal now stored.
+   */
+  async setMonthlyRevenueGoal(tenantId: string, monthlyRevenueGoal: number | null): Promise<{ monthlyRevenueGoal: number | null }> {
+    if (monthlyRevenueGoal !== null && !(Number.isFinite(monthlyRevenueGoal) && monthlyRevenueGoal > 0)) {
+      throw new ValidationError("monthlyRevenueGoal must be a positive number or null.");
+    }
+    const tenant = await tenantRepository.findById(tenantId);
+    if (!tenant) {
+      throw new NotFoundError(`Tenant '${tenantId}' not found.`);
+    }
+    const current =
+      tenant.configJson !== null && typeof tenant.configJson === "object" && !Array.isArray(tenant.configJson)
+        ? (tenant.configJson as Record<string, Prisma.JsonValue>)
+        : {};
+    const { [MONTHLY_REVENUE_GOAL_CONFIG_KEY]: _previous, ...rest } = current;
+    const configJson = (
+      monthlyRevenueGoal === null ? rest : { ...rest, [MONTHLY_REVENUE_GOAL_CONFIG_KEY]: monthlyRevenueGoal }
+    ) as Prisma.InputJsonValue;
+    const updated = await tenantRepository.update(tenantId, { configJson });
+    return { monthlyRevenueGoal: readMonthlyRevenueGoal(updated.configJson) };
+  },
+
+  /**
+   * F10: bookings between two local dates (inclusive) as a CSV for the
+   * accountant. No customer data in the file (see `buildBookingsCsv`).
+   *
+   * @param from - `YYYY-MM-DD`, local to `Tenant.timezone`.
+   * @param to - `YYYY-MM-DD`, inclusive, not before `from`.
+   * @throws ValidationError on malformed dates, `to < from`, or a range
+   *   longer than {@link EXPORT_MAX_RANGE_DAYS} days.
+   */
+  async exportBookingsCsv(tenantId: string, from: string, to: string): Promise<FinanceExportFile> {
+    const fromKey = parseIsoDateKey(from);
+    const toKey = parseIsoDateKey(to);
+    if (fromKey === null || toKey === null) {
+      throw new ValidationError("Query parameters 'from' and 'to' must be valid dates in YYYY-MM-DD format.");
+    }
+    if (toKey < fromKey) {
+      throw new ValidationError("Query parameter 'to' must not be before 'from'.");
+    }
+    const range = { fromKey, toKey };
+    if (rangeLengthDays(range) > EXPORT_MAX_RANGE_DAYS) {
+      throw new ValidationError(`The export range cannot exceed ${EXPORT_MAX_RANGE_DAYS} days.`);
+    }
+
+    const tenant = await tenantRepository.findById(tenantId);
+    if (!tenant) {
+      throw new NotFoundError(`Tenant '${tenantId}' not found.`);
+    }
+
+    // UTC bounds widened by one day on each side cover any IANA offset
+    // (max ±14 h); `buildBookingsCsv` trims to the exact local dates.
+    const dayMs = 24 * 60 * 60 * 1000;
+    const lowerBound = new Date(Date.parse(`${from}T00:00:00.000Z`) - dayMs);
+    const upperBound = new Date(Date.parse(`${to}T00:00:00.000Z`) + 2 * dayMs);
+    const rows = await financeAnalyticsRepository.findExportRows(tenantId, lowerBound, upperBound);
+
+    return {
+      fileName: `reservas_${from}_${to}.csv`,
+      csv: buildBookingsCsv(rows, range, tenant.timezone, tenant.currencyCode),
     };
   },
 };

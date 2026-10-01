@@ -10,6 +10,7 @@ import {
   ServiceMatrixCell,
   TenantActivityCell,
 } from "./finanzas-cards";
+import { DemandHeatmapCell, ExportCell, MonthForecastCell, OccupancyCell, RevenueTrendCell } from "./finanzas-insights";
 
 /**
  * `/finanzas` (Hito 17b, `docs/hitos/16d_finanzas_analytics_spec.md`) — the
@@ -55,11 +56,36 @@ export default function FinanzasPage() {
     };
   }, []);
 
+  function handleGoalSaved(monthlyRevenueGoal: number | null) {
+    // The goal changes pace and progress, which the backend computes: reload
+    // the summary instead of recomputing it here.
+    void fetchFinanceAnalytics()
+      .then(setData)
+      .catch(() => {
+        setData((current) =>
+          current
+            ? {
+                ...current,
+                insights: {
+                  ...current.insights,
+                  monthForecast: {
+                    ...current.insights.monthForecast,
+                    goal: { monthlyRevenueGoal, progressRate: null, forecastRate: null, pace: null },
+                  },
+                },
+              }
+            : current,
+        );
+      });
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-lg font-semibold text-ink">Finanzas</h1>
-        <p className="text-sm text-ink-muted">Analítica de tu propio negocio: ingresos, servicios y clientes.</p>
+        <p className="text-sm text-ink-muted">
+          Analítica de tu propio negocio: previsión, ocupación, ingresos, servicios y clientes.
+        </p>
       </div>
 
       {loadError && (
@@ -72,11 +98,20 @@ export default function FinanzasPage() {
         <p className="text-sm text-ink-muted">Cargando…</p>
       ) : data ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <MonthForecastCell
+            forecast={data.insights.monthForecast}
+            currencyCode={data.currencyCode}
+            onGoalSaved={handleGoalSaved}
+          />
+          <OccupancyCell occupancy={data.insights.occupancy} currencyCode={data.currencyCode} />
+          <RevenueTrendCell trend={data.insights.revenueTrend} currencyCode={data.currencyCode} />
+          <DemandHeatmapCell heatmap={data.insights.demandHeatmap} />
           <RevenueProjectionCell projection={data.revenueProjection} currencyCode={data.currencyCode} />
           <RecurrenceCell recurrence={data.recurrence} />
           <TenantActivityCell week={data.churn.tenantActivity.week} month={data.churn.tenantActivity.month} />
           <ServiceMatrixCell matrix={data.serviceMatrix} />
           <CustomerChurnCell churn={data.churn.customers} />
+          <ExportCell generatedAt={data.generatedAt} />
         </div>
       ) : null}
     </div>

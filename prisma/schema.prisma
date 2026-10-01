@@ -106,6 +106,14 @@ model Booking {
   endTime    DateTime
   status     BookingStatus @default(PENDING)
 
+  /// `Service.price` at the moment this booking was created (Hito 20c, F8 of
+  /// `docs/hitos/20b_finanzas_mercado_propuesta.md`, gate 4.1 approved by the
+  /// founder on 2026-10-01). Nullable and additive: rows created before the
+  /// migration stay `NULL` and every reader falls back to the service's
+  /// current price (`priceAtBooking ?? service.price`). Never updated after
+  /// creation, so a later price change does not rewrite past revenue.
+  priceAtBooking Decimal?
+
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

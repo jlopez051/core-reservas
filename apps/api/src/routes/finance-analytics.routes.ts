@@ -1,7 +1,9 @@
 import { Router } from "express";
-import { getFinanceAnalytics } from "../controllers/finance-analytics.controller";
+import { exportFinanceCsv, getFinanceAnalytics, setMonthlyRevenueGoal } from "../controllers/finance-analytics.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
+import { validateBody } from "../middleware/validate";
+import { setMonthlyRevenueGoalSchema } from "../schemas/finance-analytics.schema";
 
 /**
  * `/api/analytics/finance` (Hito 17b, `docs/hitos/16d_finanzas_analytics_spec.md`)
@@ -35,4 +37,28 @@ financeAnalyticsRouter.get(
   authenticate,
   authorize("TENANT_ADMIN", "TENANT_STAFF"),
   getFinanceAnalytics,
+);
+
+/**
+ * Hito 20b (`docs/hitos/20b_finanzas_mercado_propuesta.md`), same
+ * `authenticate` + `authorize` chain as above, so neither is public:
+ *
+ * - `PUT /api/analytics/finance/goal` (F7): `TENANT_ADMIN` only, like every
+ *   other write to the tenant's own settings (`PATCH /api/tenants/:id/branding`).
+ * - `GET /api/analytics/finance/export` (F10): CSV for the accountant. Both
+ *   roles, same as the JSON analytics it summarises.
+ */
+financeAnalyticsRouter.put(
+  "/api/analytics/finance/goal",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(setMonthlyRevenueGoalSchema),
+  setMonthlyRevenueGoal,
+);
+
+financeAnalyticsRouter.get(
+  "/api/analytics/finance/export",
+  authenticate,
+  authorize("TENANT_ADMIN", "TENANT_STAFF"),
+  exportFinanceCsv,
 );

@@ -697,3 +697,13 @@ lógica, su copy firmado ni el honeypot. Cero dependencias, endpoints ni migraci
   shell de `(dashboard)/layout.tsx`, nunca en el portal — `--font-mood-heading` que
   `PortalCoverPanel` consume con `var(..., fallback)` resuelve siempre al fallback `--font-geist-sans`
   hoy, verificado).
+
+## `/finanzas`, fase 1 (Hito 20c, `docs/hitos/20c_finanzas_fase1.md`)
+
+`finanzas-insights.tsx`: previsión del mes con objetivo editable (solo `TENANT_ADMIN`, `useCan`), ocupación,
+evolución de ingresos (meses/semanas), mapa de demanda y exportación CSV (enlace same-origin con `download`).
+Gráficos en HTML/CSS sin librería: magnitud en `--brand-primary`, comparación en `--border-strong`, texto en
+tokens de ink, `title` por marca y tabla `sr-only` por gráfico. Marcas con radio fijo de 4 px; el resto usa
+`--radius` (token base, nunca los derivados). `lib/api-client.ts` gana `apiPut`; `lib/finanzas-format.ts` gana
+etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonthRange` y `parseGoalInput`
+("3.500,50", "12.000", "12.5"). DTOs en `types/finance.ts#FinanceInsights` (sincronizar a mano con el API).

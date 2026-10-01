@@ -1,4 +1,4 @@
-import { apiGet } from "@/lib/api-client";
+import { apiGet, apiPut } from "@/lib/api-client";
 import type { FinanceAnalyticsDto } from "@/types/finance";
 
 /**
@@ -17,4 +17,17 @@ import type { FinanceAnalyticsDto } from "@/types/finance";
 export function fetchFinanceAnalytics(recurrenceWindowDays?: number): Promise<FinanceAnalyticsDto> {
   const query = recurrenceWindowDays !== undefined ? `?recurrenceWindowDays=${recurrenceWindowDays}` : "";
   return apiGet<FinanceAnalyticsDto>(`/api/analytics/finance${query}`);
+}
+
+/** `PUT /api/analytics/finance/goal` (Hito 20b, F7). `null` clears the goal.
+ * The backend only accepts it from a `TENANT_ADMIN`. */
+export function saveMonthlyRevenueGoal(monthlyRevenueGoal: number | null): Promise<{ monthlyRevenueGoal: number | null }> {
+  return apiPut<{ monthlyRevenueGoal: number | null }>("/api/analytics/finance/goal", { monthlyRevenueGoal });
+}
+
+/** Same-origin URL of the accountant CSV (Hito 20b, F10). Used as a plain
+ * download link: the browser sends the session cookie through the rewrite. */
+export function financeExportUrl(from: string, to: string): string {
+  const query = new URLSearchParams({ from, to });
+  return `/api/analytics/finance/export?${query.toString()}`;
 }

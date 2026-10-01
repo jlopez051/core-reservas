@@ -16,6 +16,7 @@ import {
   computeRevenueProjection,
   computeServiceMatrix,
   computeTenantActivityChurn,
+  resolveBookingPrice,
   type FinanceActiveService,
   type FinanceBookingRecord,
   type FinanceCustomerRecord,
@@ -33,6 +34,9 @@ function booking(overrides: Partial<FinanceBookingRecord> & Pick<FinanceBookingR
     id: `b-${Math.random()}`,
     serviceId: "svc-1",
     userId: "user-1",
+    resourceId: "res-1",
+    endTime: new Date(overrides.startTime.getTime() + 60 * 60 * 1000),
+    createdAt: new Date(overrides.startTime.getTime() - DAY),
     price: 50,
     ...overrides,
   };
@@ -277,5 +281,38 @@ describe("computeTenantActivityChurn (metric 4b)", () => {
   it(`TENANT_ACTIVITY_MONTH_PERIOD_DAYS is 30 and its threshold (${TENANT_ACTIVITY_MONTH_ALERT_PCT}%) is stricter than the week's (${TENANT_ACTIVITY_WEEK_ALERT_PCT}%)`, () => {
     assert.equal(TENANT_ACTIVITY_MONTH_PERIOD_DAYS, 30);
     assert.ok(TENANT_ACTIVITY_MONTH_ALERT_PCT < TENANT_ACTIVITY_WEEK_ALERT_PCT);
+  });
+});
+
+describe("resolveBookingPrice (Hito 20c, F8)", () => {
+  it("uses the price frozen at booking time when present, even if the service price changed", () => {
+    assert.equal(resolveBookingPrice(30, 45), 30);
+    assert.equal(resolveBookingPrice(0, 45), 0);
+  });
+
+  it("falls back to the current service price for bookings created before the migration", () => {
+    assert.equal(resolveBookingPrice(null, 45), 45);
+  });
+});
+
+describe("computeCustomerChurnAlerts: upcoming bookings (Hito 20c, aligned with CRM)", () => {
+  const customers: FinanceCustomerRecord[] = [{ id: "user-1", name: "A", createdAt: daysFromNow(-1000) }];
+  const lastVisit = booking({ status: "COMPLETED", startTime: daysFromNow(-400) });
+
+  it("never alerts on a customer with a future PENDING or CONFIRMED booking", () => {
+    for (const status of ["PENDING", "CONFIRMED"] as const) {
+      const result = computeCustomerChurnAlerts([lastVisit, booking({ status, startTime: daysFromNow(3) })], customers, NOW);
+      assert.equal(result.redCount, 0);
+      assert.equal(result.alerts.length, 0);
+    }
+  });
+
+  it("still alerts when the only future booking is cancelled", () => {
+    const result = computeCustomerChurnAlerts(
+      [lastVisit, booking({ status: "CANCELLED", startTime: daysFromNow(3) })],
+      customers,
+      NOW,
+    );
+    assert.equal(result.redCount, 1);
   });
 });

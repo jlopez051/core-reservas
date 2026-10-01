@@ -81,6 +81,93 @@ export interface FinanceTenantActivityChurn {
   month: FinanceActivityVariation;
 }
 
+// --- Hito 20b (`docs/hitos/20b_finanzas_mercado_propuesta.md`) --------------
+// Mirrors `apps/api/src/validation/finance-insights.rules.ts`.
+
+export type FinanceWeekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+export interface FinanceOccupancyByWeekday {
+  weekday: FinanceWeekday;
+  availableHours: number;
+  bookedHours: number;
+  occupancyRate: number | null;
+}
+
+export interface FinanceOccupancyByResource {
+  resourceId: string;
+  resourceName: string;
+  bookedHours: number;
+  occupancyRate: number | null;
+  incomeGenerated: number;
+}
+
+export interface FinanceOccupancy {
+  windowDays: number;
+  status: "ok" | "no_business_hours" | "no_resources";
+  availableHours: number;
+  bookedHours: number;
+  occupancyRate: number | null;
+  incomeGenerated: number;
+  incomePerAvailableHour: number | null;
+  byWeekday: FinanceOccupancyByWeekday[];
+  byResource: FinanceOccupancyByResource[];
+}
+
+export interface FinanceDemandHeatmap {
+  windowDays: number;
+  fromHour: number;
+  toHour: number;
+  totalBookings: number;
+  maxCount: number;
+  rows: { weekday: FinanceWeekday; counts: number[] }[];
+}
+
+export interface FinanceRevenueMonthPoint {
+  month: string;
+  amount: number;
+  bookingCount: number;
+  previousYearAmount: number | null;
+  isCurrent: boolean;
+}
+
+export interface FinanceRevenueWeekPoint {
+  weekStart: string;
+  amount: number;
+  bookingCount: number;
+  isCurrent: boolean;
+}
+
+export interface FinanceRevenueTrend {
+  months: FinanceRevenueMonthPoint[];
+  weeks: FinanceRevenueWeekPoint[];
+}
+
+export type FinanceGoalPace = "ahead" | "on_track" | "behind";
+
+export interface FinanceMonthForecast {
+  month: string;
+  daysInMonth: number;
+  dayOfMonth: number;
+  elapsedFraction: number;
+  realized: FinancePeriodAmount;
+  onBooks: FinancePeriodAmount;
+  pickup: { status: "ok" | "insufficient_data"; monthsUsed: number; amount: number | null };
+  forecast: number;
+  goal: {
+    monthlyRevenueGoal: number | null;
+    progressRate: number | null;
+    forecastRate: number | null;
+    pace: FinanceGoalPace | null;
+  };
+}
+
+export interface FinanceInsights {
+  occupancy: FinanceOccupancy;
+  demandHeatmap: FinanceDemandHeatmap;
+  revenueTrend: FinanceRevenueTrend;
+  monthForecast: FinanceMonthForecast;
+}
+
 export interface FinanceAnalyticsDto {
   currencyCode: string;
   generatedAt: string;
@@ -91,4 +178,5 @@ export interface FinanceAnalyticsDto {
     customers: FinanceCustomerChurn;
     tenantActivity: FinanceTenantActivityChurn;
   };
+  insights: FinanceInsights;
 }

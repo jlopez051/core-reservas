@@ -39,7 +39,7 @@
  * (spring-forward) hour no instant exists, so nothing can fall in it.
  */
 
-const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 /** Weekday keys of `Tenant.businessHours` (`mon`..`sun`). */
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -89,7 +89,7 @@ function parseHHmm(value: unknown): number | null {
 }
 
 /** A validated window with its minute-of-day bounds. */
-interface ParsedWindow {
+export interface ParsedWindow {
   window: BusinessHoursWindow;
   openMin: number;
   closeMin: number;
@@ -100,7 +100,7 @@ interface ParsedWindow {
  * `null` when the day is absent/`null`/malformed or is not a forward window
  * (`close <= open`) — all of which the portal treats as "closed".
  */
-function readWindow(businessHours: unknown, weekday: Weekday): ParsedWindow | null {
+export function readWindow(businessHours: unknown, weekday: Weekday): ParsedWindow | null {
   if (typeof businessHours !== "object" || businessHours === null || Array.isArray(businessHours)) {
     return null;
   }
@@ -118,7 +118,7 @@ function readWindow(businessHours: unknown, weekday: Weekday): ParsedWindow | nu
 }
 
 /** What the wall clock of a zone shows for one instant. */
-interface LocalParts {
+export interface LocalParts {
   /** `yyyymmdd` as a number: equal iff same local calendar date. */
   dateKey: number;
   weekday: Weekday;
@@ -149,7 +149,7 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat {
 }
 
 /** Wall-clock reading of `instant` in `timeZone`. Throws `RangeError` for an invalid zone. */
-function getLocalParts(instant: Date, timeZone: string): LocalParts {
+export function getLocalParts(instant: Date, timeZone: string): LocalParts {
   const values: Record<string, string> = {};
   for (const part of getFormatter(timeZone).formatToParts(instant)) {
     values[part.type] = part.value;

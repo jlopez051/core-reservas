@@ -504,6 +504,14 @@ arquitectónico aquí.
 - Sin migración nueva, sin dependencia nueva, sin cambio al modelo de datos más allá del ya aprobado
   en Hito 17a (`Tenant.coverImageUrl`/`currencyCode`).
 
+- **Hito 20c (fase 1 de `docs/hitos/20b_finanzas_mercado_propuesta.md`):** el mismo endpoint gana `insights`
+  (ocupación, mapa de demanda, series mensual/semanal, previsión del mes con objetivo), calculados en
+  `validation/finance-insights.rules.ts` por el calendario LOCAL del tenant. Dos rutas autenticadas nuevas:
+  `PUT /api/analytics/finance/goal` (`TENANT_ADMIN`, objetivo en `Tenant.configJson`) y
+  `GET /api/analytics/finance/export` (CSV para la gestoría, sin datos de clientes). Sin
+  dependencias; gráficos en HTML/CSS. F8: migración aditiva `Booking.priceAtBooking` (gate §4.1 aprobado),
+  rellenada al crear la reserva; Finanzas usa `priceAtBooking ?? precio actual`.
+
 ## Motor de Moods + Bento Box del Dashboard (Hito 17a, `docs/hitos/16a_design_blueprint.md` §4,
 `docs/hitos/16c_dev_technical_feasibility.md`, `docs/hitos/17b_moods_engine_dashboard.md`)
 

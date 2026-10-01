@@ -1,4 +1,4 @@
-import type { FinanceChurnLevel, FinanceMatrixTier } from "@/types/finance";
+import type { FinanceChurnLevel, FinanceGoalPace, FinanceMatrixTier, FinanceWeekday } from "@/types/finance";
 
 /**
  * Pure formatting helpers for the `/finanzas` panel (Hito 17b). Kept
@@ -66,4 +66,117 @@ export const CHURN_LEVEL_LABELS: Record<FinanceChurnLevel, string> = {
 /** `daysInactive` -> "hace N días" / "hace 1 día", singular-aware. */
 export function formatDaysInactive(daysInactive: number): string {
   return daysInactive === 1 ? "hace 1 día" : `hace ${daysInactive} días`;
+}
+
+// --- Hito 20b ------------------------------------------------------------------
+
+export const WEEKDAY_SHORT_LABELS: Record<FinanceWeekday, string> = {
+  mon: "Lun",
+  tue: "Mar",
+  wed: "Mié",
+  thu: "Jue",
+  fri: "Vie",
+  sat: "Sáb",
+  sun: "Dom",
+};
+
+export const WEEKDAY_LONG_LABELS: Record<FinanceWeekday, string> = {
+  mon: "lunes",
+  tue: "martes",
+  wed: "miércoles",
+  thu: "jueves",
+  fri: "viernes",
+  sat: "sábado",
+  sun: "domingo",
+};
+
+export const GOAL_PACE_LABELS: Record<FinanceGoalPace, string> = {
+  ahead: "Por delante del ritmo",
+  on_track: "En ritmo",
+  behind: "Por detrás del ritmo",
+};
+
+const MONTH_SHORT_LABELS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MONTH_LONG_LABELS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
+
+/** `"2026-10"` -> `"oct"`. Built from a fixed table, not `Intl`, so server
+ * and client render the same string (no hydration mismatch). */
+export function formatMonthShort(month: string): string {
+  return MONTH_SHORT_LABELS[Number(month.slice(5, 7)) - 1] ?? month;
+}
+
+/** `"2026-10"` -> `"octubre 2026"`. */
+export function formatMonthLong(month: string): string {
+  const label = MONTH_LONG_LABELS[Number(month.slice(5, 7)) - 1];
+  return label ? `${label} ${month.slice(0, 4)}` : month;
+}
+
+/** `"2026-10-12"` -> `"12 oct"`. */
+export function formatDayMonth(isoDate: string): string {
+  const month = MONTH_SHORT_LABELS[Number(isoDate.slice(5, 7)) - 1] ?? "";
+  return `${Number(isoDate.slice(8, 10))} ${month}`;
+}
+
+/** Hours with one decimal only when needed: `12` -> `"12 h"`, `1.5` -> `"1,5 h"`. */
+export function formatHours(hours: number): string {
+  return `${hours.toLocaleString("es-ES", { maximumFractionDigits: 1 })} h`;
+}
+
+/** A `0..1` share as a whole percent (`0.4677` -> `"47 %"`), for occupancy
+ * and goal progress where a decimal adds noise. */
+export function formatWholePercent(fraction: number): string {
+  return `${Math.round(fraction * 100)} %`;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/**
+ * Default range offered for the accountant export: the previous calendar
+ * month, as `YYYY-MM-DD` strings. Pure: the caller passes today's local
+ * year/month (1-12), so tests do not depend on the clock.
+ */
+export function previousMonthRange(year: number, month: number): { from: string; to: string } {
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const lastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+  return {
+    from: `${prevYear}-${pad2(prevMonth)}-01`,
+    to: `${prevYear}-${pad2(prevMonth)}-${pad2(lastDay)}`,
+  };
+}
+
+/**
+ * Parses the goal the Operator typed. Accepts Spanish decimal comma and
+ * thousands dots (`"3.500,50"`, `"12.000"`), or a plain number. Returns `null` for an
+ * empty field (clears the goal) and `undefined` for anything invalid.
+ */
+export function parseGoalInput(raw: string): number | null | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  // With a comma, dots are thousands separators. Without one, dots are
+  // thousands separators only in exact groups of 3 ("12.000"); otherwise a
+  // single dot is a decimal point ("12.5").
+  const normalized = trimmed.includes(",")
+    ? trimmed.replace(/\./g, "").replace(",", ".")
+    : /^\d{1,3}(\.\d{3})+$/.test(trimmed)
+      ? trimmed.replace(/\./g, "")
+      : trimmed;
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return undefined;
+  const value = Number(normalized);
+  return value > 0 ? value : undefined;
 }

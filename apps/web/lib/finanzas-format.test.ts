@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatCurrencyAmount, formatDaysInactive, formatRatePercent, formatSignedPercent } from "./finanzas-format";
+import {
+  formatCurrencyAmount,
+  formatDayMonth,
+  formatDaysInactive,
+  formatHours,
+  formatMonthLong,
+  formatMonthShort,
+  formatRatePercent,
+  formatSignedPercent,
+  formatWholePercent,
+  parseGoalInput,
+  previousMonthRange,
+} from "./finanzas-format";
 
 describe("formatCurrencyAmount", () => {
   it("formats EUR with the euro symbol, not a bare number", () => {
@@ -63,5 +75,38 @@ describe("formatDaysInactive", () => {
   it("uses plural for 0 and for >1 days", () => {
     assert.equal(formatDaysInactive(0), "hace 0 días");
     assert.equal(formatDaysInactive(200), "hace 200 días");
+  });
+});
+
+describe("Hito 20b formatters", () => {
+  it("formats month and day labels from fixed tables", () => {
+    assert.equal(formatMonthShort("2026-10"), "oct");
+    assert.equal(formatMonthLong("2026-01"), "enero 2026");
+    assert.equal(formatDayMonth("2026-10-05"), "5 oct");
+  });
+
+  it("formats hours and whole percents", () => {
+    assert.equal(formatHours(12), "12 h");
+    assert.equal(formatHours(1.5), "1,5 h");
+    assert.equal(formatWholePercent(0.4677), "47 %");
+  });
+
+  it("previousMonthRange wraps January to December of the previous year", () => {
+    assert.deepEqual(previousMonthRange(2026, 10), { from: "2026-09-01", to: "2026-09-30" });
+    assert.deepEqual(previousMonthRange(2027, 1), { from: "2026-12-01", to: "2026-12-31" });
+    assert.deepEqual(previousMonthRange(2028, 3), { from: "2028-02-01", to: "2028-02-29" });
+  });
+
+  it("parseGoalInput accepts Spanish and plain numbers, empties clear, junk is invalid", () => {
+    assert.equal(parseGoalInput("3.500,50"), 3500.5);
+    assert.equal(parseGoalInput("3500"), 3500);
+    assert.equal(parseGoalInput("3500.5"), 3500.5);
+    assert.equal(parseGoalInput("12.000"), 12000);
+    assert.equal(parseGoalInput("1.250.000"), 1250000);
+    assert.equal(parseGoalInput("12.50"), 12.5);
+    assert.equal(parseGoalInput("  "), null);
+    assert.equal(parseGoalInput("0"), undefined);
+    assert.equal(parseGoalInput("-20"), undefined);
+    assert.equal(parseGoalInput("abc"), undefined);
   });
 });
