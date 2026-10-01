@@ -578,11 +578,12 @@ estructura, copy ni lógica (el flujo de 4 pasos, el honeypot y el recibo son li
   logo sobre composición tipográfica del nombre (logo nunca escalado por encima de su resolución
   nativa) → solo composición tipográfica. Todo el panel es `aria-hidden` — el nombre del tenant sigue
   siendo accesible únicamente como texto real, sin cambios, en la cabecera y el H1.
-- **Bloqueo de datos declarado:** `Tenant.coverImageUrl` existe en el esquema desde Hito 17a y ya es
-  editable desde `/settings`, pero el endpoint público que alimenta el portal
-  (`GET /api/public/tenants/:slug`) todavía no lo expone en su DTO — es una extensión de campo en un
-  endpoint EXISTENTE (no un endpoint nuevo), pero queda fuera de la propiedad de archivos de esta
-  tarea (solo `apps/web/components/public/**`/`apps/web/app/(public)/**`). Hasta que se apruebe y
-  construya esa extensión de `apps/api`, el portal en producción siempre usa el fallback de
-  logo/tipografía — comportamiento seguro por diseño, no un bug pendiente.
+- **Bloqueo de datos (cerrado en `hito18-expose-cover-image`):** `Tenant.coverImageUrl` existe en el
+  esquema desde Hito 17a y ya era editable desde `/settings`, pero el endpoint público que alimenta
+  el portal (`GET /api/public/tenants/:slug`) no lo exponía en su DTO — quedaba fuera de la propiedad
+  de archivos de esta tarea (solo `apps/web/components/public/**`/`apps/web/app/(public)/**`). Se
+  cerró como extensión de campo en el endpoint EXISTENTE (mismo patrón que `logoUrl`, sin gate: no es
+  endpoint nuevo, no es migración, no toca auth) — detalle en `docs/hitos/18c_portal_splitscreen.md`
+  y el registro de la tarea. El portal en producción ya puede mostrar la foto real del negocio; el
+  fallback de logo/tipografía sigue activo solo cuando el tenant no tiene `coverImageUrl`.
 - Sin dependencias nuevas, sin migración, sin endpoint nuevo, sin cambio de terminología de negocio.
