@@ -692,6 +692,18 @@ además activa RLS en `UserNote`, `Tag` y `UserTag` (la de la Fase 1 no lo hací
   empezadas, aviso "Poco fiable" en listado y ficha, secciones "Comunicaciones" y "Privacidad" en la ficha, columnas
   nuevas en el CSV (ausencias, consentimiento y su fecha).
 
+## Shell, paletas y tipografías por Mood (Hito 21a, `docs/hitos/21a_rediseno_shell_propuesta.md`, `docs/hitos/21a_rediseno_shell_implementacion.md`)
+
+- El Mood define ahora la paleta NEUTRA (fondo, tarjetas, tinta, bordes, barra) además de composición y
+  tipografía; el color de MARCA sigue fuera (inyectado en línea por `getAccessibleBrandColors`) y solo tiñe
+  acentos. `:root` es el grafito de Contemporáneo; Editorial y Artesanal redefinen los tokens base en su bloque
+  `[data-mood]` (y redeclaran `--surface`/`--ink*`, porque un alias se resuelve donde se declara).
+- Fuentes: Instrument Sans global, Newsreader (Editorial) y Bricolage Grotesque (Artesanal) vía `next/font/google`
+  (descarga en el build, servidas desde el propio dominio, `preload: false` en las de Mood).
+- El logo del Tenant vive en la portada del Panel (`components/dashboard/panel-cover.tsx`), no en la barra lateral.
+- Imágenes del portal: `Tenant.coverImageUrl` + galería publicada de la landing (`lib/portal-images.ts`), sin
+  almacenamiento propio. Subir ficheros (Supabase Storage) queda pendiente de las puertas 4.2 y 4.4.
+
 ## Ficha de cliente con análisis (Hito 20g, `docs/hitos/20g_ficha_cliente_analitica_propuesta.md`)
 
 Aprobado por Juan el 2026-10-02. Sin migración, dependencias ni endpoints nuevos: `GET /api/crm/users/:id` gana

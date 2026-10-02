@@ -123,19 +123,20 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
   );
 
   return (
-    <>
+    // Hito 21a: a full-height column, so the image panel reaches the bottom of the screen when the form is short.
+    <div className="flex min-h-svh flex-col">
       <Header tenant={tenant} step={chromeStep} />
+
+      {/* Under 1440px the photos become a strip above the first step (nothing when the tenant has none). */}
+      {step === 1 ? <PortalCoverPanel tenant={tenant} variant="strip" className="min-[1440px]:hidden" /> : null}
 
       {/*
        * Split-screen (Hito 18c, `docs/hitos/18c_portal_splitscreen.md`): a plain `<div>` below 1440px, a flex
        * row from 1440px with the form column pinned to exactly 960px (1440 - 960 = 480px minimum for the
-       * cover). Unchanged by Hito 20a, for every Mood.
+       * cover). Hito 21a: the panel fills the page height and composes the tenant's photos (`portal-cover-panel.tsx`).
        */}
-      <div className="min-[1440px]:flex min-[1440px]:items-stretch">
-        <PortalCoverPanel
-          tenant={tenant}
-          className="hidden min-[1440px]:flex min-[1440px]:min-h-[640px] min-[1440px]:min-w-[480px] min-[1440px]:flex-1"
-        />
+      <div className="flex-1 min-[1440px]:flex min-[1440px]:items-stretch">
+        <PortalCoverPanel tenant={tenant} className="hidden min-[1440px]:block min-[1440px]:min-w-[480px] min-[1440px]:flex-1" />
 
         {/* pb-8 (lg: 12): the step-3 sticky CTA bar cancels it with a negative bottom margin on mobile. */}
         <main
@@ -162,6 +163,6 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
           </div>
         </main>
       </div>
-    </>
+    </div>
   );
 }

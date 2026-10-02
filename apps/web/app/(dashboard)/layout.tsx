@@ -78,8 +78,16 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
           {/* Hito 20a: the Mood also picks the navigation and page frame - a grouped side bar
               (Contemporáneo), a top bar over one reading column (Editorial), a side bar that is a block
-              of the brand colour (Artesanal). The brand `style` and `data-mood` stay on the same element. */}
-          <DashboardMoodProvider value={{ mood, portalSlug: tenant?.slug ?? null }}>
+              of the Mood's dark ink (Artesanal, Hito 21a). The brand `style` and `data-mood` stay on the same element. */}
+          <DashboardMoodProvider
+            value={{
+              mood,
+              portalSlug: tenant?.slug ?? null,
+              tenantName,
+              logoUrl: tenant?.logoUrl ?? null,
+              coverImageUrl: tenant?.coverImageUrl ?? null,
+            }}
+          >
             {mood === "editorial" ? (
               <div data-mood={mood} style={brandStyle} className={`${moodFontClassName(mood)} flex h-svh w-full flex-col`}>
                 <DashboardTopNav tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
@@ -95,7 +103,6 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                 </div>
                 <DashboardSidebar
                   tenantName={tenantName}
-                  logoUrl={tenant?.logoUrl ?? null}
                   portalSlug={tenant?.slug ?? null}
                   variant={mood === "artesanal" ? "block" : "grouped"}
                 />

@@ -29,15 +29,15 @@ export const DEFAULT_MOOD: Mood = "contemporaneo";
 export const MOOD_LABELS: Record<Mood, { name: string; description: string }> = {
   contemporaneo: {
     name: "Contemporáneo",
-    description: "Preciso y directo. Radios pequeños, ritmo compacto, movimiento rápido.",
+    description: "Preciso y directo. Tonos grafito, letra sin serifa, ritmo compacto.",
   },
   editorial: {
     name: "Editorial",
-    description: "Pausado y aireado. Radios grandes, más espacio en blanco, movimiento suave.",
+    description: "Pausado y aireado. Titulares con serifa, tono papel, radios grandes.",
   },
   artesanal: {
     name: "Artesanal",
-    description: "Cálido y con carácter. Esquinas asimétricas, densidad media, un punto de rebote.",
+    description: "Cálido y con carácter. Tonos salvia, letra expresiva, esquinas asimétricas.",
   },
 };
 

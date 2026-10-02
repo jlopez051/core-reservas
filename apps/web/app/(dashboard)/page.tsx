@@ -19,6 +19,7 @@ import {
 } from "@/lib/booking-lookups";
 import { usePendingBookings } from "@/lib/pending-bookings-context";
 import { useDashboardMood } from "@/lib/dashboard-mood-context";
+import { PanelCover } from "@/components/dashboard/panel-cover";
 import { getDashboardMood } from "@/components/dashboard/moods/registry";
 import type {
   BookingDto,
@@ -289,18 +290,10 @@ function DashboardHome() {
 
   return (
     <div className="space-y-6">
+      {/* Hito 21a: the cover (business name, date, logo, portal link, pending shortcut) is the page heading;
+          the day controls sit right under it. */}
+      <PanelCover />
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-lg font-semibold text-ink">Panel de reservas</h1>
-          {/* Hito 13: Marketing sign-off (`docs/hitos/13b_copy_signoff.md`).
-              Active verb, agnostic terminology, matches what the page
-              actually does (per-day view + Agenda/Calendario + status
-              actions). Replaces the Hito 12 M3 text, which was flagged
-              "sin firma de Marketing" (`11b` asked to drop the old
-              internal-spec subtitle but proposed no replacement text). */}
-          <p className="text-sm text-ink-muted">Gestiona las reservas de tu negocio, día a día.</p>
-        </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <DateNav selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} open={datePickerOpen} onOpenChange={setDatePickerOpen} />
 
@@ -324,9 +317,9 @@ function DashboardHome() {
               Calendario
             </Button>
           </div>
-
-          <Button onClick={() => setCreateDialogOpen(true)}>Nueva reserva</Button>
         </div>
+
+        <Button onClick={() => setCreateDialogOpen(true)}>Nueva reserva</Button>
       </div>
 
       {loadError && (

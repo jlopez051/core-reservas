@@ -21,7 +21,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-app-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -94,41 +94,41 @@
 }
 
 :root {
-  /* Cool neutral palette (hue ~260 = blue) instead of shadcn Nova's
-   * achromatic default, per the approved design spec ("paleta neutra
-   * fría"). */
-  --background: oklch(0.99 0.003 260);
-  --foreground: oklch(0.17 0.012 260);
-  --card: oklch(0.99 0.003 260);
-  --card-foreground: oklch(0.17 0.012 260);
-  --popover: oklch(0.99 0.003 260);
-  --popover-foreground: oklch(0.17 0.012 260);
-  --primary: oklch(0.22 0.012 260);
-  --primary-foreground: oklch(0.98 0.003 260);
-  --secondary: oklch(0.96 0.005 260);
-  --secondary-foreground: oklch(0.22 0.012 260);
-  --muted: oklch(0.96 0.005 260);
-  --muted-foreground: oklch(0.5 0.014 260);
-  --accent: oklch(0.96 0.005 260);
-  --accent-foreground: oklch(0.22 0.012 260);
+  /* Hito 21a: graphite neutral (hue 90, chroma <= 0.006) for the default/Contemporáneo look. Replaces the
+   * cool hue-260 palette of Hito 6, which read as "blue" to the founder. Editorial and Artesanal redefine
+   * these base tokens in their `[data-mood]` blocks below; the tenant's brand colour stays out of them. */
+  --background: oklch(0.99 0.001 90);
+  --foreground: oklch(0.17 0.005 90);
+  --card: oklch(0.99 0.001 90);
+  --card-foreground: oklch(0.17 0.005 90);
+  --popover: oklch(0.99 0.001 90);
+  --popover-foreground: oklch(0.17 0.005 90);
+  --primary: oklch(0.22 0.005 90);
+  --primary-foreground: oklch(0.98 0.001 90);
+  --secondary: oklch(0.96 0.002 90);
+  --secondary-foreground: oklch(0.22 0.005 90);
+  --muted: oklch(0.96 0.002 90);
+  --muted-foreground: oklch(0.5 0.006 90);
+  --accent: oklch(0.96 0.002 90);
+  --accent-foreground: oklch(0.22 0.005 90);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0.007 260);
-  --input: oklch(0.9 0.007 260);
-  --ring: oklch(0.65 0.016 260);
+  --border: oklch(0.9 0.003 90);
+  --input: oklch(0.9 0.003 90);
+  --ring: oklch(0.65 0.006 90);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.975 0.005 260);
-  --sidebar-foreground: oklch(0.17 0.012 260);
-  --sidebar-primary: oklch(0.22 0.012 260);
-  --sidebar-primary-foreground: oklch(0.98 0.003 260);
-  --sidebar-accent: oklch(0.96 0.005 260);
-  --sidebar-accent-foreground: oklch(0.22 0.012 260);
-  --sidebar-border: oklch(0.9 0.007 260);
-  --sidebar-ring: oklch(0.65 0.016 260);
+  --sidebar: oklch(0.975 0.002 90);
+  --sidebar-foreground: oklch(0.17 0.005 90);
+  --sidebar-primary: oklch(0.22 0.005 90);
+  --sidebar-primary-foreground: oklch(0.98 0.001 90);
+  --sidebar-accent: oklch(0.96 0.002 90);
+  --sidebar-accent-foreground: oklch(0.22 0.005 90);
+  --sidebar-border: oklch(0.9 0.003 90);
+  --sidebar-ring: oklch(0.65 0.006 90);
 
   /* Named roles from the approved design spec, aliasing the tokens above
    * so both vocabularies are available as Tailwind utilities
@@ -136,7 +136,7 @@
   --surface: var(--background);
   --ink: var(--foreground);
   --ink-muted: var(--muted-foreground);
-  --ink-disabled: oklch(0.78 0.009 260);
+  --ink-disabled: oklch(0.78 0.004 90);
 
   /* Tenant brand tokens — pre-login/no-tenant-context fallback only.
    * `app/(dashboard)/layout.tsx` overrides both, per request, with the
@@ -178,49 +178,49 @@
   --status-pending-ring: color-mix(in oklch, var(--status-pending-foreground) 25%, transparent);
 
   /* Portal v2 (Hito 12 M5, WCAG 1.4.11): `--border` is 1.31:1 on `--surface`, too faint to
-   * delimit a control. `oklch(0.62 0.014 260)` ~ `#81868f` = 3.56:1 on `--surface` and
+   * delimit a control. `oklch(0.62 0.006 90)` ~ `#81868f` = 3.56:1 on `--surface` and
    * 3.26:1 on `--muted` (`10a` A3/R5). No `.dark` value: the portal is light-only (R6) and a
    * token without one falls back to this. */
-  --border-strong: oklch(0.62 0.014 260);
+  --border-strong: oklch(0.62 0.006 90);
 }
 
 .dark {
-  --background: oklch(0.16 0.012 260);
-  --foreground: oklch(0.97 0.004 260);
-  --card: oklch(0.2 0.012 260);
-  --card-foreground: oklch(0.97 0.004 260);
-  --popover: oklch(0.2 0.012 260);
-  --popover-foreground: oklch(0.97 0.004 260);
-  --primary: oklch(0.92 0.008 260);
-  --primary-foreground: oklch(0.2 0.012 260);
-  --secondary: oklch(0.27 0.012 260);
-  --secondary-foreground: oklch(0.97 0.004 260);
-  --muted: oklch(0.27 0.012 260);
-  --muted-foreground: oklch(0.71 0.014 260);
-  --accent: oklch(0.27 0.012 260);
-  --accent-foreground: oklch(0.97 0.004 260);
+  --background: oklch(0.16 0.005 90);
+  --foreground: oklch(0.97 0.002 90);
+  --card: oklch(0.2 0.005 90);
+  --card-foreground: oklch(0.97 0.002 90);
+  --popover: oklch(0.2 0.005 90);
+  --popover-foreground: oklch(0.97 0.002 90);
+  --primary: oklch(0.92 0.003 90);
+  --primary-foreground: oklch(0.2 0.005 90);
+  --secondary: oklch(0.27 0.005 90);
+  --secondary-foreground: oklch(0.97 0.002 90);
+  --muted: oklch(0.27 0.005 90);
+  --muted-foreground: oklch(0.71 0.006 90);
+  --accent: oklch(0.27 0.005 90);
+  --accent-foreground: oklch(0.97 0.002 90);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.56 0.016 260);
+  --ring: oklch(0.56 0.006 90);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.2 0.012 260);
-  --sidebar-foreground: oklch(0.97 0.004 260);
+  --sidebar: oklch(0.2 0.005 90);
+  --sidebar-foreground: oklch(0.97 0.002 90);
   --sidebar-primary: oklch(0.5 0.15 264);
-  --sidebar-primary-foreground: oklch(0.97 0.004 260);
-  --sidebar-accent: oklch(0.27 0.012 260);
-  --sidebar-accent-foreground: oklch(0.97 0.004 260);
+  --sidebar-primary-foreground: oklch(0.97 0.002 90);
+  --sidebar-accent: oklch(0.27 0.005 90);
+  --sidebar-accent-foreground: oklch(0.97 0.002 90);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.56 0.016 260);
+  --sidebar-ring: oklch(0.56 0.006 90);
 
   --surface: var(--background);
   --ink: var(--foreground);
   --ink-muted: var(--muted-foreground);
-  --ink-disabled: oklch(0.45 0.012 260);
+  --ink-disabled: oklch(0.45 0.005 90);
 
   --brand-primary: var(--primary);
   --brand-on-primary: var(--primary-foreground);
@@ -256,25 +256,17 @@
  * restyles every `rounded-*` utility with ZERO class-level changes, exactly
  * the leverage point `16c` §1.1 identified.
  *
- * Typography (updated Hito 18b, `docs/hitos/18a_fonts_selection.md` +
- * `18b_fonts_selfhost.md` — supersedes the Fase 1 placeholder note this
- * paragraph used to carry): Contemporáneo keeps `Geist Sans` (`16a` §4.1
- * already describes Geist AS its real character, not an approximation —
- * `18a` §1.1 confirmed no substitution was warranted). Editorial and
- * Artesanal now wire REAL self-hosted families via `next/font/local`
- * (`app/layout.tsx`, never `next/font/google` — `16c` §1.3's dynamic
- * per-tenant constraint) instead of the Geist placeholder: Editorial's
- * `--font-mood-heading` is `Fraunces` (titulares únicamente, cuerpo/datos
- * siguen en Geist Sans); Artesanal's is `Space Mono` Bold (titulares Y
- * datos, `16a` §4.1: "mono o slab de carácter marcado"). Weight,
- * letter-spacing, scale and case (uppercase/small-caps) still ride the
- * same `--font-mood-*` tokens as before — only the FAMILY changed per
- * Mood, the token mechanism itself didn't.
+ * Typography (Hito 21a, `docs/hitos/21a_rediseno_shell_propuesta.md` §3.5, supersedes Hito 18b's
+ * Geist/Fraunces/Space Mono): each Mood sets `--font-mood-heading` (titles, `.mood-heading`,
+ * `.mood-figure`) and `--font-mood-body` (everything else, painted by the `[data-mood]` base rule).
+ * Contemporáneo uses Instrument Sans for both, Editorial Newsreader + Instrument Sans, Artesanal
+ * Bricolage Grotesque for both. Families come from `app/layout.tsx` (Instrument Sans, global) and
+ * `app/fonts/mood-fonts.ts` (the two Mood-only ones).
  *
- * Color is explicitly OUT of this layer in all 3 Moods — `--brand-primary`/
- * `--primary` keep coming ONLY from `getAccessibleBrandColors()`, injected
- * as a separate inline `style` on the SAME element (`app/(dashboard)/layout.tsx`),
- * never touched here (`16a` §4.2, non-negotiable).
+ * Color (Hito 21a, revises `16a` §4.2): the Mood owns the NEUTRAL palette (background, cards, ink,
+ * borders, side bar); `:root` holds Contemporáneo's graphite and Editorial/Artesanal redefine it. The
+ * tenant's BRAND colour stays out of this layer: `--brand-primary`/`--brand-on-primary` keep coming ONLY
+ * from `getAccessibleBrandColors()`, injected as an inline `style` on the same element.
  *
  * Spacing: `--space-*` is a NAMED scale (not a retroactive multiplier —
  * `16c` §1.2 confirmed a Tailwind `p-4` can't be rescaled after the fact).
@@ -305,9 +297,12 @@
   --motion-duration-base: 200ms;
   --motion-ease-base: cubic-bezier(0.2, 0, 0, 1);
 
-  --font-mood-heading: var(--font-geist-sans);
+  /* Hito 21a: Instrument Sans everywhere (it is also the app's base `--font-sans`). Neutral palette: the
+     graphite `:root` values, nothing to redefine. */
+  --font-mood-heading: var(--font-app-sans);
+  --font-mood-body: var(--font-app-sans);
   --font-mood-heading-weight: 600;
-  --font-mood-heading-tracking: -0.01em;
+  --font-mood-heading-tracking: -0.015em;
   --font-mood-heading-transform: none;
 }
 
@@ -325,17 +320,44 @@
   --motion-duration-base: 320ms;
   --motion-ease-base: ease-in-out;
 
-  /* Hito 18b (`docs/hitos/18a_fonts_selection.md` §1.2): Fraunces Roman
-     Variable, self-hosted via `next/font/local` (`app/layout.tsx`),
-     headings only — body/data stay on Geist Sans (`--font-sans`,
-     untouched). Weight kept at 500 (unchanged from Fase 1): `18a` §5
-     flags any brand-colored Fraunces text below weight 500 as a real
-     (if currently unused) legibility risk, so this token intentionally
-     never dips below that floor. */
-  --font-mood-heading: var(--font-fraunces);
+  /* Hito 21a: Newsreader (optical sizes) for headings, Instrument Sans for body and data. */
+  --font-mood-heading: var(--font-newsreader);
+  --font-mood-body: var(--font-app-sans);
   --font-mood-heading-weight: 500;
-  --font-mood-heading-tracking: 0.01em;
+  --font-mood-heading-tracking: -0.005em;
   --font-mood-heading-transform: none;
+
+  /* Hito 21a: "papel" neutral palette, grey-green paper and near-black ink. The `--surface`/`--ink*`
+     aliases are redeclared because a custom property that references another is resolved where it is
+     declared (`:root`), not where it is used. */
+  --background: oklch(0.968 0.008 120);
+  --foreground: oklch(0.2 0.012 140);
+  --card: oklch(0.99 0.004 120);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.99 0.004 120);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.24 0.012 140);
+  --primary-foreground: oklch(0.99 0.004 120);
+  --secondary: oklch(0.94 0.01 120);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.94 0.01 120);
+  --muted-foreground: oklch(0.46 0.014 140);
+  --accent: oklch(0.94 0.01 120);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.86 0.012 120);
+  --input: oklch(0.86 0.012 120);
+  --ring: oklch(0.6 0.014 130);
+  --border-strong: oklch(0.6 0.014 130);
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: oklch(0.92 0.012 120);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --surface: var(--background);
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-disabled: oklch(0.76 0.01 130);
 }
 
 [data-mood="artesanal"] {
@@ -364,20 +386,44 @@
      permite un overshoot de 1-2%, y solo ahí"). */
   --motion-overshoot-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
 
-  /* Hito 18b (`18a` §1.3/§4.1): Space Mono Bold, self-hosted via
-     `next/font/local` (`app/layout.tsx`), headings AND data for this
-     Mood — body stays on Geist Sans. Weight corrected 600 -> 700: Space
-     Mono ships ONLY Regular (400) and Bold (700), no 600 — the Fase 1
-     placeholder (`--font-geist-mono` at 600) was a valid weight for
-     Geist Mono but is NOT a real Space Mono instance; leaving it at 600
-     here would force the browser into synthetic/faux bold on a font
-     that has no 600 face, a real (if subtle) visual degradation `18a`
-     §4.1 flags explicitly. 700 is the only weight this Mood's heading
-     token should ever use. */
-  --font-mood-heading: var(--font-space-mono-bold);
+  /* Hito 21a: Bricolage Grotesque for headings (700) and body (400), replacing Space Mono in capitals. */
+  --font-mood-heading: var(--font-bricolage);
+  --font-mood-body: var(--font-bricolage);
   --font-mood-heading-weight: 700;
-  --font-mood-heading-tracking: 0em;
-  --font-mood-heading-transform: uppercase;
+  --font-mood-heading-tracking: -0.02em;
+  --font-mood-heading-transform: none;
+
+  /* Hito 21a: "salvia" neutral palette. The side bar is a block of the Mood's dark green ink (it used to
+     be filled with the tenant's brand colour, which turned the whole bar blue for a blue tenant). Same
+     alias redeclaration as Editorial. */
+  --background: oklch(0.958 0.018 135);
+  --foreground: oklch(0.24 0.035 155);
+  --card: oklch(0.988 0.008 120);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.988 0.008 120);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.27 0.04 160);
+  --primary-foreground: oklch(0.97 0.012 135);
+  --secondary: oklch(0.93 0.022 135);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.93 0.022 135);
+  --muted-foreground: oklch(0.44 0.035 150);
+  --accent: oklch(0.93 0.022 135);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.86 0.025 140);
+  --input: oklch(0.86 0.025 140);
+  --ring: oklch(0.58 0.03 145);
+  --border-strong: oklch(0.58 0.03 145);
+  --sidebar: oklch(0.27 0.04 160);
+  --sidebar-foreground: oklch(0.95 0.015 135);
+  --sidebar-accent: oklch(0.33 0.042 160);
+  --sidebar-accent-foreground: oklch(0.98 0.01 135);
+  --sidebar-border: oklch(0.36 0.04 160);
+  --sidebar-ring: oklch(0.7 0.03 145);
+  --surface: var(--background);
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-disabled: oklch(0.74 0.025 140);
 }
 
 :root {
@@ -469,16 +515,22 @@
   html {
     @apply font-sans;
   }
+  /* Hito 21a: the Mood owns the neutral palette and the body face, so its root paints both. */
+  [data-mood] {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-mood-body, var(--font-sans));
+  }
 }
 
 /**
  * Hito 20a: the Mood's display voice as two reusable classes, for the per-Mood composition pieces
  * (`components/public/moods/**`, `components/dashboard/moods/**`). Both read the BASE tokens of the
  * `[data-mood]` blocks above (never a derived `@theme` token, see the radius note in this file), so
- * they resolve per Mood with no JavaScript. Outside any `[data-mood]` they fall back to Geist.
+ * they resolve per Mood with no JavaScript. Outside any `[data-mood]` they fall back to Instrument Sans.
  */
 .mood-heading {
-  font-family: var(--font-mood-heading, var(--font-geist-sans));
+  font-family: var(--font-mood-heading, var(--font-app-sans));
   font-weight: var(--font-mood-heading-weight, 600);
   letter-spacing: var(--font-mood-heading-tracking, -0.01em);
   text-transform: var(--font-mood-heading-transform, none);
@@ -486,7 +538,45 @@
 
 /** Figures (times, prices, counts) in the Mood's display face, always tabular. */
 .mood-figure {
-  font-family: var(--font-mood-heading, var(--font-geist-sans));
+  font-family: var(--font-mood-heading, var(--font-app-sans));
   font-weight: var(--font-mood-heading-weight, 600);
   font-variant-numeric: tabular-nums;
+}
+
+/**
+ * Hito 21a (`docs/hitos/21a_rediseno_shell_propuesta.md` §3.1/§3.4): the generated background that stands in
+ * for a photo on the Panel cover and the portal's image panel when the tenant has none. Drawn from the
+ * tenant's brand colour (`--brand-primary`, inline on the Mood root) at low strength, one motif per Mood:
+ * a dot grid (Contemporáneo, also the default), ruled lines (Editorial), overlapping discs (Artesanal).
+ * Purely decorative: the element using it is `aria-hidden`.
+ */
+.mood-pattern {
+  background-color: color-mix(in oklab, var(--brand-primary) 8%, var(--card));
+  background-image: radial-gradient(color-mix(in oklab, var(--brand-primary) 40%, transparent) 1.1px, transparent 1.6px);
+  background-size: 14px 14px;
+}
+
+[data-mood="editorial"] .mood-pattern {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 27px,
+    color-mix(in oklab, var(--brand-primary) 14%, transparent) 27px 28px
+  );
+  background-size: auto;
+}
+
+[data-mood="artesanal"] .mood-pattern {
+  background-image:
+    radial-gradient(circle at 86% 28%, color-mix(in oklab, var(--brand-primary) 30%, transparent) 0 62px, transparent 63px),
+    radial-gradient(circle at 74% 96%, color-mix(in oklab, var(--brand-primary) 18%, transparent) 0 92px, transparent 93px),
+    radial-gradient(circle at 97% 98%, color-mix(in oklab, var(--foreground) 12%, transparent) 0 42px, transparent 43px);
+  background-size: auto;
+}
+
+/* The portal's image panel is tall, not wide: Artesanal's discs are spread over the height instead. */
+[data-mood="artesanal"] .mood-pattern[data-shape="tall"] {
+  background-image:
+    radial-gradient(circle at 78% 18%, color-mix(in oklab, var(--brand-primary) 26%, transparent) 0 150px, transparent 151px),
+    radial-gradient(circle at 12% 62%, color-mix(in oklab, var(--brand-primary) 16%, transparent) 0 210px, transparent 211px),
+    radial-gradient(circle at 92% 92%, color-mix(in oklab, var(--foreground) 10%, transparent) 0 110px, transparent 111px);
 }

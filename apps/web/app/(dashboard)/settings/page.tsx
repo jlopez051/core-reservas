@@ -10,6 +10,7 @@ import { apiGet, apiPatch, isApiRequestError } from "@/lib/api-client";
 import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
 import { cn } from "@/lib/utils";
 import { MOOD_LABELS, MOOD_VALUES, parseMood, type Mood } from "@/lib/mood";
+import { allMoodFontsClassName } from "@/app/fonts/mood-fonts";
 import { useSession } from "@/lib/session-context";
 import type { TenantBrandingDto } from "@/types/tenant";
 
@@ -490,8 +491,8 @@ function MoodSelector({
     <div className="rounded-lg border border-border bg-card p-4">
       <p className="mb-1 text-sm font-medium text-ink">Estilo del panel (Mood)</p>
       <p className="mb-3 text-xs text-ink-muted">
-        Cambia la forma (radios, espaciado, tipografía y movimiento) del panel de administración. El color
-        de marca no cambia.
+        Cambia la composición, la tipografía y los tonos neutros del panel y de tu página de reservas. Tu
+        color de marca se mantiene en los acentos.
       </p>
       <div role="radiogroup" aria-label="Estilo del panel" className="grid gap-3 sm:grid-cols-3">
         {MOOD_VALUES.map((mood) => {
@@ -527,7 +528,7 @@ function MoodSelector({
                   `var(--radius-lg)` falls into this trap. */}
               <div
                 data-mood={mood}
-                className="flex h-16 w-full items-center justify-center border border-border-strong bg-surface"
+                className={cn(allMoodFontsClassName, "flex h-16 w-full items-center justify-center border border-border-strong bg-surface")}
                 style={{ borderRadius: "var(--radius)" }}
                 aria-hidden="true"
               >

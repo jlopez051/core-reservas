@@ -21,7 +21,8 @@ import type {
 /**
  * Artesanal ("fichas", Hito 20a): every choice is a physical object. Services are tiles with a 2px ink edge
  * and a solid offset shadow, days are folder tabs, hours are tear-off stubs, the summary is a ticket with a
- * perforation and a price stamp. The header is a solid block of the tenant's colour.
+ * perforation and a price stamp. The header is a solid block of the Mood's dark ink (Hito 21a: it used to be
+ * the tenant's colour, which turned the page blue for a blue tenant), with a brand-coloured bottom edge.
  *
  * Contrast: the brand colour is a FILL with `--brand-on-primary` text (`getAccessibleBrandColors()` picks
  * black/white for >= 4.5:1), or a stroke; never small brand-coloured text on the surface. The 2px edges are
@@ -36,7 +37,13 @@ function Header({ tenant, step }: PortalHeaderProps) {
   const numbered = step !== null && step <= NUMBERED_STEPS;
   return (
     <header className="bg-muted px-3 pt-3 sm:px-4">
-      <div className={cn("mx-auto w-full max-w-[960px] bg-brand-primary px-5 pt-6 pb-5 text-brand-on-primary", ASYM)}>
+      {/* `--sidebar*` are the Mood's ink-block tokens (the same block as the dashboard side bar). */}
+      <div
+        className={cn(
+          "mx-auto w-full max-w-[960px] bg-sidebar px-5 pt-6 pb-5 text-sidebar-foreground shadow-[inset_0_-4px_0_var(--brand-primary)]",
+          ASYM,
+        )}
+      >
         <p className="mood-heading line-clamp-3 text-2xl leading-tight [overflow-wrap:anywhere]" title={tenant.name}>
           {tenant.name}
         </p>

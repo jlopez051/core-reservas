@@ -314,7 +314,11 @@ export default function LandingEditorPage() {
             </Card>
 
             <Card title="Galería">
-              <p className="text-xs text-ink-muted">Hasta {LIMITS.galleryItems} imágenes. La descripción la leen los lectores de pantalla.</p>
+              <p className="text-xs text-ink-muted">
+                Hasta {LIMITS.galleryItems} imágenes. La descripción la leen los lectores de pantalla. Con la página
+                publicada, la imagen de portada y las primeras de la galería se muestran también junto al formulario de
+                reserva.
+              </p>
               {draft.gallery.map((item, index) => (
                 <RowShell
                   key={index}

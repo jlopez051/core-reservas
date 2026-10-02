@@ -777,6 +777,31 @@ etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonth
   - Portal, paso 3: casilla opcional y desmarcada de consentimiento (`step3.marketingConsent`, borrador aprobado por
     Juan, pendiente de revisión legal), visible solo si hay email; se envía `marketingConsent: true` solo si se marca.
   - Finanzas: línea "No realizado por clientes no presentados" bajo la proyección.
+
+## Shell, paletas y tipografías por Mood (Hito 21a, `docs/hitos/21a_rediseno_shell_implementacion.md`)
+
+Sustituye lo que las secciones de Hito 17a/18b dicen sobre fuentes (Geist/Fraunces/Space Mono) y sobre "el color no
+cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA ahora es del Mood.
+
+- **Tokens:** `:root` = grafito (Contemporáneo y `/login`). `[data-mood="editorial"|"artesanal"]` redefinen
+  `--background`, `--card`, `--foreground`, `--muted*`, `--border*`, `--sidebar*`, etc. **Regla:** al añadir un token
+  neutro que dependa de otro (`--surface: var(--background)`), redeclararlo también en cada bloque de Mood; un alias
+  se resuelve en `:root` y no sigue al Mood. `--primary` lo sobrescribe la marca en línea: los tokens de Mood nunca
+  deben referenciarlo para texto (usar `--foreground`).
+- **Fuentes:** `--font-app-sans` (Instrument Sans, `app/layout.tsx`) y, por Mood, `--font-mood-heading` +
+  `--font-mood-body` (`app/fonts/mood-fonts.ts`: Newsreader, Bricolage Grotesque; `allMoodFontsClassName` para el
+  selector de `/settings`). La regla base `[data-mood]` pinta fondo, color y fuente del cuerpo.
+- **Barra lateral:** solo nombre, iconos (`components/dashboard/nav-icons.tsx`, SVG a mano, sin dependencia) y la fila
+  "Cuenta" (popover con `PortalLink`, rol y `LogoutButton`). Artesanal (`variant="block"`) usa `--sidebar` del Mood.
+  Contador de pendientes: punto ámbar + cifra (`SidebarPendingBadge`, opción A).
+- **Portada del Panel:** `components/dashboard/panel-cover.tsx` (datos por `lib/dashboard-mood-context.tsx`, que gana
+  `tenantName`/`logoUrl`/`coverImageUrl`; helpers puros en `lib/panel-cover.ts`). Es el `<h1>` de `/`.
+- **Patrón generado:** `.mood-pattern` (`globals.css`), un motivo por Mood en `--brand-primary`; `data-shape="tall"`
+  para el panel vertical del portal.
+- **Portal:** `PortalCoverPanel` (`variant="side"` ≥1440 px, `variant="strip"` por debajo, solo paso 1) con
+  `lib/portal-images.ts` (portada + galería publicada, máx. 3). El flujo es una columna `min-h-svh` para que el panel
+  llegue al final de la pantalla.
+
 - Hito 20g (`docs/hitos/20g_ficha_cliente_analitica_propuesta.md`): la ficha va en 4 pestañas por `?tab=`
   (`page.tsx` + `client-summary-tab.tsx`, `client-analysis-tab.tsx`, `client-history-tab.tsx` con filtro por estado;
   "Notas y privacidad" reúne notas, comunicaciones y privacidad). Datos en `profile.insights` (`types/crm.ts`), copy

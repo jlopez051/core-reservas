@@ -1,47 +1,48 @@
-import localFont from "next/font/local";
+import { Bricolage_Grotesque, Newsreader } from "next/font/google";
 import type { Mood } from "@/lib/mood";
 
 /**
- * The 2 self-hosted Mood families (Hito 18b, `docs/hitos/18a_fonts_selection.md`), declared ONCE here so
- * both the Dashboard shell and, since Hito 20a, the public portal (`app/(public)/[slug]/layout.tsx`) share
- * the same `next/font/local` instances instead of duplicating the files. A layout applies only the class of
- * the Mood it renders (see {@link moodFontClassName}), so a surface never pays for a family it does not use.
+ * The 2 Mood-only families (Hito 21a, `docs/hitos/21a_rediseno_shell_propuesta.md` §3.5), declared ONCE here
+ * so the Dashboard shell and the public portal (`app/(public)/[slug]/layout.tsx`) share the same `next/font`
+ * instances. `next/font/google` downloads the files at build time and serves them from the app's own origin
+ * (no request to Google from the visitor's browser), the same mechanism the root layout already uses.
  *
- * `preload: false` on both: with the module imported by two layouts, `next/font` emitted a `<link
- * rel="preload">` for BOTH files on every page of either surface (measured with Playwright, Hito 20a), so a
- * Contemporáneo tenant downloaded ~134 KB of fonts it never paints. Without preload the browser fetches a
- * file only when text actually uses it, at the cost of a late swap on the first paint of that Mood.
+ * `preload: false` on both: with the module imported by two layouts, `next/font` would otherwise emit a
+ * `<link rel="preload">` for both files on every page (measured in Hito 20a), so a Contemporáneo tenant would
+ * download fonts it never paints. Without preload the browser fetches a file only when text uses it.
+ * Contemporáneo needs no extra family: Instrument Sans is global (`app/layout.tsx`).
  */
-export const frauncesRoman = localFont({
-  src: "./fraunces/Fraunces-Roman-Variable.woff2",
-  variable: "--font-fraunces",
-  weight: "100 900",
-  style: "normal",
+export const newsreader = Newsreader({
+  variable: "--font-newsreader",
+  subsets: ["latin", "latin-ext"],
+  axes: ["opsz"],
   preload: false,
 });
 
-export const spaceMonoBold = localFont({
-  src: "./space-mono/SpaceMono-Bold.woff2",
-  variable: "--font-space-mono-bold",
-  weight: "700",
-  style: "normal",
+export const bricolage = Bricolage_Grotesque({
+  variable: "--font-bricolage",
+  subsets: ["latin", "latin-ext"],
+  axes: ["opsz"],
   preload: false,
 });
 
 /**
  * `className` that exposes the font variable a Mood's `[data-mood]` block in `app/globals.css` reads
- * (`--font-mood-heading`). Contemporáneo uses Geist (already global), so it adds nothing.
+ * (`--font-mood-heading` / `--font-mood-body`).
  *
  * @param mood the tenant's validated Mood
- * @returns the `next/font` variable class for that Mood, or `""`
+ * @returns the `next/font` variable class for that Mood, or `""` for Contemporáneo
  */
 export function moodFontClassName(mood: Mood): string {
   switch (mood) {
     case "editorial":
-      return frauncesRoman.variable;
+      return newsreader.variable;
     case "artesanal":
-      return spaceMonoBold.variable;
+      return bricolage.variable;
     default:
       return "";
   }
 }
+
+/** Both Mood variables, for a surface that previews every Mood at once (the Mood picker in `/settings`). */
+export const allMoodFontsClassName = `${newsreader.variable} ${bricolage.variable}`;

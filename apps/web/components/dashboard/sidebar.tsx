@@ -10,6 +10,8 @@ import { useCan } from "@/hooks/use-can";
 import { usePendingBookings } from "@/lib/pending-bookings-context";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 import { PortalLink } from "@/components/dashboard/portal-link";
+import { NavIcon } from "@/components/dashboard/nav-icons";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /**
  * Dashboard shell nav items. `Resources`/`Services` were added in Hito 7
@@ -144,28 +146,18 @@ export function useDashboardNav() {
  */
 export function DashboardSidebar({
   tenantName,
-  logoUrl,
   portalSlug = null,
   variant = "grouped",
 }: {
   tenantName: string;
   /**
-   * Hito 20a. `"grouped"` (Contemporáneo): neutral bar, items under "Día a día / Catálogo / Negocio".
-   * `"block"` (Artesanal): the whole bar is a solid block of the tenant's colour (`--brand-on-primary`
-   * text, contrast guaranteed by `getAccessibleBrandColors`), the active item a tab cut into the page.
+   * Hito 20a/21a. `"grouped"` (Contemporáneo): a light bar, the active item a soft fill with a brand edge.
+   * `"block"` (Artesanal): the bar is a block of the Mood's dark ink (`--sidebar`, set by the Mood's tokens in
+   * `app/globals.css`, no longer the tenant's colour), the active item a tab cut into the page.
    */
   variant?: "grouped" | "block";
-  /** `Tenant.slug`, to show the public portal link (`PortalLink`) at the bottom of the
-   * expanded sidebar (Hito 12, M3 / B5). `null` (tenant fetch failed) hides it. */
+  /** `Tenant.slug`, for the portal link in the account menu. `null` (tenant fetch failed) hides it. */
   portalSlug?: string | null;
-  /** `TenantBrandingInfo["logoUrl"]` (`lib/api-server.ts`) resolved
-   * server-side by `app/(dashboard)/layout.tsx`. `null`/empty falls back to
-   * the plain-text `tenantName` already rendered here — no regression for
-   * tenants that never configured a logo. Native `<img>` on purpose (not
-   * `next/image`): the URL is arbitrary per-tenant, external, operator-set
-   * data (see `/settings`), so allow-listing it would mean touching
-   * `next.config.ts#images.remotePatterns`, out of scope for this fix. */
-  logoUrl?: string | null;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const { items, isActive, role, pendingCount, pendingTargetId } = useDashboardNav();
@@ -175,140 +167,152 @@ export function DashboardSidebar({
     <aside
       id="dashboard-sidebar"
       className={cn(
-        // Hito 17a: the collapse transition now uses the Mood's base motion
-        // token instead of a hardcoded `duration-150` — `width` is a
-        // layout-affecting property (per `16c` §3.2's rule against animating
-        // it for FREQUENT interactions like hover), but collapse/expand is a
-        // deliberate, rare, user-initiated toggle, not a repeated hover — the
-        // same distinction `16c` draws for Bento "grow" interactions.
-        "hidden h-svh shrink-0 flex-col md:flex transition-[width] duration-[var(--motion-duration-base)] ease-[var(--motion-ease-base)] motion-reduce:transition-none",
-        block
-          ? "bg-brand-primary text-brand-on-primary"
-          : "border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
-        collapsed ? "w-16" : "w-64",
+        // The collapse transition uses the Mood's base motion token: a deliberate, rare toggle, not a hover.
+        "hidden h-svh shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex",
+        "transition-[width] duration-[var(--motion-duration-base)] ease-[var(--motion-ease-base)] motion-reduce:transition-none",
+        !block && "border-r border-sidebar-border",
+        collapsed ? "w-16" : "w-60",
       )}
     >
-      <div className={cn("flex h-14 items-center justify-between gap-2 px-3", !block && "border-b border-sidebar-border")}>
-        {!collapsed &&
-          (logoUrl ? (
-            // Founder's second polish round (post-Tanda-3 closeout,
-            // `hito7-tanda3-polish-round2`): the bare `<img>` from the
-            // previous round rendered small and broke visually against
-            // logo assets with a transparent/dark background. This fixed,
-            // white, padded container gives every tenant logo a consistent,
-            // legible frame regardless of the source image's own background
-            // or aspect ratio. `dark:bg-white` is defensive — the app has no
-            // theme toggle today, but this keeps the container correct the
-            // moment one ships. Text fallback below (no `logoUrl`) is
-            // untouched, deliberately outside this container.
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-white p-1 dark:bg-white">
-              {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary per-tenant external URL, see prop doc comment above */}
-              <img src={logoUrl} alt={tenantName} className="h-full w-full object-contain" />
-            </div>
-          ) : (
-            <span className="truncate text-sm font-semibold tabular-nums" title={tenantName}>
-              {tenantName}
-            </span>
-          ))}
+      {/* Hito 21a: the logo moved to the Panel cover (`components/dashboard/panel-cover.tsx`); the bar keeps
+          only the business name as text, so it never competes with the navigation. */}
+      <div className={cn("flex h-14 items-center gap-2 px-3", collapsed && "justify-center")}>
+        {!collapsed && (
+          <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold" title={tenantName}>
+            {tenantName}
+          </span>
+        )}
         <button
           type="button"
           aria-expanded={!collapsed}
           aria-controls="dashboard-sidebar"
           aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
           onClick={() => setCollapsed((prev) => !prev)}
-          className={cn(
-            "ml-auto flex size-8 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-            block
-              ? "hover:bg-[color-mix(in_oklab,currentColor_15%,transparent)]"
-              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          )}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/60 outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <ChevronIcon collapsed={collapsed} />
         </button>
       </div>
 
-      <nav aria-label="Principal" className={cn("flex-1 overflow-y-auto py-3", block ? "pl-2" : "px-2")}>
+      {/* Hito 21a: groups are separated by space only (no uppercase headings), each item has an icon. */}
+      <nav aria-label="Principal" className={cn("flex-1 overflow-y-auto py-2", block ? "pl-2" : "px-2")}>
         {NAV_GROUPS.map((group) => {
           const groupItems = items.filter((item) => item.group === group.id);
           if (groupItems.length === 0) return null;
           return (
-            <div key={group.id} className="mb-3 last:mb-0">
-              {/* Collapsed: the heading would be a clipped word; a thin rule keeps the grouping visible. */}
-              {collapsed ? (
-                <div aria-hidden="true" className="mx-2 mb-2 border-t border-current opacity-20" />
-              ) : (
-                <p className={cn("mb-1 px-2.5 text-[11px] font-semibold tracking-wide uppercase", block ? "opacity-80" : "text-ink-muted")}>
-                  {group.label}
-                </p>
-              )}
-              <ul className="space-y-0.5">
-                {groupItems.map((item) => {
-                  const active = isActive(item.href);
-                  return (
-                    <li key={item.href} className="relative">
-                      <Link
-                        href={item.href}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "flex items-center gap-2 px-2.5 py-2 text-sm font-medium outline-none transition-colors",
-                          "duration-[var(--motion-duration-hover)] motion-reduce:transition-none",
-                          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                          block
-                            ? active
-                              ? "rounded-l-[var(--radius)] bg-muted text-ink"
-                              : "rounded-l-[var(--radius)] hover:bg-[color-mix(in_oklab,currentColor_15%,transparent)]"
-                            : active
-                              ? "rounded-md bg-sidebar-accent text-sidebar-accent-foreground"
-                              : "rounded-md text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                          collapsed && "justify-center",
-                        )}
-                      >
-                        <span aria-hidden="true">•</span>
-                        {!collapsed && <span>{item.label}</span>}
-                      </Link>
-                      {item.href === "/" && pendingTargetId !== null && (
-                        <SidebarPendingBadge count={pendingCount} oldestBookingId={pendingTargetId} collapsed={collapsed} />
+            <ul key={group.id} aria-label={group.label} className="mb-4 space-y-0.5 last:mb-0">
+              {groupItems.map((item) => {
+                const active = isActive(item.href);
+                const hasBadge = item.href === "/" && pendingTargetId !== null;
+                return (
+                  <li key={item.href} className="relative">
+                    <Link
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      title={collapsed ? item.label : undefined}
+                      className={cn(
+                        "relative flex items-center gap-2.5 py-2 text-sm font-medium outline-none transition-colors",
+                        "duration-[var(--motion-duration-hover)] motion-reduce:transition-none",
+                        "focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                        collapsed ? "justify-center px-0" : "px-2.5",
+                        hasBadge && !collapsed && "pr-12",
+                        block
+                          ? active
+                            ? "rounded-l-[var(--radius)] bg-background text-foreground"
+                            : "rounded-l-[var(--radius)] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                          : active
+                            ? "rounded-md bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r-full before:bg-brand-primary"
+                            : "rounded-md text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                       )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+                    >
+                      <NavIcon href={item.href} className={cn("shrink-0", active ? (block ? "text-brand-primary" : "opacity-100") : "opacity-75")} />
+                      {collapsed ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
+                    </Link>
+                    {hasBadge && (
+                      <SidebarPendingBadge
+                        count={pendingCount}
+                        oldestBookingId={pendingTargetId}
+                        collapsed={collapsed}
+                        className={block && active ? "text-foreground" : undefined}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           );
         })}
       </nav>
 
-      <div className={cn("p-2", block ? "m-2 rounded-[var(--radius)] bg-surface text-ink" : "border-t border-sidebar-border")}>
-        {!collapsed && portalSlug && <PortalLink slug={portalSlug} />}
-        {/* Role label in the owner's language (Hito 12, M3; same labels as `/team`) — sin firma de Marketing. */}
-        {!collapsed && <p className="mb-2 truncate px-1 text-xs text-ink-muted">Rol: {ROLE_LABELS[role]}</p>}
-        <LogoutButton />
+      {/* Hito 21a: one account row instead of three stacked blocks (portal link, role, logout). */}
+      <div className="p-2">
+        <AccountMenu role={role} portalSlug={portalSlug} collapsed={collapsed} />
       </div>
     </aside>
   );
 }
 
 /**
- * Amber (`--status-pending`, the fixed system token — no new color) count of
- * pending requests, linking to the oldest one. Expanded: vertically centred
- * at the item's right edge. Collapsed (labels hidden): a small overlay on the
- * item's top-right corner, so the urgency signal never depends on the
- * sidebar being expanded (`09a` section 4).
+ * The operator's account row at the foot of the side bar (Hito 21a): role, and a menu with the portal link
+ * (copyable, `PortalLink`) and "Cerrar sesión". Same content as the "Cuenta" popover of the top bar.
+ */
+function AccountMenu({ role, portalSlug, collapsed }: { role: OperatorRole; portalSlug: string | null; collapsed: boolean }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Cuenta: ${ROLE_LABELS[role]}`}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-md p-2 text-left text-sm outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+            collapsed && "justify-center",
+          )}
+        >
+          <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-sidebar-accent-foreground">
+            <NavIcon href="/team" />
+          </span>
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">Cuenta</span>
+                <span className="block truncate text-xs opacity-70">{ROLE_LABELS[role]}</span>
+              </span>
+              <span aria-hidden="true" className="opacity-60">
+                ⋯
+              </span>
+            </>
+          )}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-72 space-y-3">
+        {portalSlug ? <PortalLink slug={portalSlug} /> : null}
+        <p className="truncate text-xs text-ink-muted">Rol: {ROLE_LABELS[role]}</p>
+        <LogoutButton />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Count of tenant-wide `PENDING` requests, linking to the oldest one (Hito 9 behaviour; Hito 21a look, option
+ * A of `21a` §3.3): the number in tabular figures, in the bar's secondary ink, after a 6px amber dot
+ * (`--status-pending`, the fixed system token). It used to be a filled 24px amber circle, the loudest thing on
+ * the screen for what is only a counter. Collapsed: only the dot, over the icon.
  *
- * Size: `min-h-6 min-w-6` (24px) rather than the blueprint's 20px minimum —
- * WCAG 2.5.8 (AA) sets 24x24 CSS px as the minimum pointer target for a link.
- * Accessible name: the visible digits are `aria-hidden` and an `sr-only`
- * phrase gives the whole meaning ("5 solicitudes pendientes de
- * confirmación"), so a screen reader never announces a bare "5".
+ * Target size stays 24x24 CSS px (WCAG 2.5.8 AA). Accessible name: the visible digits are `aria-hidden` and an
+ * `sr-only` phrase carries the meaning, so a screen reader never announces a bare "5".
  */
 export function SidebarPendingBadge({
   count,
   oldestBookingId,
   collapsed,
+  className,
 }: {
   count: number;
   oldestBookingId: string;
   collapsed: boolean;
+  /** Text colour override, e.g. on Artesanal's active tab, which is page-coloured inside the dark bar. */
+  className?: string;
 }) {
   const label =
     count === 1
@@ -318,11 +322,14 @@ export function SidebarPendingBadge({
     <Link
       href={`/?booking=${encodeURIComponent(oldestBookingId)}`}
       className={cn(
-        "absolute flex min-h-6 min-w-6 items-center justify-center rounded-full bg-status-pending px-1.5 text-xs font-semibold tabular-nums text-status-pending-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        collapsed ? "-top-0.5 -right-0.5" : "top-1/2 right-2 -translate-y-1/2",
+        "absolute flex min-h-6 min-w-6 items-center justify-center gap-1.5 rounded-md text-xs font-medium tabular-nums outline-none",
+        "focus-visible:ring-2 focus-visible:ring-ring",
+        collapsed ? "top-0 right-1" : "top-1/2 right-1.5 -translate-y-1/2 px-1.5 opacity-80 hover:opacity-100",
+        className,
       )}
     >
-      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-status-pending" />
+      {!collapsed && <span aria-hidden="true">{count > 99 ? "99+" : count}</span>}
       <span className="sr-only">{label}</span>
     </Link>
   );
