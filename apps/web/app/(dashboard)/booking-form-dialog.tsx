@@ -89,6 +89,7 @@ export function BookingFormDialog({
    * used only to prefill a sensible default start/end time, so "Nueva
    * reserva" from a given day doesn't default to "now" on an unrelated day. */
   defaultDate,
+  defaultUserId = "",
   onSaved,
 }: {
   open: boolean;
@@ -96,7 +97,7 @@ export function BookingFormDialog({
   /** Full `User[]` for the client select — `/api/users` has no
    * `isActive` filter (no such field on `User`), so every client is a
    * valid option. */
-  users: UserDto[];
+  users: Pick<UserDto, "id" | "name" | "phoneNumber">[];
   /** `Resource[]` for the resource select — `GET /api/resources` already
    * only ever returns `isActive: true` rows (verified in Hito 7 Tanda 1),
    * so this list needs no further filtering here. */
@@ -105,6 +106,8 @@ export function BookingFormDialog({
    * services. */
   services: ServiceDto[];
   defaultDate: Date;
+  /** Preselected client (Hito 20: "Nueva reserva" from the CRM profile). */
+  defaultUserId?: string;
   onSaved: (booking: BookingDto) => void;
 }) {
   // Hito 9 fix (`09h`): the dashboard never blocks an out-of-hours booking, it
@@ -139,14 +142,14 @@ export function BookingFormDialog({
       const end = new Date(start);
       end.setMinutes(end.getMinutes() + 30);
       reset({
-        userId: "",
+        userId: defaultUserId,
         resourceId: "",
         serviceId: "",
         startTime: toDateTimeLocalValue(start),
         endTime: toDateTimeLocalValue(end),
       });
     }
-  }, [open, defaultDate, reset]);
+  }, [open, defaultDate, defaultUserId, reset]);
 
   /** Closes the dialog and forgets any pending out-of-hours confirmation, so a
    * stale warning can never reappear when the dialog is opened again. */

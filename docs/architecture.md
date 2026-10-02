@@ -624,3 +624,28 @@ registro elige el set: `components/public/moods/registry.ts` (portal, Editorial/
 El DTO público `GET /api/public/tenants/:slug` gana `mood` (sin exponer `configJson`). Fraunces y Space
 Mono (`app/fonts/mood-fonts.ts`) van sin `preload`: cada Mood descarga solo su familia. El color de marca
 sigue fuera del Mood (`getAccessibleBrandColors`).
+
+## CRM integrado, Fase 1: ficha, KPIs, segmentos, listado, notas, etiquetas y CSV (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
+
+Sin dependencias ni endpoints públicos. Una migración aditiva (`20261001230000_crm_notes_tags`, gate 4.1 aprobada
+por Juan el 2026-10-01): tablas `UserNote`, `Tag`, `UserTag` e índice `Booking(tenantId, userId)`.
+
+- **Notas** (`UserNote`): ambos roles escriben; borra el autor o un `TENANT_ADMIN`. Nunca visibles al cliente final.
+- **Etiquetas** (`Tag` + `UserTag`): catálogo por tenant (máx. 50, nombre único sin distinguir mayúsculas, color =
+  clave de paleta de `CRM_TAG_COLOR_KEYS` en `@core-reservas/types`). Gestionar catálogo: `TENANT_ADMIN`; asignar:
+  ambos roles. Borrar una etiqueta la quita de todos los clientes (`onDelete: Cascade`).
+- **CSV** (`GET /api/crm/users/export.csv`, solo `TENANT_ADMIN`): mismos filtros que el listado, BOM UTF-8, CRLF,
+  celdas de texto neutralizadas contra inyección de fórmulas, `Cache-Control: no-store`.
+
+- **API** (`authenticate` + `authorize(TENANT_ADMIN, TENANT_STAFF)`): `GET /api/crm/users` (búsqueda, segmento,
+  orden, paginación; devuelve `segmentCounts` de toda la base y `currencyCode`) y `GET /api/crm/users/:id` (ficha:
+  contacto, KPIs, segmento, historial). `GET /api/users` no cambia de contrato.
+- **Capas:** `crm.routes.ts` → `crm.controller.ts` → `crm.service.ts` → `crm.repository.ts`; cálculo puro en
+  `validation/crm.rules.ts` (tests en `crm.rules.test.ts`). Igual que Finanzas, carga todas las filas del tenant y
+  calcula en JS (límite de escala declarado).
+- **Una sola definición con Finanzas:** la ventana de recurrencia (90 días) y los multiplicadores de churn (2x/3x)
+  se importan de `finance-analytics.rules.ts`. En ambos paneles, un cliente con una reserva futura
+  `PENDING`/`CONFIRMED` nunca cuenta como "En riesgo"/"Perdido".
+- **Web:** `/clients` (listado con chips de segmento, búsqueda con debounce en `hooks/use-crm-users.ts`, orden y
+  paginación) y `/clients/[id]` (ficha con "Editar" y "Nueva reserva" con el cliente preseleccionado vía
+  `BookingFormDialog#defaultUserId`).

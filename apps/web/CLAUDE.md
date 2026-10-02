@@ -726,3 +726,17 @@ tokens de ink, `title` por marca y tabla `sr-only` por gráfico. Marcas con radi
 `--radius` (token base, nunca los derivados). `lib/api-client.ts` gana `apiPut`; `lib/finanzas-format.ts` gana
 etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonthRange` y `parseGoalInput`
 ("3.500,50", "12.000", "12.5"). DTOs en `types/finance.ts#FinanceInsights` (sincronizar a mano con el API).
+
+## `/clients` y `/clients/[id]` — CRM (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
+
+- `/clients` lee `GET /api/crm/users` (no `/api/users`): chips de segmento con recuento, búsqueda con debounce de
+  300 ms (`hooks/use-crm-users.ts`), selector de orden y paginación de 25. El nombre enlaza a la ficha.
+- `/clients/[id]` lee `GET /api/crm/users/:id`: cabecera con segmento y su explicación, 8 KPIs, historial de
+  reservas, "Editar" (`ClientFormDialog`, ahora acepta `Pick<UserDto, "id"|"name"|"phoneNumber">`) y "Nueva
+  reserva" (`BookingFormDialog` con `defaultUserId`; recursos y servicios se piden al abrir el diálogo).
+- Parte B: etiquetas en la cabecera de la ficha (`clients/[id]/client-tags.tsx`; "Gestionar etiquetas" abre
+  `tag-catalog-dialog.tsx`, solo admin), notas internas (`client-notes.tsx`, "Borrar" solo autor o admin), filtro por
+  etiqueta y enlace "Exportar CSV" (solo admin, `crmExportUrl`) en el listado. Colores de etiqueta en
+  `CRM_TAG_TONE` (tokens de tema).
+- Copy y colores de segmento en `lib/crm-format.ts` (solo tokens de tema; copy sin firma de Marketing). Tipos a
+  mano en `types/crm.ts`, sincronizados con `apps/api/src/services/crm.service.ts`.

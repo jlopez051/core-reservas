@@ -54,8 +54,9 @@ export function ClientFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** `null` = create mode; otherwise the `User` (cliente final) being
-   * edited — only its `name` is editable. */
-  user: UserDto | null;
+   * edited — only its `name` is editable. Only `id`/`name`/`phoneNumber`
+   * are read, so the CRM profile (Hito 20) can pass its own shape. */
+  user: Pick<UserDto, "id" | "name" | "phoneNumber"> | null;
   onSaved: (user: UserDto) => void;
 }) {
   const {

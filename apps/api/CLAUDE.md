@@ -646,3 +646,28 @@ el **calendario local** del tenant (reutiliza `getLocalParts`/`readWindow`, ahor
 - **`Booking.priceAtBooking Decimal?`** (F8, migración aditiva `add_booking_price_at_booking`, gate 4.1 aprobado por
   el founder el 2026-10-01): `createBooking` guarda `service.price` al crear; nunca se actualiza. Lectura:
   `finance-analytics.rules.ts#resolveBookingPrice` (`priceAtBooking ?? precio actual`; `NULL` en reservas anteriores).
+
+## `/api/crm/*` — CRM, Fase 1 (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
+
+Autenticado, sin dependencias. No dispara la gate 4.4 (no es público). Migración aditiva
+`20261001230000_crm_notes_tags` (gate 4.1 aprobada). Los `DELETE` responden `200 { id }` (no `204`), porque el
+cliente web siempre parsea JSON.
+
+- Escritura: `POST /api/crm/users/:id/notes` (ambos), `DELETE /api/crm/notes/:noteId` (autor o admin, `403` si no),
+  `GET /api/crm/tags` (ambos), `POST/PATCH/DELETE /api/crm/tags[/:tagId]` (admin), `PUT/DELETE
+  /api/crm/users/:id/tags/:tagId` (ambos, idempotentes), `GET /api/crm/users/export.csv` (admin; declarada antes de
+  `:id`). Cuerpos `.strict()` en `schemas/crm.schema.ts`; reglas en `validation/crm-records.rules.ts` (nota 1-2000,
+  etiqueta 1-40, máx. 50 por tenant, CSV con neutralización de fórmulas). `?tagId=` filtra listado y CSV.
+
+- `GET /api/crm/users?search&segment&sort&order&page&pageSize` → `{ currencyCode, items, total, page, pageSize,
+  segmentCounts }`. `sort` ∈ `name|lastVisitAt|visitCount|totalSpent|createdAt` (por defecto `name asc`; el resto
+  `desc`), `pageSize` 1-100 (25), `search` ≤100 caracteres: nombre/email sin mayúsculas ni tildes, teléfono por
+  dígitos. Valores fuera de rango → `400 VALIDATION_ERROR`.
+- `GET /api/crm/users/:id` → `{ currencyCode, user, segment, stats, bookings }` (historial, más reciente primero).
+  `404` uniforme si el `User` no existe o es de otro tenant.
+- Reglas puras en `validation/crm.rules.ts` (`computeCustomerStats`, `computeVipUserIds`, `classifyCustomer`,
+  `queryCrmRows`). Segmentos: `lost` (≥270 días sin visita), `at_risk` (≥180), `vip` (top 10 % de gasto en 12
+  meses entre quienes tienen ≥2 visitas; vacío con menos de 10 elegibles), `recurring` (≥2 fechas en 90 días),
+  `new` (primera visita en 90 días), `occasional`, `no_visits`. Una reserva futura anula `lost`/`at_risk`.
+  Umbrales importados de `finance-analytics.rules.ts`, nunca duplicados.
+- Tests: `npx tsx --tsconfig apps/web/tsconfig.json --test apps/api/src/validation/crm.rules.test.ts`.

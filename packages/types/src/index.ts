@@ -63,3 +63,11 @@ export interface ApiErrorResponse {
 }
 
 export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
+
+/**
+ * Theme-palette keys a CRM `Tag.colorKey` may hold (Hito 20). Shared so the
+ * API validates exactly what `apps/web/lib/crm-format.ts` can render; each
+ * key maps to an existing theme token, never to a raw color.
+ */
+export const CRM_TAG_COLOR_KEYS = ["neutral", "brand", "success", "warning", "danger", "info"] as const;
+export type CrmTagColorKey = (typeof CRM_TAG_COLOR_KEYS)[number];

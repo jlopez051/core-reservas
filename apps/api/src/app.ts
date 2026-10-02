@@ -7,6 +7,7 @@ import { serviceRouter } from "./routes/service.routes";
 import { userRouter } from "./routes/user.routes";
 import { bookingRouter } from "./routes/booking.routes";
 import { financeAnalyticsRouter } from "./routes/finance-analytics.routes";
+import { crmRouter } from "./routes/crm.routes";
 import { authRouter } from "./routes/auth.routes";
 import { operatorRouter } from "./routes/operator.routes";
 import { publicTenantRouter } from "./routes/public-tenant.routes";
@@ -96,6 +97,7 @@ export function createApp(): Express {
   app.use(userRouter);
   app.use(bookingRouter);
   app.use(financeAnalyticsRouter);
+  app.use(crmRouter);
   app.use(publicTenantRouter);
   app.use(publicResourceRouter);
   app.use(publicServiceRouter);
