@@ -10,8 +10,16 @@ import { formatCurrencyAmount, formatWholePercent } from "@/lib/finanzas-format"
 import { formatDayTimeInZone } from "@/lib/resource-format";
 import { fetchResourceSummaries } from "@/lib/resource-insights-api";
 import { cn } from "@/lib/utils";
-import type { ResourceDto, ResourceSummariesDto, ResourceSummary } from "@/types/resource";
-import { ResourceFormDialog } from "./resource-form-dialog";
+import type { ResourceDto, ResourceKind, ResourceSummariesDto, ResourceSummary } from "@/types/resource";
+import { RESOURCE_KIND_LABELS, ResourceFormDialog } from "./resource-form-dialog";
+
+/** Hito 21c: list filter. */
+type KindFilter = "ALL" | ResourceKind;
+const KIND_FILTERS: { value: KindFilter; label: string }[] = [
+  { value: "ALL", label: "Todos" },
+  { value: "PERSON", label: "Personas" },
+  { value: "SPACE", label: "Espacios" },
+];
 
 /**
  * `/resources` (Fase 1) — lists the tenant's `Resource`s (personal/sala
@@ -81,6 +89,10 @@ export default function ResourcesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingResource, setEditingResource] = useState<ResourceDto | null>(null);
   const [summaries, setSummaries] = useState<ResourceSummariesDto | null>(null);
+  const [kindFilter, setKindFilter] = useState<KindFilter>("ALL");
+  // The filter only appears when the business has both kinds.
+  const hasBothKinds = resources.some((r) => r.kind === "PERSON") && resources.some((r) => r.kind === "SPACE");
+  const visibleResources = hasBothKinds && kindFilter !== "ALL" ? resources.filter((r) => r.kind === kindFilter) : resources;
 
   // Data-fetch-on-mount effect. Deliberately does NOT call a `useCallback`
   // wrapper that itself calls `setState` synchronously as its first
@@ -153,8 +165,8 @@ export default function ResourcesPage() {
         <div>
           <h1 className="text-lg font-semibold text-ink">Recursos</h1>
           <p className="text-sm text-ink-muted">
-            Personal o salas reservables de tu negocio. &quot;Desactivar&quot; no borra el registro, solo lo
-            oculta de este listado.
+            Personas, salas o equipos reservables de tu negocio. &quot;Desactivar&quot; no borra el registro, solo
+            lo oculta de este listado.
           </p>
         </div>
         <RoleGate allow={["TENANT_ADMIN"]}>
@@ -171,6 +183,22 @@ export default function ResourcesPage() {
         <p role="alert" className="text-sm text-status-cancelled">
           {actionError}
         </p>
+      )}
+
+      {hasBothKinds && (
+        <div role="group" aria-label="Filtrar por tipo" className="flex gap-2">
+          {KIND_FILTERS.map((filter) => (
+            <Button
+              key={filter.value}
+              variant={kindFilter === filter.value ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={kindFilter === filter.value}
+              onClick={() => setKindFilter(filter.value)}
+            >
+              {filter.label}
+            </Button>
+          ))}
+        </div>
       )}
 
       {isLoading ? (
@@ -193,7 +221,7 @@ export default function ResourcesPage() {
           aria-label="Recursos"
           className="grid grid-cols-1 gap-[var(--space-sm)] sm:grid-cols-2 lg:grid-cols-3"
         >
-          {resources.map((resource) => (
+          {visibleResources.map((resource) => (
             <div
               key={resource.id}
               role="listitem"
@@ -212,6 +240,7 @@ export default function ResourcesPage() {
                 >
                   {resource.name}
                 </Link>
+                {hasBothKinds && <p className="text-xs text-ink-muted">{RESOURCE_KIND_LABELS[resource.kind]}</p>}
                 {summaries && (
                   <ResourceCardFigures
                     summary={summaries.resources.find((item) => item.resourceId === resource.id)}

@@ -734,3 +734,14 @@ ocupación por día, servicios prestados, clientes principales e historial. Dato
 → controller → `resource.routes.ts` (`/insights` antes de `/:id`). Sin migración. Las piezas de maquetación
 (`components/dashboard/primitives/`) son las mismas que usa la ficha de cliente (Hito 21a §6). La Fase 2 (tipo de recurso, horario propio,
 ausencias, servicios por recurso, vínculo con `Operator` y ficha de plantilla) necesita migración.
+
+## Recursos y plantilla, Fase 2 (Hito 21c, `docs/hitos/21c_recursos_fase2.md`)
+
+Migración aditiva `20261002120000_resource_fase2`: `Resource.kind`, `Resource.workingHours`, `ResourceService`,
+`ResourceTimeOff`, `Operator.displayName`, `Operator.resourceId`. `bookingService.createBooking` rechaza (panel y
+portal) un servicio que el recurso no presta (`409 SERVICE_NOT_OFFERED`) y una hora fuera de su horario propio o en
+una ausencia (`409 RESOURCE_UNAVAILABLE`, la ausencia se comprueba tras el bloqueo por recurso). Reglas puras en
+`validation/resource-availability.rules.ts`. La ficha calcula ocupación y huecos sobre negocio ∩ horario propio menos
+ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público de recursos gana `serviceIds` y
+`workingHours`; las ausencias nunca se publican. Web: bloque «Disponibilidad» en `/resources/[id]`, filtro por tipo en
+`/resources`, plantilla unificada en `/team` y ficha `/team/[id]` que reutiliza `ResourceMetrics`.

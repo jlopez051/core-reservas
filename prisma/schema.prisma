@@ -50,6 +50,7 @@ model Tenant {
   userNotes          UserNote[]
   tags               Tag[]
   userCommunications UserCommunication[]
+  resourceTimeOffs   ResourceTimeOff[]
 }
 
 model User {
@@ -90,8 +91,56 @@ model Resource {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
-  bookings Booking[]
+  /// What the resource is (Hito 21c, gate 4.1 approved by the founder on
+  /// 2026-10-02). `PERSON` for a member of staff, `SPACE` for a room or a
+  /// piece of equipment. Existing rows backfill to `PERSON`.
+  kind ResourceKind @default(PERSON)
 
+  /// Own weekly hours (Hito 21c). Same shape as `Tenant.businessHours`.
+  /// `NULL` means "the business hours". A booking must fit inside both.
+  workingHours Json?
+
+  bookings Booking[]
+  services ResourceService[]
+  timeOffs ResourceTimeOff[]
+  operator Operator?
+
+  @@index([tenantId])
+}
+
+enum ResourceKind {
+  PERSON
+  SPACE
+}
+
+/// Services a resource offers (Hito 21c). A resource with no rows offers
+/// every service of its tenant, so existing data keeps working unchanged.
+model ResourceService {
+  resourceId String
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  serviceId  String
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([resourceId, serviceId])
+  @@index([serviceId])
+}
+
+/// A period a resource cannot be booked: holidays, leave, maintenance
+/// (Hito 21c). Never exposed on public endpoints; the portal only gets a
+/// conflict when a slot falls inside one.
+model ResourceTimeOff {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  resourceId String
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  startTime  DateTime
+  endTime    DateTime
+  /// Short internal reason (max 120 characters, validated in the service).
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([resourceId, startTime])
   @@index([tenantId])
 }
 
@@ -105,7 +154,8 @@ model Service {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
 
-  bookings Booking[]
+  bookings  Booking[]
+  resources ResourceService[]
 
   @@index([tenantId])
 }
@@ -166,6 +216,14 @@ model Operator {
   role         OperatorRole
   isActive     Boolean      @default(true)
   createdAt    DateTime     @default(now())
+
+  /// Name shown in the team list and staff sheet (Hito 21c). Optional; the
+  /// email is shown when it is `NULL`.
+  displayName String?
+  /// The bookable `Resource` this operator works as (Hito 21c). Optional and
+  /// unique: an account with an agenda links to exactly one resource.
+  resourceId  String?   @unique
+  resource    Resource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
 
   userNotes UserNote[]
 

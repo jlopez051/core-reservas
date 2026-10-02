@@ -84,8 +84,10 @@ export const PORTAL_COPY = {
   // hoy. Aprobada verbatim: es la aplicación mecánica correcta del patrón ya firmado, sin inventar texto.
   "step2.dayLabel.future": "{{weekday}} {{day}} de {{month}}",
   "step2.resourceLabel": "¿Con quién o dónde?",
+  // Hito 21c: "del horario del negocio" dejó de ser exacto (cada opción puede tener su horario). SIN FIRMA DE
+  // MARKETING este cambio de la primera frase; la segunda sigue igual.
   "step2.honestyNote":
-    "Estos horarios son los del horario del negocio. Al enviar tu solicitud comprobamos que siga libre; si alguien se adelanta, podrás elegir otro al momento.",
+    "Estos horarios son los del horario de atención. Al enviar tu solicitud comprobamos que siga libre; si alguien se adelanta, podrás elegir otro al momento.",
   "step2.back": "Cambiar servicio",
   "step2.empty.noFit.title": "No hay horarios suficientes para este servicio hoy.",
   // Hito 14 (SIGNED): variante para un día futuro elegido en el selector que no cabe (misma causa que

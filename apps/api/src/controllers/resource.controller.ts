@@ -1,8 +1,8 @@
 import type { Request, Response } from "express";
-import type { Resource } from "@prisma/client";
+import type { Resource, ResourceTimeOff } from "@prisma/client";
 import type { ApiSuccessResponse } from "@core-reservas/types";
-import { resourceService } from "../services/resource.service";
-import type { CreateResourceInput, UpdateResourceInput } from "../schemas/resource.schema";
+import { resourceService, type CreatedTimeOff, type ResourceWithServices } from "../services/resource.service";
+import type { CreateResourceInput, CreateTimeOffInput, UpdateResourceInput } from "../schemas/resource.schema";
 import { ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -24,7 +24,7 @@ import { getAuth } from "../utils/request-auth";
  */
 
 /** POST /api/resources */
-export async function createResource(req: Request, res: Response<ApiSuccessResponse<Resource>>): Promise<void> {
+export async function createResource(req: Request, res: Response<ApiSuccessResponse<ResourceWithServices>>): Promise<void> {
   const { tenantId } = getAuth(req);
   const input = req.body as CreateResourceInput;
   const resource = await resourceService.createResource(tenantId, input);
@@ -32,21 +32,21 @@ export async function createResource(req: Request, res: Response<ApiSuccessRespo
 }
 
 /** GET /api/resources — scoped to the authenticated operator's own tenant. */
-export async function listResources(req: Request, res: Response<ApiSuccessResponse<Resource[]>>): Promise<void> {
+export async function listResources(req: Request, res: Response<ApiSuccessResponse<ResourceWithServices[]>>): Promise<void> {
   const { tenantId } = getAuth(req);
   const resources = await resourceService.listResources(tenantId);
   res.status(200).json({ success: true, data: resources });
 }
 
 /** GET /api/resources/:id — 404 if the id belongs to another tenant. */
-export async function getResourceById(req: Request, res: Response<ApiSuccessResponse<Resource>>): Promise<void> {
+export async function getResourceById(req: Request, res: Response<ApiSuccessResponse<ResourceWithServices>>): Promise<void> {
   const { tenantId } = getAuth(req);
   const resource = await resourceService.getResourceById(tenantId, getIdParam(req));
   res.status(200).json({ success: true, data: resource });
 }
 
 /** PATCH /api/resources/:id — 404 if the id belongs to another tenant. */
-export async function updateResource(req: Request, res: Response<ApiSuccessResponse<Resource>>): Promise<void> {
+export async function updateResource(req: Request, res: Response<ApiSuccessResponse<ResourceWithServices>>): Promise<void> {
   const { tenantId } = getAuth(req);
   const input = req.body as UpdateResourceInput;
   const resource = await resourceService.updateResource(tenantId, getIdParam(req), input);
@@ -58,6 +58,32 @@ export async function softDeleteResource(req: Request, res: Response<ApiSuccessR
   const { tenantId } = getAuth(req);
   const resource = await resourceService.softDeleteResource(tenantId, getIdParam(req));
   res.status(200).json({ success: true, data: resource });
+}
+
+/** GET /api/resources/:id/time-off — Hito 21c, both roles. */
+export async function listTimeOffs(req: Request, res: Response<ApiSuccessResponse<ResourceTimeOff[]>>): Promise<void> {
+  const { tenantId } = getAuth(req);
+  const timeOffs = await resourceService.listTimeOffs(tenantId, getIdParam(req));
+  res.status(200).json({ success: true, data: timeOffs });
+}
+
+/** POST /api/resources/:id/time-off — Hito 21c, `TENANT_ADMIN`. */
+export async function createTimeOff(req: Request, res: Response<ApiSuccessResponse<CreatedTimeOff>>): Promise<void> {
+  const { tenantId } = getAuth(req);
+  const input = req.body as CreateTimeOffInput;
+  const created = await resourceService.createTimeOff(tenantId, getIdParam(req), input);
+  res.status(201).json({ success: true, data: created });
+}
+
+/** DELETE /api/resources/:id/time-off/:timeOffId — Hito 21c, `TENANT_ADMIN`. */
+export async function deleteTimeOff(req: Request, res: Response<ApiSuccessResponse<{ id: string }>>): Promise<void> {
+  const { tenantId } = getAuth(req);
+  const { timeOffId } = req.params;
+  if (typeof timeOffId !== "string" || timeOffId.length === 0) {
+    throw new ValidationError("A single, non-empty 'timeOffId' path parameter is required.");
+  }
+  await resourceService.deleteTimeOff(tenantId, getIdParam(req), timeOffId);
+  res.status(200).json({ success: true, data: { id: timeOffId } });
 }
 
 /**

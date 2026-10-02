@@ -33,6 +33,10 @@ export const updateOperatorSchema = z
       .refine(isValidPassword, "password must be at least 8 characters"),
     role: z.enum(["TENANT_ADMIN", "TENANT_STAFF"], "role must be 'TENANT_ADMIN' or 'TENANT_STAFF'"),
     isActive: z.boolean(),
+    /** Hito 21c: name shown in the team list; `null` clears it (email is shown). */
+    displayName: z.string().trim().min(1, "displayName must not be blank").max(80, "displayName must be at most 80 characters").nullable(),
+    /** Hito 21c: the resource this account works as; `null` unlinks it. */
+    resourceId: z.string().uuid("resourceId must be a valid UUID.").nullable(),
   })
   .partial()
   .strict();

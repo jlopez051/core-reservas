@@ -829,3 +829,14 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   desde su `index.ts`). `delta` de `StatTile` es texto: `lib/resource-format.ts#rateDelta/amountDelta`.
 - `/resources` enlaza cada tarjeta a su ficha y pinta ocupación, ingresos y próxima reserva (`GET /api/resources/insights`);
   si esa llamada falla, las tarjetas salen sin cifras. `proxy.ts` ya cubría `/resources/:path*`.
+
+## Disponibilidad por recurso y ficha de plantilla (Hito 21c, `docs/hitos/21c_recursos_fase2.md`)
+
+- `/resources/[id]`: `resource-availability.tsx` (horario, servicios, ausencias), `resource-schedule-dialog.tsx`,
+  `time-off-dialog.tsx`; métricas en `resource-metrics.tsx`, reutilizado por `/team/[id]`.
+- `/team`: plantilla unificada (nombre visible, agenda, «Personas sin cuenta»). `/team/[id]`: ficha de la persona
+  (`staff-profile-form.tsx` edita `displayName` y `resourceId`). Solo administradores.
+- Helpers puros con tests: `lib/weekly-hours.ts` (resumen y editor de horarios), `lib/time-off.ts` (fechas en la zona
+  del negocio), `lib/public-resources.ts` (portal: recursos por servicio y su horario).
+- Portal: el embudo solo ofrece recursos que prestan el servicio; la rejilla usa `resource.workingHours ?? businessHours`.
+  `RESOURCE_UNAVAILABLE` vuelve al paso 2; `SERVICE_NOT_OFFERED` recarga los recursos y vuelve al paso 2.

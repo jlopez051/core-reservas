@@ -13,7 +13,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { apiPatch, apiPost, isApiRequestError } from "@/lib/api-client";
-import type { ResourceDto } from "@/types/resource";
+import type { ResourceDto, ResourceKind } from "@/types/resource";
+
+/** Hito 21c: how `Resource.kind` reads in the panel. */
+export const RESOURCE_KIND_LABELS: Record<ResourceKind, string> = {
+  PERSON: "Persona",
+  SPACE: "Espacio o equipo",
+};
 
 /**
  * Mirrors `apps/api/src/schemas/resource.schema.ts#createResourceSchema`
@@ -27,6 +33,7 @@ const resourceFormSchema = z.object({
     .string()
     .min(1, "El nombre es obligatorio.")
     .refine((value) => value.trim().length > 0, { message: "El nombre no puede estar vacío." }),
+  kind: z.enum(["PERSON", "SPACE"]),
 });
 
 type ResourceFormValues = z.infer<typeof resourceFormSchema>;
@@ -49,11 +56,11 @@ export function ResourceFormDialog({
     reset,
     setError,
     formState: { errors, isSubmitting },
-  } = useZodForm(resourceFormSchema, { defaultValues: { name: "" } });
+  } = useZodForm(resourceFormSchema, { defaultValues: { name: "", kind: "PERSON" } });
 
   useEffect(() => {
     if (open) {
-      reset({ name: resource?.name ?? "" });
+      reset({ name: resource?.name ?? "", kind: resource?.kind ?? "PERSON" });
     }
   }, [open, resource, reset]);
 
@@ -79,8 +86,8 @@ export function ResourceFormDialog({
           <DialogHeader>
             <DialogTitle>{resource ? "Editar recurso" : "Nuevo recurso"}</DialogTitle>
             <DialogDescription>
-              Un Resource es personal o una sala reservable de tu negocio (nunca un cliente ni una
-              reserva).
+              Lo que se reserva: una persona del equipo, una sala o un equipo. El horario, los servicios y
+              las ausencias se configuran en su ficha.
             </DialogDescription>
           </DialogHeader>
 
@@ -94,6 +101,19 @@ export function ResourceFormDialog({
                 {errors.name.message}
               </p>
             )}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="resource-kind" className="text-sm font-medium text-ink">
+              Tipo
+            </label>
+            <select id="resource-kind" className={inputClassName} {...register("kind")}>
+              {(Object.keys(RESOURCE_KIND_LABELS) as ResourceKind[]).map((kind) => (
+                <option key={kind} value={kind}>
+                  {RESOURCE_KIND_LABELS[kind]}
+                </option>
+              ))}
+            </select>
           </div>
 
           <DialogFooter>

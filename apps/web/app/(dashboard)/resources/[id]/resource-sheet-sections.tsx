@@ -101,7 +101,7 @@ export function ResourceUpcoming({
 
 export function ResourceFreeSlots({ days, timeZone }: { days: ResourceDayAvailability[]; timeZone: string }) {
   return (
-    <Section title="Huecos libres" action={<span className="text-xs text-ink-muted">según el horario del negocio</span>}>
+    <Section title="Huecos libres" action={<span className="text-xs text-ink-muted">según su horario y ausencias</span>}>
       <ul className="divide-y divide-border">
         {days.map((day) => (
           <li key={day.date} className="py-2.5 text-sm">

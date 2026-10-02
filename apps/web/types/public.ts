@@ -68,6 +68,10 @@ export interface PublicTenantDto {
 export interface PublicResourceDto {
   id: string;
   name: string;
+  /** Hito 21c: services it offers; `null` = every service. */
+  serviceIds: string[] | null;
+  /** Hito 21c: its bookable hours (business ∩ own, computed by the API); `null` = the business hours. */
+  workingHours: PublicBusinessHours | null;
 }
 
 /** `GET /api/public/tenants/:slug/services` element shape. `price` is

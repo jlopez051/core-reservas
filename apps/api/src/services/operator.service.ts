@@ -4,6 +4,7 @@ import {
   type OperatorCreateData,
   type OperatorUpdateData,
 } from "../repositories/operator.repository";
+import { resourceRepository } from "../repositories/resource.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
 import { isValidEmail, isValidPassword } from "../validation/operator.rules";
 import { hashPassword } from "../utils/password";
@@ -13,6 +14,16 @@ import type { CreateOperatorInput, UpdateOperatorInput } from "../schemas/operat
  * HTTP layer (root CLAUDE.md section 4: never return a password hash in a
  * response). See `operator.controller.ts` / `auth.controller.ts`. */
 export type SafeOperator = Omit<Operator, "passwordHash">;
+
+/** `GET /api/operators/:id/activity` (Hito 21c): what an account did in the panel. */
+export interface OperatorActivity {
+  windowDays: number;
+  notesWritten: number;
+  notesInWindow: number;
+  lastNoteAt: string | null;
+}
+
+const ACTIVITY_WINDOW_DAYS = 28;
 
 /**
  * Business logic for the `Operator` entity (Hito 5). Framework-agnostic:
@@ -65,6 +76,20 @@ export const operatorService = {
     return toSafeOperator(operator);
   },
 
+  /** CRM notes written by the operator. Bookings do not record who created
+   * or confirmed them, so notes are the only per-account activity today. */
+  async getOperatorActivity(tenantId: string, id: string): Promise<OperatorActivity> {
+    await findOwnOperatorOrThrow(tenantId, id);
+    const since = new Date(Date.now() - ACTIVITY_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const activity = await operatorRepository.findNoteActivity(tenantId, id, since);
+    return {
+      windowDays: ACTIVITY_WINDOW_DAYS,
+      notesWritten: activity.total,
+      notesInWindow: activity.recent,
+      lastNoteAt: activity.lastAt?.toISOString() ?? null,
+    };
+  },
+
   async updateOperator(tenantId: string, id: string, input: UpdateOperatorInput): Promise<SafeOperator> {
     const current = await findOwnOperatorOrThrow(tenantId, id);
 
@@ -77,7 +102,13 @@ export const operatorService = {
       }
     }
 
+    if (input.resourceId !== undefined && input.resourceId !== null && input.resourceId !== current.resourceId) {
+      await assertResourceLinkable(tenantId, input.resourceId);
+    }
+
     const data: OperatorUpdateData = {
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
       ...(input.email !== undefined ? { email: input.email } : {}),
       ...(input.password !== undefined ? { passwordHash: await hashPassword(input.password) } : {}),
       ...(input.role !== undefined ? { role: input.role } : {}),
@@ -88,6 +119,19 @@ export const operatorService = {
     return toSafeOperator(operator);
   },
 };
+
+/** Hito 21c: the resource must be the tenant's (`400` otherwise, without
+ * revealing other tenants' ids) and not linked to another account (`409`). */
+async function assertResourceLinkable(tenantId: string, resourceId: string): Promise<void> {
+  const resource = await resourceRepository.findById(resourceId);
+  if (!resource || resource.tenantId !== tenantId) {
+    throw new ValidationError("resourceId must be a resource of this business.");
+  }
+  const linked = await operatorRepository.findByResourceId(resourceId);
+  if (linked) {
+    throw new ConflictError("Ese recurso ya está vinculado a otra cuenta.");
+  }
+}
 
 /** Strips `passwordHash` before a value ever reaches the HTTP layer. */
 export function toSafeOperator(operator: Operator): SafeOperator {

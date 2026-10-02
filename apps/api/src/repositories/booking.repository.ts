@@ -1,4 +1,4 @@
-import type { Booking, BookingStatus, Prisma } from "@prisma/client";
+import type { Booking, BookingStatus, Prisma, ResourceTimeOff } from "@prisma/client";
 import { prisma } from "./prisma-client";
 import { ACTIVE_BOOKING_STATUSES } from "../validation/booking.rules";
 import { resourceLockKeys } from "../utils/advisory-lock-key";
@@ -27,7 +27,10 @@ type BookingClient = Pick<Prisma.TransactionClient, "booking">;
 /** The handle passed to a {@link bookingRepository.transaction} callback:
  * `BookingClient` plus raw execution, needed only to take the per-Resource
  * advisory lock ({@link bookingRepository.lockResourceForBooking}). */
-type BookingTransactionClient = Pick<Prisma.TransactionClient, "booking" | "$executeRaw">;
+type BookingTransactionClient = Pick<Prisma.TransactionClient, "booking" | "resourceTimeOff" | "$executeRaw">;
+
+/** Client able to read `ResourceTimeOff` (the singleton or a transaction). */
+type TimeOffClient = Pick<Prisma.TransactionClient, "resourceTimeOff">;
 
 /**
  * Prisma-based data access for the `Booking` entity. This is the only
@@ -179,6 +182,23 @@ export const bookingRepository = {
         startTime: { lt: endTime },
         endTime: { gt: startTime },
       },
+    });
+  },
+
+  /**
+   * Time-off periods of `resourceId` overlapping `[startTime, endTime)` (Hito
+   * 21c). Same strict comparison as {@link bookingRepository.findOverlapping},
+   * so a booking that ends exactly when the time off starts is accepted. Read
+   * inside the booking transaction, after the per-resource lock.
+   */
+  findOverlappingTimeOff(
+    resourceId: string,
+    startTime: Date,
+    endTime: Date,
+    client: TimeOffClient = prisma,
+  ): Promise<ResourceTimeOff[]> {
+    return client.resourceTimeOff.findMany({
+      where: { resourceId, startTime: { lt: endTime }, endTime: { gt: startTime } },
     });
   },
 };

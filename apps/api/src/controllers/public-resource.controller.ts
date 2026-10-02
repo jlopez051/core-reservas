@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 import type { ApiSuccessResponse } from "@core-reservas/types";
 import { resourceRepository } from "../repositories/resource.repository";
+import { resourceAvailabilityRepository } from "../repositories/resource-availability.repository";
+import { effectiveWeeklyHours, type WeeklyHours } from "../validation/resource-availability.rules";
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 
 /** Public DTO for `GET /api/public/tenants/:slug/resources` (Hito 8, Fase
@@ -9,6 +11,12 @@ import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 export interface PublicResourceDto {
   id: string;
   name: string;
+  /** Hito 21c: services it offers; `null` = every service. */
+  serviceIds: string[] | null;
+  /** Hito 21c: bookable hours (business hours ∩ own hours); `null` = the
+   * business hours. Time off is never exposed: the portal learns about it
+   * only as `409 RESOURCE_UNAVAILABLE` on submit. */
+  workingHours: WeeklyHours | null;
 }
 
 /**
@@ -27,10 +35,15 @@ export async function listPublicResources(
 ): Promise<void> {
   const tenant = requirePublicTenant(req);
 
-  const resources = await resourceRepository.findMany({ tenantId: tenant.id });
+  const [resources, offered] = await Promise.all([
+    resourceRepository.findMany({ tenantId: tenant.id }),
+    resourceAvailabilityRepository.findOfferedServiceIdsOfTenant(tenant.id),
+  ]);
   const dto: PublicResourceDto[] = resources.map((resource) => ({
     id: resource.id,
     name: resource.name,
+    serviceIds: offered.get(resource.id) ?? null,
+    workingHours: resource.workingHours === null ? null : effectiveWeeklyHours(tenant.businessHours, resource.workingHours),
   }));
 
   res.status(200).json({ success: true, data: dto });

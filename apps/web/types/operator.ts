@@ -33,4 +33,16 @@ export interface OperatorDto {
   isActive: boolean;
   /** ISO 8601 string — `Date` serializes to this over JSON. */
   createdAt: string;
+  /** Hito 21c: name shown in the team list; `null` = show the email. */
+  displayName: string | null;
+  /** Hito 21c: the resource this account works as, if any. */
+  resourceId: string | null;
+}
+
+/** `GET /api/operators/:id/activity` (Hito 21c). */
+export interface OperatorActivityDto {
+  windowDays: number;
+  notesWritten: number;
+  notesInWindow: number;
+  lastNoteAt: string | null;
 }

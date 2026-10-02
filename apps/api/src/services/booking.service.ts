@@ -7,7 +7,16 @@ import {
 import { userRepository } from "../repositories/user.repository";
 import { resourceRepository } from "../repositories/resource.repository";
 import { serviceRepository } from "../repositories/service.repository";
-import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
+import { tenantRepository } from "../repositories/tenant.repository";
+import { resourceAvailabilityRepository } from "../repositories/resource-availability.repository";
+import {
+  ConflictError,
+  NotFoundError,
+  ResourceUnavailableError,
+  ServiceNotOfferedError,
+  ValidationError,
+} from "../errors/domain-error";
+import { checkWithinResourceHours, resourceOffersService } from "../validation/resource-availability.rules";
 import { canMarkNoShow, isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
 import { isConfirmedCancellationNotification, isPendingResolutionNotification } from "../validation/booking-notification.rules";
 import { resolveContactNameForCreate } from "../validation/booking-contact-name.rules";
@@ -29,10 +38,16 @@ import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.
  *    cannot use this endpoint to probe whether an id exists in a tenant it
  *    doesn't belong to.
  * 3. `Resource`/`Service` are `isActive: true` -> `409 CONFLICT` otherwise.
+ * 3b. (Hito 21c) The resource offers the service (`409 SERVICE_NOT_OFFERED`)
+ *    and, when it has own `workingHours`, `[startTime, endTime)` fits them on
+ *    `Tenant.timezone` (`409 RESOURCE_UNAVAILABLE`). Panel and portal alike;
+ *    the business hours stay a portal-only rule.
  * 4. No overlapping `PENDING`/`CONFIRMED` booking on the same `resourceId`
  *    -> `409 CONFLICT` otherwise (see `bookingRepository.findOverlapping`
  *    for the exact range comparison; the check runs behind a per-Resource
- *    advisory lock, `bookingRepository.lockResourceForBooking`, Hito 12 M2).
+ *    advisory lock, `bookingRepository.lockResourceForBooking`, Hito 12 M2),
+ *    and (Hito 21c) no time-off period of the resource overlapping it
+ *    (`409 RESOURCE_UNAVAILABLE`), read behind the same lock.
  *
  * Hito 5: every method now takes the acting Operator's `tenantId` as an
  * explicit parameter (always sourced from `req.auth.tenantId` by
@@ -58,6 +73,19 @@ export const bookingService = {
       throw new ConflictError(`Service '${input.serviceId}' is not active.`);
     }
 
+    // Hito 21c: what the resource offers and when it works.
+    const offered = await resourceAvailabilityRepository.findOfferedServiceIds(input.resourceId);
+    if (!resourceOffersService(offered, input.serviceId)) {
+      throw new ServiceNotOfferedError("Este recurso no ofrece el servicio elegido.");
+    }
+    if (resource.workingHours !== null) {
+      const tenant = await tenantRepository.findById(tenantId);
+      const hoursCheck = checkWithinResourceHours(resource.workingHours, tenant?.timezone ?? "", input.startTime, input.endTime);
+      if (!hoursCheck.within) {
+        throw new ResourceUnavailableError("La hora elegida queda fuera del horario de este recurso.");
+      }
+    }
+
     // Anti-overlap check + create run in the same transaction, behind a
     // per-Resource advisory lock (Hito 12 M2) that closes the Hito 4 race — see
     // `bookingRepository.lockResourceForBooking` for scope and limits.
@@ -77,6 +105,11 @@ export const bookingService = {
         throw new ConflictError(
           `Resource '${input.resourceId}' already has a booking overlapping this time range.`,
         );
+      }
+
+      const timeOff = await bookingRepository.findOverlappingTimeOff(input.resourceId, input.startTime, input.endTime, tx);
+      if (timeOff.length > 0) {
+        throw new ResourceUnavailableError("El recurso tiene una ausencia en ese horario.");
       }
 
       const data: BookingCreateData = {

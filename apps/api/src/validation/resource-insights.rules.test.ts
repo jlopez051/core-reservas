@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { TenantCalendar } from "./finance-insights.rules";
 import {
+  DEFAULT_RESOURCE_SCHEDULE,
   computeResourceFreeSlots,
   computeResourceHistory,
   computeResourceKpis,
@@ -58,7 +59,7 @@ describe("computeResourceKpis", () => {
       booking({ status: "COMPLETED", startTime: new Date("2026-10-15T07:00:00Z"), price: 999 }),
     ];
 
-    const result = computeResourceKpis(bookings, RESOURCE, MADRID_WEEKDAYS, NOW);
+    const result = computeResourceKpis(bookings, RESOURCE, MADRID_WEEKDAYS, DEFAULT_RESOURCE_SCHEDULE, NOW);
 
     assert.equal(result.windowDays, 28);
     assert.equal(result.occupancyStatus, "ok");
@@ -81,7 +82,7 @@ describe("computeResourceKpis", () => {
   });
 
   it("returns null rates instead of a fake 0 % when there is no data", () => {
-    const result = computeResourceKpis([], RESOURCE, { timeZone: "Europe/Madrid", businessHours: {} }, NOW);
+    const result = computeResourceKpis([], RESOURCE, { timeZone: "Europe/Madrid", businessHours: {} }, DEFAULT_RESOURCE_SCHEDULE, NOW);
     assert.equal(result.occupancyStatus, "no_business_hours");
     assert.equal(result.current.occupancyRate, null);
     assert.equal(result.current.averageTicket, null);
@@ -167,7 +168,7 @@ describe("computeResourceFreeSlots", () => {
       // Cancelled does not hold the slot.
       booking({ status: "CANCELLED", startTime: new Date("2026-10-15T14:00:00Z") }),
     ];
-    const days = computeResourceFreeSlots(bookings, MADRID_WEEKDAYS, NOW, 3);
+    const days = computeResourceFreeSlots(bookings, MADRID_WEEKDAYS, DEFAULT_RESOURCE_SCHEDULE, NOW, 3);
 
     assert.deepEqual(
       days.map((d) => [d.date, d.isOpen]),
@@ -191,7 +192,7 @@ describe("computeResourceFreeSlots", () => {
 
   it("starts today's free time on a whole 5 minutes, without seconds", () => {
     const now = new Date("2026-10-15T10:42:43.571Z");
-    const [today] = computeResourceFreeSlots([], MADRID_WEEKDAYS, now, 1);
+    const [today] = computeResourceFreeSlots([], MADRID_WEEKDAYS, DEFAULT_RESOURCE_SCHEDULE, now, 1);
     assert.deepEqual(today?.slots, [{ startTime: "2026-10-15T10:45:00.000Z", endTime: "2026-10-15T15:00:00.000Z" }]);
   });
 
@@ -200,7 +201,7 @@ describe("computeResourceFreeSlots", () => {
       booking({ status: "CONFIRMED", startTime: new Date("2026-10-16T07:00:00Z"), endTime: new Date("2026-10-16T10:50:00Z") }),
       booking({ status: "CONFIRMED", startTime: new Date("2026-10-16T11:00:00Z"), endTime: new Date("2026-10-16T15:00:00Z") }),
     ];
-    const [, friday] = computeResourceFreeSlots(bookings, MADRID_WEEKDAYS, NOW, 2);
+    const [, friday] = computeResourceFreeSlots(bookings, MADRID_WEEKDAYS, DEFAULT_RESOURCE_SCHEDULE, NOW, 2);
     assert.equal(friday?.freeMinutes, 0);
     assert.deepEqual(friday?.slots, []);
   });
@@ -208,7 +209,7 @@ describe("computeResourceFreeSlots", () => {
   it("handles the DST change in Madrid (25 Oct 2026)", () => {
     const sunday = { timeZone: "Europe/Madrid", businessHours: { mon: WEEKDAY_HOURS } };
     // Saturday 24 Oct 12:00 CEST; Monday 26 Oct is already CET (UTC+1).
-    const days = computeResourceFreeSlots([], sunday, new Date("2026-10-24T10:00:00Z"), 3);
+    const days = computeResourceFreeSlots([], sunday, DEFAULT_RESOURCE_SCHEDULE, new Date("2026-10-24T10:00:00Z"), 3);
     assert.deepEqual(days[2]?.slots, [{ startTime: "2026-10-26T08:00:00.000Z", endTime: "2026-10-26T16:00:00.000Z" }]);
   });
 });
@@ -222,12 +223,54 @@ describe("computeResourceSummaries", () => {
       booking({ status: "PENDING", startTime: new Date(NOW.getTime() + DAY) }),
       booking({ status: "CONFIRMED", startTime: new Date(NOW.getTime() + 10 * DAY), resourceId: other.id }),
     ];
-    const summary = computeResourceSummaries(bookings, [RESOURCE, other], MADRID_WEEKDAYS, NOW);
+    const summary = computeResourceSummaries(bookings, [RESOURCE, other], MADRID_WEEKDAYS, new Map(), NOW);
     const [first, second] = summary.resources;
     assert.equal(first?.income, 40);
     assert.equal(first?.upcomingCount, 2);
     assert.equal(first?.nextBookingAt, new Date(NOW.getTime() + DAY).toISOString());
     assert.equal(second?.upcomingCount, 0);
     assert.equal(second?.nextBookingAt, new Date(NOW.getTime() + 10 * DAY).toISOString());
+  });
+});
+
+describe("resource schedule (Hito 21c)", () => {
+  const bookings = [
+    booking({ status: "COMPLETED", startTime: new Date("2026-10-12T08:00:00Z") }),
+    booking({ status: "COMPLETED", startTime: new Date("2026-10-13T08:00:00Z"), userId: "user-2" }),
+    booking({ status: "CONFIRMED", startTime: new Date("2026-10-13T09:00:00Z"), userId: "user-3" }),
+  ];
+  const MORNINGS = { open: "09:00", close: "13:00" };
+  const mornings = { mon: MORNINGS, tue: MORNINGS, wed: MORNINGS, thu: MORNINGS, fri: MORNINGS };
+
+  it("measures occupancy on the resource's own hours", () => {
+    const result = computeResourceKpis(bookings, RESOURCE, MADRID_WEEKDAYS, { workingHours: mornings, timeOffs: [] }, NOW);
+    // 3 booked hours over 20 weekdays × 4 h.
+    assert.equal(result.current.occupancyRate, 0.0375);
+  });
+
+  it("takes time off out of the available time", () => {
+    // Monday 5 to Friday 9 October, whole days in Madrid: 5 × 8 h off.
+    const timeOffs = [{ startTime: new Date("2026-10-04T22:00:00Z"), endTime: new Date("2026-10-09T22:00:00Z") }];
+    const result = computeResourceKpis(bookings, RESOURCE, MADRID_WEEKDAYS, { workingHours: null, timeOffs }, NOW);
+    // 3 booked hours over (160 - 40) h.
+    assert.equal(result.current.occupancyRate, 0.025);
+    const monday = result.byWeekday.find((entry) => entry.weekday === "mon");
+    assert.equal(monday?.availableHours, 24);
+  });
+
+  it("shows free time only inside its hours and outside its time off", () => {
+    // Friday 16 October 10:00-11:00 Madrid.
+    const timeOffs = [{ startTime: new Date("2026-10-16T08:00:00Z"), endTime: new Date("2026-10-16T09:00:00Z") }];
+    const [, friday] = computeResourceFreeSlots([], MADRID_WEEKDAYS, { workingHours: mornings, timeOffs }, NOW, 2);
+    assert.deepEqual(friday?.slots, [
+      { startTime: "2026-10-16T07:00:00.000Z", endTime: "2026-10-16T08:00:00.000Z" },
+      { startTime: "2026-10-16T09:00:00.000Z", endTime: "2026-10-16T11:00:00.000Z" },
+    ]);
+  });
+
+  it("uses each resource's schedule in the list summary", () => {
+    const schedules = new Map([[RESOURCE.id, { workingHours: mornings, timeOffs: [] }]]);
+    const summary = computeResourceSummaries(bookings, [RESOURCE], MADRID_WEEKDAYS, schedules, NOW);
+    assert.equal(summary.resources[0]?.occupancyRate, 0.0375);
   });
 });

@@ -20,7 +20,7 @@ export function bookingHref(slug: string, serviceId?: string): string {
 export interface LandingData {
   /** `null` = the request failed: the services section still renders, with a "see them when booking" note. */
   services: PublicServiceDto[] | null;
-  resources: PublicResourceDto[] | null;
+  resources: Pick<PublicResourceDto, "id" | "name">[] | null;
 }
 
 /**

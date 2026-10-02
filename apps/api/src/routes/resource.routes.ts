@@ -1,8 +1,11 @@
 import { Router } from "express";
 import {
   createResource,
+  createTimeOff,
+  deleteTimeOff,
   getResourceById,
   listResources,
+  listTimeOffs,
   softDeleteResource,
   updateResource,
 } from "../controllers/resource.controller";
@@ -10,7 +13,7 @@ import { getResourceInsights, getResourceSummaries } from "../controllers/resour
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
 import { validateBody } from "../middleware/validate";
-import { createResourceSchema, updateResourceSchema } from "../schemas/resource.schema";
+import { createResourceSchema, createTimeOffSchema, updateResourceSchema } from "../schemas/resource.schema";
 
 /**
  * `/api/resources` — Resource CRUD (Hito 3), auth/RBAC added in Hito 5 (see
@@ -61,3 +64,27 @@ resourceRouter.patch(
   updateResource,
 );
 resourceRouter.delete("/api/resources/:id", authenticate, authorize("TENANT_ADMIN"), softDeleteResource);
+
+/**
+ * Hito 21c: time off of a resource. Authenticated (not public, root
+ * `CLAUDE.md` §4.4): both roles read, only `TENANT_ADMIN` writes.
+ */
+resourceRouter.get(
+  "/api/resources/:id/time-off",
+  authenticate,
+  authorize("TENANT_ADMIN", "TENANT_STAFF"),
+  listTimeOffs,
+);
+resourceRouter.post(
+  "/api/resources/:id/time-off",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(createTimeOffSchema),
+  createTimeOff,
+);
+resourceRouter.delete(
+  "/api/resources/:id/time-off/:timeOffId",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  deleteTimeOff,
+);

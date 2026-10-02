@@ -7,6 +7,7 @@ import { getTodayStatus, slotToIsoStartTime } from "@/lib/business-hours";
 import { getDayLabelParts } from "@/lib/public-format";
 import { getBookingErrorCopy, type BookingErrorCopy } from "@/lib/booking-error-copy";
 import { getChromeStep, getStep1View } from "@/lib/public-funnel";
+import { resourcesForService } from "@/lib/public-resources";
 import type {
   CreatePublicBookingRequest,
   PublicBookingResult,
@@ -135,12 +136,22 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
   // renders when `resources.length > 1` (`08d` section 7.1). Computed at
   // render time (not synced via an effect + extra state): `selectedResourceId`
   // only ever holds an EXPLICIT user override from `onSelectResource`.
-  const defaultResourceId = resources && resources.length > 0 ? resources[0].id : null;
-  const effectiveResourceId = selectedResourceId ?? defaultResourceId;
+  //
+  // Hito 21c: once a service is chosen, only the resources that offer it are offered (and defaulted to); an
+  // explicit choice that does not offer the new service falls back to the default.
+  const serviceResources = useMemo(
+    () => (resources && service ? resourcesForService(resources, service.id) : resources),
+    [resources, service],
+  );
+  const defaultResourceId = serviceResources && serviceResources.length > 0 ? serviceResources[0].id : null;
+  const effectiveResourceId =
+    selectedResourceId !== null && serviceResources?.some((r) => r.id === selectedResourceId)
+      ? selectedResourceId
+      : defaultResourceId;
 
-  const selectedResource = resources?.find((r) => r.id === effectiveResourceId) ?? null;
+  const selectedResource = serviceResources?.find((r) => r.id === effectiveResourceId) ?? null;
   // The resource is only a customer-facing choice (and only worth showing in the receipt/summary) when there is more than one.
-  const visibleResource = resources && resources.length > 1 ? selectedResource : null;
+  const visibleResource = serviceResources && serviceResources.length > 1 ? selectedResource : null;
 
   // Duration-independent status of TODAY: "closed" / "pastLast" / "open" (`10b` S5). Hito 13 M6: no longer
   // gates step 1 (a day selector exists now, so "today is closed" is not a dead end) - passed straight to
@@ -253,10 +264,21 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
       case "VALIDATION_ERROR":
       // Hito 9 fix (`09h`): same recovery as a stale slot - pick another time, same day.
       case "OUTSIDE_BUSINESS_HOURS":
+      // Hito 21c: outside the resource's hours or inside a time off it never publishes.
+      case "RESOURCE_UNAVAILABLE":
         setSelectedSlot(null);
         setSubmitError(null);
         setSubmitErrorCode(null);
         setStep(2);
+        return;
+      case "SERVICE_NOT_OFFERED":
+        // Hito 21c: the resource stopped offering the service since the list loaded: reload it and pick again.
+        setSelectedResourceId(null);
+        setSelectedSlot(null);
+        setSubmitError(null);
+        setSubmitErrorCode(null);
+        setStep(2);
+        fetchResources();
         return;
       case "NOT_FOUND":
         setService(null);
@@ -303,7 +325,7 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
     today,
     services,
     servicesLoading,
-    resources,
+    resources: serviceResources,
     resourcesLoading,
     resourcesFailed,
     service,

@@ -25,6 +25,8 @@ export type BookingErrorCode =
   | "VALIDATION_ERROR"
   | "OUTSIDE_BUSINESS_HOURS"
   | "BOOKING_TOO_FAR_AHEAD"
+  | "RESOURCE_UNAVAILABLE"
+  | "SERVICE_NOT_OFFERED"
   | "NOT_FOUND"
   | "NETWORK_ERROR"
   | "UNKNOWN";
@@ -121,6 +123,22 @@ const BOOKING_ERROR_COPY: Record<BookingErrorCode, BookingErrorCopy> = {
     // button leads back to that exact step - "fecha" now names the real action; SIN
     // FIRMA DE MARKETING (this label change specifically; title and body ARE signed).
     actionLabel: "Elegir otra fecha",
+    recovery: "secondary",
+    severity: "error",
+  },
+  // Hito 21c. SIN FIRMA DE MARKETING. Never says why (a time off is private to the business).
+  RESOURCE_UNAVAILABLE: {
+    title: "Esa hora no está disponible.",
+    body: "No se puede reservar a esa hora con la opción elegida. Elige otro horario y sigue con tu solicitud — tus datos no se han perdido.",
+    actionLabel: "Elegir otro horario",
+    recovery: "secondary",
+    severity: "error",
+  },
+  // Hito 21c. SIN FIRMA DE MARKETING.
+  SERVICE_NOT_OFFERED: {
+    title: "Esa opción ya no ofrece este servicio.",
+    body: "El negocio ha cambiado quién presta este servicio. Vuelve a elegir y sigue con tu solicitud — tus datos no se han perdido.",
+    actionLabel: "Volver a elegir",
     recovery: "secondary",
     severity: "error",
   },

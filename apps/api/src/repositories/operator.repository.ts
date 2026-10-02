@@ -52,6 +52,26 @@ export const operatorRepository = {
     });
   },
 
+  /** Hito 21c: CRM notes an operator wrote, total and since `since`, and the latest date. */
+  async findNoteActivity(
+    tenantId: string,
+    operatorId: string,
+    since: Date,
+  ): Promise<{ total: number; recent: number; lastAt: Date | null }> {
+    const where = { tenantId, operatorId };
+    const [total, recent, last] = await Promise.all([
+      prisma.userNote.count({ where }),
+      prisma.userNote.count({ where: { ...where, createdAt: { gte: since } } }),
+      prisma.userNote.findFirst({ where, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    ]);
+    return { total, recent, lastAt: last?.createdAt ?? null };
+  },
+
+  /** Hito 21c: the account linked to a resource, if any. */
+  findByResourceId(resourceId: string): Promise<Operator | null> {
+    return prisma.operator.findUnique({ where: { resourceId } });
+  },
+
   findMany(options: FindManyOperatorOptions = {}): Promise<Operator[]> {
     return prisma.operator.findMany({
       where: {

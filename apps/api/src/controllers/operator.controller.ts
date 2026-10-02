@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { ApiSuccessResponse } from "@core-reservas/types";
-import { operatorService, type SafeOperator } from "../services/operator.service";
+import { operatorService, type OperatorActivity, type SafeOperator } from "../services/operator.service";
 import type { CreateOperatorInput, UpdateOperatorInput } from "../schemas/operator.schema";
 import { ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
@@ -52,6 +52,16 @@ export async function getOperatorById(
   const { tenantId } = getAuth(req);
   const operator = await operatorService.getOperatorById(tenantId, getIdParam(req));
   res.status(200).json({ success: true, data: operator });
+}
+
+/** GET /api/operators/:id/activity — Hito 21c, admin only like the rest of `/api/operators`. */
+export async function getOperatorActivity(
+  req: Request,
+  res: Response<ApiSuccessResponse<OperatorActivity>>,
+): Promise<void> {
+  const { tenantId } = getAuth(req);
+  const activity = await operatorService.getOperatorActivity(tenantId, getIdParam(req));
+  res.status(200).json({ success: true, data: activity });
 }
 
 /** PATCH /api/operators/:id — 404 if the id belongs to another tenant. */

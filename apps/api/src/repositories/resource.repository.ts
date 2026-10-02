@@ -1,12 +1,19 @@
-import type { Prisma, Resource } from "@prisma/client";
+import { Prisma, type Resource } from "@prisma/client";
 import { prisma } from "./prisma-client";
 
 /** Data accepted by `create`/`update`, excluding the `bookings` relation —
  * this repository only ever touches the `Resource` table itself. Uses the
  * "unchecked" input variant so `tenantId` is set directly as a scalar
  * (rather than through a nested `tenant: { connect: ... }` relation). */
-export type ResourceCreateData = Omit<Prisma.ResourceUncheckedCreateInput, "bookings">;
-export type ResourceUpdateData = Omit<Prisma.ResourceUncheckedUpdateInput, "bookings">;
+export type ResourceCreateData = Omit<
+  Prisma.ResourceUncheckedCreateInput,
+  "bookings" | "services" | "timeOffs" | "operator" | "workingHours"
+>;
+/** `workingHours: null` clears the own hours (stored as SQL `NULL`). */
+export type ResourceUpdateData = Omit<
+  Prisma.ResourceUncheckedUpdateInput,
+  "bookings" | "services" | "timeOffs" | "operator" | "workingHours"
+> & { workingHours?: Prisma.InputJsonObject | null };
 
 export interface FindManyResourceOptions {
   /** Include soft-deleted (`isActive: false`) resources. Defaults to `false`. */
@@ -41,7 +48,14 @@ export const resourceRepository = {
   },
 
   update(id: string, data: ResourceUpdateData): Promise<Resource> {
-    return prisma.resource.update({ where: { id }, data });
+    const { workingHours, ...rest } = data;
+    return prisma.resource.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(workingHours === undefined ? {} : { workingHours: workingHours === null ? Prisma.DbNull : workingHours }),
+      },
+    });
   },
 
   /** Soft-delete: sets `isActive = false`. Never removes the row. */

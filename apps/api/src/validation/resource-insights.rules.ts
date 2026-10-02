@@ -12,6 +12,7 @@ import {
   type OccupancyByWeekday,
   type TenantCalendar,
 } from "./finance-insights.rules";
+import { effectiveWeeklyHours, timeOffMinutesWithin, type TimeOffInterval } from "./resource-availability.rules";
 
 /**
  * Pure calculation layer for the per-resource sheet (`/resources/[id]`,
@@ -21,10 +22,31 @@ import {
  *
  * Occupancy and income reuse `computeOccupancy` (F1 of Finanzas) restricted
  * to one resource, so the sheet and the Finanzas panel always show the same
- * figure for the same resource. Same limitation too: every resource is
- * assumed bookable for the whole opening window (no per-resource schedule
- * until Fase 2).
+ * figure for the same resource while it has no own hours and no time off.
+ * Since Hito 21c (`docs/hitos/21c_recursos_fase2.md`) the available time of
+ * a resource is its {@link ResourceSchedule}: the business hours intersected
+ * with its own hours, minus its time off. The Finanzas panel still uses the
+ * business hours for every resource.
  */
+
+/** When one resource can work (Hito 21c). */
+export interface ResourceSchedule {
+  /** Raw `Resource.workingHours`; `null` = business hours. */
+  workingHours: unknown;
+  /** Its time-off periods (any that may touch the windows computed). */
+  timeOffs: TimeOffInterval[];
+}
+
+/** A resource with no own hours and no time off (behaves as before Hito 21c). */
+export const DEFAULT_RESOURCE_SCHEDULE: ResourceSchedule = { workingHours: null, timeOffs: [] };
+
+/** The calendar of one resource: same zone, its effective weekly hours. */
+function resourceCalendar(calendar: TenantCalendar, schedule: ResourceSchedule): TenantCalendar {
+  if (schedule.workingHours === null || schedule.workingHours === undefined) {
+    return calendar;
+  }
+  return { timeZone: calendar.timeZone, businessHours: effectiveWeeklyHours(calendar.businessHours, schedule.workingHours) };
+}
 
 const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
@@ -91,14 +113,83 @@ function ratio(numerator: number, denominator: number): number | null {
   return denominator > 0 ? Math.round((numerator / denominator) * 10_000) / 10_000 : null;
 }
 
+/**
+ * Minutes of time off that fall inside the open window of each of the
+ * `windowDays` full local days before `reference`, by weekday.
+ */
+function timeOffMinutesByWeekday(
+  calendar: TenantCalendar,
+  timeOffs: readonly TimeOffInterval[],
+  reference: Date,
+  windowDays: number,
+): Map<Weekday, number> {
+  const result = new Map<Weekday, number>();
+  if (timeOffs.length === 0) return result;
+  const timeZone = resolveTimeZone(calendar.timeZone);
+  const today = getLocalParts(reference, timeZone);
+  const minuteStart = reference.getTime() - (reference.getTime() % MS_PER_MINUTE);
+  const noonToday = minuteStart + (NOON_MINUTE_OF_DAY - today.minuteOfDay) * MS_PER_MINUTE;
+  for (let offset = 1; offset <= windowDays; offset += 1) {
+    const noon = noonToday - offset * MS_PER_DAY;
+    const parts = getLocalParts(new Date(noon), timeZone);
+    const window = readWindow(calendar.businessHours, parts.weekday);
+    if (!window) continue;
+    const open = localMinuteToInstant(noon, window.openMin, timeZone);
+    const close = localMinuteToInstant(noon, window.closeMin, timeZone);
+    const minutes = timeOffMinutesWithin(timeOffs, open, close);
+    if (minutes > 0) result.set(parts.weekday, (result.get(parts.weekday) ?? 0) + minutes);
+  }
+  return result;
+}
+
+/**
+ * `computeOccupancy` of ONE resource on its own calendar, with its time off
+ * taken out of the available time. Without time off in the window the
+ * figures are exactly `computeOccupancy`'s.
+ */
+function resourceOccupancy(
+  bookings: FinanceBookingRecord[],
+  resource: FinanceResourceRecord,
+  calendar: TenantCalendar,
+  schedule: ResourceSchedule,
+  reference: Date,
+  windowDays: number,
+): Occupancy {
+  const own = resourceCalendar(calendar, schedule);
+  const occupancy = computeOccupancy(bookings, [resource], own, reference, windowDays);
+  const off = timeOffMinutesByWeekday(own, schedule.timeOffs, reference, windowDays);
+  if (off.size === 0 || occupancy.status !== "ok") return occupancy;
+
+  const byWeekday = occupancy.byWeekday.map((entry) => {
+    const available = Math.max(0, entry.availableHours * 60 - (off.get(entry.weekday) ?? 0));
+    return {
+      ...entry,
+      availableHours: Math.round(available / 6) / 10,
+      occupancyRate: ratio(entry.bookedHours * 60, available),
+    };
+  });
+  const totalOff = [...off.values()].reduce((sum, minutes) => sum + minutes, 0);
+  const available = Math.max(0, occupancy.availableHours * 60 - totalOff);
+  const rate = ratio(occupancy.bookedHours * 60, available);
+  return {
+    ...occupancy,
+    availableHours: Math.round(available / 6) / 10,
+    occupancyRate: rate,
+    incomePerAvailableHour: available > 0 ? round2(occupancy.incomeGenerated / (available / 60)) : null,
+    byWeekday,
+    byResource: occupancy.byResource.map((entry) => ({ ...entry, occupancyRate: rate })),
+  };
+}
+
 function periodKpis(
   bookings: ResourceBookingRecord[],
   resource: FinanceResourceRecord,
   calendar: TenantCalendar,
+  schedule: ResourceSchedule,
   reference: Date,
   windowDays: number,
 ): { kpis: ResourcePeriodKpis; occupancy: Occupancy } {
-  const occupancy = computeOccupancy(bookings, [resource], calendar, reference, windowDays);
+  const occupancy = resourceOccupancy(bookings, resource, calendar, schedule, reference, windowDays);
   const timeZone = resolveTimeZone(calendar.timeZone);
   const days = previousLocalDays(reference, timeZone, windowDays);
   const firstDay = Math.min(...days.keys());
@@ -146,6 +237,7 @@ function periodKpis(
  * @param bookings - Every booking of THIS resource (any status, any date).
  * @param resource - The resource (active or not: its own history still counts).
  * @param calendar - Tenant timezone and raw `businessHours`.
+ * @param schedule - The resource's own hours and time off (Hito 21c).
  * @param now - Reference instant.
  * @param windowDays - Full local days per period (default: F1's 28).
  * @returns Current and previous period KPIs plus occupancy by weekday.
@@ -154,11 +246,19 @@ export function computeResourceKpis(
   bookings: ResourceBookingRecord[],
   resource: FinanceResourceRecord,
   calendar: TenantCalendar,
+  schedule: ResourceSchedule,
   now: Date,
   windowDays: number = OCCUPANCY_WINDOW_DAYS,
 ): ResourceKpis {
-  const current = periodKpis(bookings, resource, calendar, now, windowDays);
-  const previous = periodKpis(bookings, resource, calendar, new Date(now.getTime() - windowDays * MS_PER_DAY), windowDays);
+  const current = periodKpis(bookings, resource, calendar, schedule, now, windowDays);
+  const previous = periodKpis(
+    bookings,
+    resource,
+    calendar,
+    schedule,
+    new Date(now.getTime() - windowDays * MS_PER_DAY),
+    windowDays,
+  );
   return {
     windowDays,
     occupancyStatus: current.occupancy.status,
@@ -345,13 +445,14 @@ function localMinuteToInstant(noonInstant: number, minuteOfDay: number, timeZone
 
 /**
  * Free intervals of one resource for today and the next `days - 1` local
- * days: the tenant's opening window minus the resource's `PENDING`/`CONFIRMED`
- * bookings, and minus the part of today already gone. Intervals shorter than
- * `minMinutes` are dropped.
+ * days: its effective window (business ∩ own hours, Hito 21c) minus its
+ * `PENDING`/`CONFIRMED` bookings and time off, and minus the part of today
+ * already gone. Intervals shorter than `minMinutes` are dropped.
  */
 export function computeResourceFreeSlots(
   bookings: ResourceBookingRecord[],
   calendar: TenantCalendar,
+  schedule: ResourceSchedule,
   now: Date,
   days: number = RESOURCE_AGENDA_DAYS,
   minMinutes: number = RESOURCE_MIN_FREE_SLOT_MINUTES,
@@ -364,8 +465,11 @@ export function computeResourceFreeSlots(
   const noonToday = nowMinute + (NOON_MINUTE_OF_DAY - today.minuteOfDay) * MS_PER_MINUTE;
   const roundingMs = FREE_SLOT_ROUNDING_MINUTES * MS_PER_MINUTE;
   const startFrom = Math.ceil(now.getTime() / roundingMs) * roundingMs;
-  const holding = bookings
-    .filter((b) => SLOT_HOLDING_STATUSES.has(b.status))
+  const own = resourceCalendar(calendar, schedule);
+  const holding = [
+    ...bookings.filter((b) => SLOT_HOLDING_STATUSES.has(b.status)),
+    ...schedule.timeOffs,
+  ]
     .map((b) => ({ start: b.startTime.getTime(), end: b.endTime.getTime() }))
     .sort((a, b) => a.start - b.start);
 
@@ -373,7 +477,7 @@ export function computeResourceFreeSlots(
   for (let offset = 0; offset < days; offset += 1) {
     const noon = noonToday + offset * MS_PER_DAY;
     const parts = getLocalParts(new Date(noon), timeZone);
-    const window = readWindow(calendar.businessHours, parts.weekday);
+    const window = readWindow(own.businessHours, parts.weekday);
     if (!window) {
       result.push({ date: formatDateKey(parts.dateKey), weekday: parts.weekday, isOpen: false, openMinutes: 0, freeMinutes: 0, slots: [] });
       continue;
@@ -422,16 +526,32 @@ export interface ResourceSummary {
 
 /**
  * One row per ACTIVE resource for the `/resources` table: occupancy and
- * income of the F1 window, and the next `PENDING`/`CONFIRMED` booking.
+ * income of the F1 window (on each resource's own schedule, Hito 21c), and
+ * the next `PENDING`/`CONFIRMED` booking.
+ *
+ * @param schedules - Schedule by resource id; missing = business hours, no time off.
  */
 export function computeResourceSummaries(
   bookings: FinanceBookingRecord[],
   activeResources: FinanceResourceRecord[],
   calendar: TenantCalendar,
+  schedules: ReadonlyMap<string, ResourceSchedule>,
   now: Date,
 ): { windowDays: number; occupancyStatus: Occupancy["status"]; resources: ResourceSummary[] } {
   const occupancy = computeOccupancy(bookings, activeResources, calendar, now);
-  const byId = new Map(occupancy.byResource.map((entry) => [entry.resourceId, entry]));
+  const byId = new Map(
+    activeResources.map((resource) => {
+      const own = resourceOccupancy(
+        bookings,
+        resource,
+        calendar,
+        schedules.get(resource.id) ?? DEFAULT_RESOURCE_SCHEDULE,
+        now,
+        occupancy.windowDays,
+      );
+      return [resource.id, own.byResource[0]] as const;
+    }),
+  );
   const until = now.getTime() + RESOURCE_AGENDA_DAYS * MS_PER_DAY;
   const next = new Map<string, number>();
   const upcoming = new Map<string, number>();

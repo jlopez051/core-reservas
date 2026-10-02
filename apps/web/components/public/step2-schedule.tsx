@@ -7,6 +7,7 @@ import { stepHeadingClassName } from "@/components/public/portal-header";
 import { getPortalMood } from "@/components/public/moods/registry";
 import { TimeSlotGridSkeleton } from "@/components/public/time-slot-grid";
 import { diagnoseSlots } from "@/lib/business-hours";
+import { bookableHours } from "@/lib/public-resources";
 import { getBookingErrorCopy } from "@/lib/booking-error-copy";
 import { copy } from "@/lib/public-copy";
 import { getDayLabelParts } from "@/lib/public-format";
@@ -70,9 +71,13 @@ export function Step2Schedule({
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const selectedResource = resources?.find((r) => r.id === selectedResourceId) ?? null;
+  // Hito 21c: the grid and the day picker follow the chosen resource's own hours (the API sends them already
+  // intersected with the business hours); a resource without own hours uses the business hours as before.
+  const hours = bookableHours(tenant.businessHours, selectedResource);
   const diagnosis = useMemo(
-    () => diagnoseSlots(tenant.businessHours, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead),
-    [tenant, service, selectedDaysAhead],
+    () => diagnoseSlots(hours, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead),
+    [hours, service, tenant.timezone, selectedDaysAhead],
   );
   const dayParts = useMemo(
     () => getDayLabelParts(new Date(), tenant.timezone, selectedDaysAhead),
@@ -81,7 +86,7 @@ export function Step2Schedule({
   // Hito 20a: the explicit list of selectable days (same `0..MAX_ADVANCE_DAYS` window the native
   // `<input type="date">` of M6 had as `min`/`max`), laid out by the Mood's `DayPicker`. `null` only for an
   // invalid `tenant.timezone` (the grid is empty then anyway), so the picker is simply omitted.
-  const days = useMemo(() => getDayOptions(tenant.businessHours, tenant.timezone), [tenant.businessHours, tenant.timezone]);
+  const days = useMemo(() => getDayOptions(hours, tenant.timezone), [hours, tenant.timezone]);
   // H5 (`09h` §6): the day about to be booked may silently differ from "today" on the customer's OWN
   // device (near midnight, different zone) - computed once per render, not on a live tick (same
   // simplicity `dayParts` above already accepts: this component only ever mounts client-side, after a
@@ -98,7 +103,6 @@ export function Step2Schedule({
   }
 
   const { DayPicker, ResourcePicker, SlotPicker } = getPortalMood(tenant.mood);
-  const selectedResource = resources?.find((r) => r.id === selectedResourceId) ?? null;
   const resourcesReady = !loading && !loadFailed && resources !== null;
   const hasSlots = diagnosis.kind === "ok";
   const showResourceRow = resourcesReady && resources.length > 1 && hasSlots;

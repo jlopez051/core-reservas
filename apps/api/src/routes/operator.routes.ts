@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   createOperator,
+  getOperatorActivity,
   getOperatorById,
   listOperators,
   updateOperator,
@@ -29,6 +30,7 @@ operatorRouter.post(
   createOperator,
 );
 operatorRouter.get("/api/operators", authenticate, authorize("TENANT_ADMIN"), listOperators);
+operatorRouter.get("/api/operators/:id/activity", authenticate, authorize("TENANT_ADMIN"), getOperatorActivity);
 operatorRouter.get("/api/operators/:id", authenticate, authorize("TENANT_ADMIN"), getOperatorById);
 operatorRouter.patch(
   "/api/operators/:id",

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createAppColumnHelper, DataTable } from "@/components/ui/data-table";
@@ -7,6 +8,7 @@ import { RoleGate } from "@/components/auth/role-gate";
 import { useCan } from "@/hooks/use-can";
 import { apiGet, apiPatch, isApiRequestError } from "@/lib/api-client";
 import type { OperatorDto } from "@/types/operator";
+import type { ResourceDto } from "@/types/resource";
 import { OperatorFormDialog } from "./operator-form-dialog";
 
 /**
@@ -47,6 +49,11 @@ import { OperatorFormDialog } from "./operator-form-dialog";
  * active or not. So both the create/edit save handler AND the toggle
  * handler are always a plain upsert-by-id — never a row removal (contrast
  * with `/resources`/`/services`'s `handleDeactivate`).
+ *
+ * Hito 21c (unified staff list): each account shows its visible name and the
+ * resource it works as, and links to its sheet `/team/[id]`. Below, the
+ * "Personas sin cuenta" list shows `PERSON` resources no account is linked
+ * to (people who are booked but do not use the panel).
  */
 const columnHelper = createAppColumnHelper<OperatorDto>();
 
@@ -71,6 +78,7 @@ export default function TeamPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingOperator, setEditingOperator] = useState<OperatorDto | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [resources, setResources] = useState<ResourceDto[] | null>(null);
 
   // Same fetch-on-mount shape as `/resources`/`/services`/`/clients` (Hito 7
   // Tanda 1/2) — see those files' doc comments for why
@@ -87,8 +95,14 @@ export default function TeamPage() {
     let cancelled = false;
     async function load() {
       try {
-        const data = await apiGet<OperatorDto[]>("/api/operators");
-        if (!cancelled) setOperators(data);
+        const [data, resourceList] = await Promise.all([
+          apiGet<OperatorDto[]>("/api/operators"),
+          apiGet<ResourceDto[]>("/api/resources").catch(() => null),
+        ]);
+        if (!cancelled) {
+          setOperators(data);
+          setResources(resourceList);
+        }
       } catch {
         if (!cancelled) setLoadError("No se pudieron cargar los operadores.");
       } finally {
@@ -138,10 +152,43 @@ export default function TeamPage() {
     [upsertLocal],
   );
 
+  const resourceNames = useMemo(() => new Map((resources ?? []).map((r) => [r.id, r.name])), [resources]);
+  const peopleWithoutAccount = useMemo(() => {
+    const linked = new Set(operators.map((operator) => operator.resourceId).filter((id): id is string => id !== null));
+    return (resources ?? []).filter((resource) => resource.kind === "PERSON" && !linked.has(resource.id));
+  }, [operators, resources]);
+
   const columns = useMemo(
     () => [
-      columnHelper.accessor("email", { header: "Email" }),
+      columnHelper.accessor("email", {
+        header: "Nombre",
+        cell: ({ row }) => (
+          <div className="min-w-0">
+            <Link
+              href={`/team/${row.original.id}`}
+              className="font-medium text-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {row.original.displayName ?? row.original.email}
+            </Link>
+            {row.original.displayName && <p className="truncate text-xs text-ink-muted">{row.original.email}</p>}
+          </div>
+        ),
+      }),
       columnHelper.accessor("role", { header: "Rol", cell: (info) => ROLE_LABELS[info.getValue()] }),
+      columnHelper.accessor("resourceId", {
+        header: "Agenda",
+        cell: (info) => {
+          const resourceId = info.getValue();
+          const name = resourceId ? resourceNames.get(resourceId) : undefined;
+          return resourceId && name ? (
+            <Link href={`/resources/${resourceId}`} className="text-ink underline-offset-2 hover:underline">
+              {name}
+            </Link>
+          ) : (
+            <span className="text-ink-muted">—</span>
+          );
+        },
+      }),
       columnHelper.accessor("isActive", {
         header: "Estado",
         cell: (info) => (
@@ -178,7 +225,7 @@ export default function TeamPage() {
         ),
       }),
     ],
-    [openEditDialog, handleToggleActive, togglingId],
+    [openEditDialog, handleToggleActive, togglingId, resourceNames],
   );
 
   if (!isAdmin) {
@@ -203,8 +250,8 @@ export default function TeamPage() {
         <div>
           <h1 className="text-lg font-semibold text-ink">Equipo</h1>
           <p className="text-sm text-ink-muted">
-            Operadores con acceso al panel de tu negocio. &quot;Desactivar&quot; no borra el registro — puedes
-            volver a &quot;Activar&quot; cuando quieras.
+            Las cuentas con acceso al panel y la agenda con la que trabaja cada una. &quot;Desactivar&quot; no borra
+            el registro — puedes volver a &quot;Activar&quot; cuando quieras.
           </p>
         </div>
         <RoleGate allow={["TENANT_ADMIN"]}>
@@ -227,6 +274,29 @@ export default function TeamPage() {
         <p className="text-sm text-ink-muted">Cargando…</p>
       ) : (
         <DataTable columns={columns} data={operators} emptyMessage="Todavía no hay operadores." caption="Equipo" />
+      )}
+
+      {!isLoading && peopleWithoutAccount.length > 0 && (
+        <section aria-labelledby="people-without-account" className="space-y-2">
+          <h2 id="people-without-account" className="mood-heading text-base text-ink">
+            Personas sin cuenta
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Reciben reservas pero no entran al panel. Para darles acceso, crea un operador y vincúlalo desde su ficha.
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {peopleWithoutAccount.map((resource) => (
+              <li key={resource.id}>
+                <Link
+                  href={`/resources/${resource.id}`}
+                  className="inline-block rounded-full border border-border bg-card px-3 py-1 text-sm text-ink hover:bg-muted"
+                >
+                  {resource.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <OperatorFormDialog

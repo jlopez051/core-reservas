@@ -121,7 +121,7 @@ export function AboutSection({ about, layout }: { about: NonNullable<LandingConf
   );
 }
 
-export function TeamSection({ resources, layout }: { resources: PublicResourceDto[]; layout: LandingMoodLayout }) {
+export function TeamSection({ resources, layout }: { resources: Pick<PublicResourceDto, "id" | "name">[]; layout: LandingMoodLayout }) {
   return (
     <SectionShell id="team" title={copy("landing.team.title")} layout={layout}>
       <ul className="flex flex-wrap gap-3">

@@ -15,6 +15,43 @@ export interface ResourceDto {
   isActive: boolean;
   /** ISO 8601 string — `Date` serializes to this over JSON. */
   createdAt: string;
+  /** Hito 21c: a member of staff or a room/equipment. */
+  kind: ResourceKind;
+  /** Hito 21c: own weekly hours; `null` = the business hours. */
+  workingHours: WeeklyHoursDto | null;
+  /** Hito 21c: services it offers; `[]` = every service. */
+  serviceIds: string[];
+}
+
+// --- Hito 21c: availability of a resource --------------------------------------
+
+export type ResourceKind = "PERSON" | "SPACE";
+
+/** One day's window, `"HH:mm"` on the tenant's clock. */
+export interface WeeklyHoursWindow {
+  open: string;
+  close: string;
+}
+
+/** Same shape as `Tenant.businessHours`: a day absent or `null` is closed. */
+export type WeeklyHoursDto = Partial<Record<FinanceWeekday, WeeklyHoursWindow | null>>;
+
+/** `GET /api/resources/:id/time-off` element. */
+export interface ResourceTimeOffDto {
+  id: string;
+  tenantId: string;
+  resourceId: string;
+  startTime: string;
+  endTime: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+/** `POST /api/resources/:id/time-off` response. */
+export interface CreatedTimeOffDto {
+  timeOff: ResourceTimeOffDto;
+  /** Pending/confirmed bookings already inside the period (kept, not cancelled). */
+  overlappingBookingCount: number;
 }
 
 // --- Hito 21b: resource sheet (`GET /api/resources/:id/insights`) ------------
@@ -84,7 +121,17 @@ export interface ResourceInsightsDto {
   currencyCode: string;
   timeZone: string;
   generatedAt: string;
-  resource: { id: string; name: string; isActive: boolean; createdAt: string };
+  resource: {
+    id: string;
+    name: string;
+    isActive: boolean;
+    createdAt: string;
+    kind: ResourceKind;
+    workingHours: WeeklyHoursDto | null;
+    serviceIds: string[];
+  };
+  /** Hito 21c: time off ending in the future, earliest first. */
+  upcomingTimeOff: { id: string; startTime: string; endTime: string; reason: string | null }[];
   kpis: ResourceKpis;
   serviceMix: { windowDays: number; entries: ResourceServiceMixEntry[] };
   topCustomers: ResourceTopCustomer[];

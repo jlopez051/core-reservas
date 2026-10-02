@@ -120,3 +120,25 @@ export class BookingTooFarAheadError extends DomainError {
   readonly statusCode = 400;
   readonly code = "BOOKING_TOO_FAR_AHEAD";
 }
+
+/**
+ * Hito 21c: the resource cannot take a booking at that time, because it is
+ * outside the resource's own hours or inside one of its time-off periods.
+ * `409` like an overlap (the request is well formed; the resource's state
+ * blocks it), with its own code so the portal shows "hora no disponible"
+ * without revealing why. Thrown by `booking.service.ts#createBooking`, so it
+ * applies to the panel and the portal alike.
+ */
+export class ResourceUnavailableError extends DomainError {
+  readonly statusCode = 409;
+  readonly code = "RESOURCE_UNAVAILABLE";
+}
+
+/**
+ * Hito 21c: the resource does not offer the requested service
+ * (`ResourceService`). `409`, own code; panel and portal alike.
+ */
+export class ServiceNotOfferedError extends DomainError {
+  readonly statusCode = 409;
+  readonly code = "SERVICE_NOT_OFFERED";
+}

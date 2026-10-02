@@ -709,3 +709,17 @@ registra antes de `/:id` en `resource.routes.ts`. Reglas puras en `validation/re
 mismo directorio); la ocupación reutiliza `computeOccupancy` restringido a un recurso, así que coincide con Finanzas.
 `previousLocalDays` se exporta ahora desde `finance-insights.rules.ts`. Un recurso de otro tenant da `404` vía
 `resourceService.getResourceById`.
+
+## Disponibilidad por recurso (Hito 21c, `docs/hitos/21c_recursos_fase2.md`)
+
+- Reglas puras: `validation/resource-availability.rules.ts` (`resourceOffersService`, `effectiveWeeklyHours`,
+  `checkWithinResourceHours`, `findOverlappingTimeOff`, `validateTimeOff`, `timeOffMinutesWithin`, `isValidWorkingHours`).
+- Datos: `repositories/resource-availability.repository.ts` (`ResourceService`, `ResourceTimeOff`) y
+  `bookingRepository.findOverlappingTimeOff` (dentro de la transacción de reserva).
+- `createBooking`: servicio no ofrecido → `ServiceNotOfferedError` (409 `SERVICE_NOT_OFFERED`); fuera de
+  `workingHours` o en ausencia → `ResourceUnavailableError` (409 `RESOURCE_UNAVAILABLE`). Aplica a panel y portal.
+- Endpoints autenticados: `PATCH /api/resources/:id` (`kind`, `workingHours`, `serviceIds`),
+  `GET|POST /api/resources/:id/time-off`, `DELETE /api/resources/:id/time-off/:timeOffId`,
+  `PATCH /api/operators/:id` (`displayName`, `resourceId`), `GET /api/operators/:id/activity`.
+- `resource-insights.rules.ts`: `computeResourceKpis`, `computeResourceFreeSlots` y `computeResourceSummaries` reciben
+  el `ResourceSchedule` (horario propio + ausencias). Sin ausencias ni horario propio, las cifras son las de Finanzas.
