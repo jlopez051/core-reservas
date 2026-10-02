@@ -1,5 +1,8 @@
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { PendingStatusBadge } from "@/components/public/status-badge";
+import { FOCUS_OUTLINE } from "@/components/public/styles";
+import { cn } from "@/lib/utils";
 import { copy } from "@/lib/public-copy";
 import type { DayLabelParts } from "@/lib/public-format";
 import { dayLooksDifferentOnDevice } from "@/lib/public-advance";
@@ -22,6 +25,7 @@ export function Step4Confirmation({
   dayParts,
   phoneNumber,
   email,
+  manageHref,
 }: {
   tenant: PublicTenantDto;
   service: PublicServiceDto;
@@ -34,6 +38,8 @@ export function Step4Confirmation({
   phoneNumber: string;
   /** Present only if the customer filled the optional email. */
   email: string | null;
+  /** Hito 22a: path of the customer's booking link. A text link, not a CTA (step 4 keeps no primary action). */
+  manageHref: string;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -71,6 +77,14 @@ export function Step4Confirmation({
       {email ? <p className="mt-3 text-base text-ink">{copy("step4.emailLine", { email })}</p> : null}
 
       <p className="mt-3 text-sm text-ink-muted">{copy("step4.noAction")}</p>
+
+      <p className="mt-5 text-sm text-ink-muted">{copy("step4.manage.hint")}</p>
+      <Link
+        href={manageHref}
+        className={cn("mt-1 inline-block text-base font-semibold text-ink underline underline-offset-2", FOCUS_OUTLINE)}
+      >
+        {copy("step4.manage.link")}
+      </Link>
     </section>
   );
 }

@@ -13,6 +13,7 @@ import { MOOD_LABELS, MOOD_VALUES, parseMood, type Mood } from "@/lib/mood";
 import { allMoodFontsClassName } from "@/app/fonts/mood-fonts";
 import { useSession } from "@/lib/session-context";
 import type { TenantBrandingDto } from "@/types/tenant";
+import { LegalSettingsSection } from "./legal-section";
 
 /**
  * `/settings` (Hito 7, Tanda 3, Fase 6 frontend — "Ajustes de Negocio").
@@ -451,6 +452,8 @@ export default function SettingsPage() {
           )}
         </form>
       )}
+
+      {isAdmin && !isLoading && !loadError ? <LegalSettingsSection tenantId={tenantId} slug={tenant?.slug ?? null} /> : null}
     </div>
   );
 }

@@ -6,7 +6,9 @@ import { stepHeadingClassName } from "@/components/public/portal-header";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { cn } from "@/lib/utils";
 import { isValidEmailFormat } from "@/lib/email-format";
+import Link from "next/link";
 import { copy } from "@/lib/public-copy";
+import { getPrivacyController, privacyHref } from "@/lib/privacy-policy";
 import type { BookingErrorCopy } from "@/lib/booking-error-copy";
 import type { PublicTenantDto } from "@/types/public";
 
@@ -182,6 +184,17 @@ export function Step3Contact({
 
         <p className="text-[13px] text-ink-muted">{copy("step3.noAccount", { tenantName })}</p>
         <p className="-mt-2 text-[13px] text-ink-muted">{copy("step3.privacy", { tenantName })}</p>
+        {/* Hito 22a: first layer of the RGPD art. 13 notice; the full text is one tap away. */}
+        <p className="-mt-2 text-[13px] text-ink-muted">
+          {copy("step3.privacy.basic", { controller: getPrivacyController(tenant).name })}{" "}
+          <Link
+            href={privacyHref(tenant.slug)}
+            target="_blank"
+            className={cn("font-medium text-ink underline underline-offset-2", FOCUS_OUTLINE)}
+          >
+            {copy("privacy.link")}
+          </Link>
+        </p>
 
         <HoneypotField value={website} onChange={(next) => onChangeValues({ ...values, website: next })} />
 

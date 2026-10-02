@@ -99,6 +99,7 @@ export const CRM_COMMUNICATION_KIND_LABELS: Record<CrmCommunicationKind, string>
   BOOKING_CONFIRMED: "Reserva confirmada",
   BOOKING_REJECTED: "Solicitud rechazada",
   BOOKING_CANCELLED_AFTER_CONFIRMED: "Reserva cancelada",
+  BOOKING_CANCELLED_BY_CUSTOMER: "Cancelación del cliente",
 };
 
 export const CRM_COMMUNICATION_STATUS_LABELS: Record<CrmCommunicationStatus, string> = {

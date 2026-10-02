@@ -3,11 +3,13 @@ import {
   createTenant,
   getTenantById,
   getTenantLanding,
+  getTenantLegal,
   listTenants,
   softDeleteTenant,
   updateTenant,
   updateTenantBranding,
   updateTenantLanding,
+  updateTenantLegal,
 } from "../controllers/tenant.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
@@ -15,6 +17,7 @@ import { platformAuth } from "../middleware/platform-auth";
 import { validateBody } from "../middleware/validate";
 import { createTenantSchema, updateTenantBrandingSchema, updateTenantSchema } from "../schemas/tenant.schema";
 import { landingConfigSchema } from "../schemas/landing.schema";
+import { tenantLegalSchema } from "../schemas/legal.schema";
 
 /**
  * `/api/tenants` — Tenant CRUD (Hito 2), auth added in Hito 5 (see root
@@ -66,5 +69,15 @@ tenantRouter.patch(
   authorize("TENANT_ADMIN"),
   validateBody(landingConfigSchema),
   updateTenantLanding,
+);
+// Hito 22a — legal identity for the portal's data-protection notice. Same access
+// rule as the landing editor; the public side is `legal` in the public tenant DTO.
+tenantRouter.get("/api/tenants/:id/legal", authenticate, authorize("TENANT_ADMIN"), getTenantLegal);
+tenantRouter.patch(
+  "/api/tenants/:id/legal",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(tenantLegalSchema),
+  updateTenantLegal,
 );
 tenantRouter.delete("/api/tenants/:id", platformAuth, softDeleteTenant);

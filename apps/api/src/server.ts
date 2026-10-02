@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import {
   assertProductionJwtSecret,
   assertProductionPlatformApiKey,
+  assertProductionBookingLinkSecret,
   isProduction,
   parseTrustProxy,
   SecurityConfigError,
@@ -20,7 +21,7 @@ const PORT = Number(process.env.PORT ?? 4000);
 // uncovered (see apps/api/CLAUDE.md). `middleware/platform-auth.ts`'s header
 // comparison itself is unchanged — this only refuses to boot with a
 // missing/short/example key.
-for (const assertGuard of [assertProductionJwtSecret, assertProductionPlatformApiKey]) {
+for (const assertGuard of [assertProductionJwtSecret, assertProductionPlatformApiKey, assertProductionBookingLinkSecret]) {
   try {
     assertGuard(process.env);
   } catch (error) {

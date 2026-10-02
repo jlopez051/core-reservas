@@ -29,6 +29,7 @@ const tenant: PublicTenantDto = {
   businessHours: { mon: { open: "09:00", close: "18:00" }, sun: null },
   mood: "editorial",
   landing: null,
+  legal: { legalName: null, taxId: null, address: null, contactEmail: null },
 };
 
 test("bookingHref encodes the slug and the optional service id", () => {

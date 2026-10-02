@@ -307,6 +307,8 @@ enum CommunicationKind {
   BOOKING_CONFIRMED
   BOOKING_REJECTED
   BOOKING_CANCELLED_AFTER_CONFIRMED
+  /// Hito 22a: receipt sent to the customer who cancelled from their booking link.
+  BOOKING_CANCELLED_BY_CUSTOMER
 }
 
 enum CommunicationStatus {

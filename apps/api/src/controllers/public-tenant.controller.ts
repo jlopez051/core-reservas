@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
-import type { ApiSuccessResponse, LandingConfig } from "@core-reservas/types";
+import type { ApiSuccessResponse, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 import { readLandingConfig } from "../schemas/landing.schema";
+import { readLegalInfo } from "../schemas/legal.schema";
 import { resolveMoodFromConfigJson, type Mood } from "../validation/tenant.rules";
 
 /**
@@ -44,6 +45,8 @@ export interface PublicTenantDto {
   /** Hito 20a: ONLY the validated Mood is derived from `configJson`; `configJson` itself stays private. */
   mood: Mood;
   landing: LandingConfig | null;
+  /** Hito 22a: the business's legal identity for the data-protection notice (public data by nature). */
+  legal: TenantLegalInfo;
 }
 
 /**
@@ -69,6 +72,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     businessHours: tenant.businessHours,
     mood: resolveMoodFromConfigJson(tenant.configJson),
     landing: readPublishedLanding(tenant.configJson),
+    legal: readLegalInfo(tenant.configJson),
   };
 
   res.status(200).json({ success: true, data: dto });

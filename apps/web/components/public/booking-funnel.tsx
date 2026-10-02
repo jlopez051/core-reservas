@@ -7,6 +7,7 @@ import { Step1Service } from "@/components/public/step1-service";
 import { Step2Schedule } from "@/components/public/step2-schedule";
 import { Step3Contact } from "@/components/public/step3-contact";
 import { Step4Confirmation } from "@/components/public/step4-confirmation";
+import { bookingManagePath } from "@/lib/booking-manage";
 import { useBookingFunnel } from "@/hooks/use-booking-funnel";
 import { usePublicTenant } from "@/lib/public-tenant-context";
 import { isFunnelView } from "@/lib/public-funnel";
@@ -117,6 +118,7 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
           dayParts={selectedDayParts}
           phoneNumber={submitted.phoneNumber}
           email={submitted.email}
+          manageHref={bookingManagePath(tenant.slug, submitted.manageToken)}
         />
       ) : null}
     </>

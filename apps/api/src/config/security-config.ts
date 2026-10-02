@@ -321,3 +321,52 @@ export function assertProductionPlatformApiKey(env: Record<string, string | unde
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// BOOKING_LINK_SECRET guard (Hito 22a, gate 4.3 approved by the founder on
+// 2026-10-02): signs the customer's "view / cancel my booking" links
+// (`utils/booking-link-token.ts`). Same production policy as `JWT_SECRET`.
+// ---------------------------------------------------------------------------
+
+/** Used only outside production when `BOOKING_LINK_SECRET` is unset, so local
+ * development works out of the box. Production refuses to start with it. */
+export const DEV_BOOKING_LINK_SECRET = "dev-local-booking-link-secret";
+
+const BOOKING_LINK_REJECTION_MESSAGE: Record<JwtSecretRejection, string> = {
+  MISSING: "BOOKING_LINK_SECRET is not set.",
+  TOO_SHORT: `BOOKING_LINK_SECRET is shorter than ${MIN_PRODUCTION_JWT_SECRET_LENGTH} characters.`,
+  KNOWN_EXAMPLE: "BOOKING_LINK_SECRET is a known example/placeholder value.",
+  LOW_ENTROPY: "BOOKING_LINK_SECRET has too little variety (repeated characters).",
+};
+
+/**
+ * Startup guard: in `NODE_ENV=production` throws {@link SecurityConfigError}
+ * unless `BOOKING_LINK_SECRET` passes the same policy as `JWT_SECRET`
+ * ({@link assessJwtSecret}). No-op in any other environment.
+ *
+ * @throws {@link SecurityConfigError} carrying the reason, never the secret.
+ */
+export function assertProductionBookingLinkSecret(env: Record<string, string | undefined>): void {
+  if (!isProduction(env)) {
+    return;
+  }
+  const assessment = assessJwtSecret(env.BOOKING_LINK_SECRET);
+  if (!assessment.ok) {
+    throw new SecurityConfigError(
+      `${BOOKING_LINK_REJECTION_MESSAGE[assessment.reason]} Refusing to start in production. ` +
+        "Generate one with: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"",
+    );
+  }
+}
+
+/**
+ * The secret that signs booking links: `BOOKING_LINK_SECRET`, or
+ * {@link DEV_BOOKING_LINK_SECRET} outside production when it is unset.
+ *
+ * @throws {@link SecurityConfigError} in production with a weak or missing secret.
+ */
+export function resolveBookingLinkSecret(env: Record<string, string | undefined>): string {
+  assertProductionBookingLinkSecret(env);
+  const secret = env.BOOKING_LINK_SECRET;
+  return secret !== undefined && secret.trim().length > 0 ? secret : DEV_BOOKING_LINK_SECRET;
+}

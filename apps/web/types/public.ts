@@ -6,7 +6,7 @@ import type { Mood } from "@/lib/mood";
  * `apps/api/src/controllers/public-tenant.controller.ts#PublicTenantDto`,
  * `public-resource.controller.ts#PublicResourceDto`,
  * `public-service.controller.ts#PublicServiceDto`, and
- * `apps/api/src/services/public-booking.service.ts#PublicBookingResult`.
+ * `@core-reservas/types#PublicBookingResult`.
  *
  * Deliberately NOT importing `@prisma/client` types into `apps/web` — same
  * "hand-picked, not 1:1" convention as `types/tenant.ts`/
@@ -15,9 +15,9 @@ import type { Mood } from "@/lib/mood";
  * import from a dashboard-only `types/*.ts` file or vice versa.
  */
 
-import type { LandingConfig } from "@core-reservas/types";
+import type { LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 
-export type { LandingConfig, LandingSectionId } from "@core-reservas/types";
+export type { LandingConfig, LandingSectionId, TenantLegalInfo } from "@core-reservas/types";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
@@ -62,6 +62,8 @@ export interface PublicTenantDto {
   mood: Mood;
   /** Hito 20d: the PUBLISHED landing page, or `null` (never set up, or unpublished draft). */
   landing: LandingConfig | null;
+  /** Hito 22a: the business's legal identity for the data-protection notice (fields may be `null`). */
+  legal: TenantLegalInfo;
 }
 
 /** `GET /api/public/tenants/:slug/resources` element shape. */
@@ -85,13 +87,9 @@ export interface PublicServiceDto {
   price: string;
 }
 
-/** `POST /api/public/tenants/:slug/bookings` success response shape —
- * deliberately ONLY `{status}`, see `public-booking.controller.ts`'s doc
- * comment for why (byte-for-byte indistinguishable from the honeypot's
- * fake success). */
-export interface PublicBookingResult {
-  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
-}
+/** `POST /api/public/tenants/:slug/bookings` success response (`{status, manageToken}`, Hito 22a) and
+ * `GET /api/public/bookings/:token` (the customer's booking link): shared with `apps/api`. */
+export type { ManagedBookingDto, PublicBookingResult } from "@core-reservas/types";
 
 /** Request body shape for `POST /api/public/tenants/:slug/bookings`,
  * mirroring `apps/api/src/schemas/public-booking.schema.ts#createPublicBookingSchema`

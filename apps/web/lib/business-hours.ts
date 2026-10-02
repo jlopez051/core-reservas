@@ -258,5 +258,13 @@ export function slotToIsoStartTime(slot: string, timeZone: string, now: Date = n
   return zonedWallTimeToInstant(target.year, target.month, target.day, parseHHmm(slot), timeZone).toISOString();
 }
 
+/**
+ * Hito 22a. The TARGET day (`daysAhead` tenant-calendar days from `now`) as `YYYY-MM-DD` on the tenant's clock:
+ * the `date` the availability endpoint expects. Same day arithmetic as the slot grid.
+ */
+export function targetDateString(now: Date, timeZone: string, daysAhead: number): string {
+  return formatCalendarDate(resolveTargetDate(now, timeZone, daysAhead));
+}
+
 /** Re-exported for callers that need the raw weekday order (e.g. tests). */
 export { WEEKDAYS };

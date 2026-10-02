@@ -125,6 +125,8 @@ export default function LandingEditorPage() {
             businessHours: parseBusinessHours(tenant.businessHours),
             mood: parseMood(tenant.configJson),
             landing: null,
+            // The preview only needs the footer link, not the legal data itself.
+            legal: { legalName: null, taxId: null, address: null, contactEmail: null },
           }
         : null,
     [tenant],

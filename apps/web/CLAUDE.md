@@ -840,3 +840,34 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   del negocio), `lib/public-resources.ts` (portal: recursos por servicio y su horario).
 - Portal: el embudo solo ofrece recursos que prestan el servicio; la rejilla usa `resource.workingHours ?? businessHours`.
   `RESOURCE_UNAVAILABLE` vuelve al paso 2; `SERVICE_NOT_OFFERED` recarga los recursos y vuelve al paso 2.
+
+## Aviso de privacidad del portal (Hito 22a, `docs/hitos/22a_sellado_mvp_propuesta.md` §1)
+
+- Primera capa (RGPD art. 13) en el paso 3 (`step3.privacy.basic` + enlace) y página completa `/{slug}/privacidad`
+  (Server Component, `noindex`). Enlace también en el pie de la landing.
+- Texto en `lib/privacy-policy.ts` (`getPrivacyController`, `buildPrivacySections`, con tests): PLANTILLA PENDIENTE DE
+  REVISIÓN LEGAL. El negocio es el responsable; la plataforma nunca se nombra (marca blanca). Datos: `PublicTenantDto.legal`
+  (`Tenant.configJson.legal`); si faltan, nombre comercial y contacto de la landing publicada.
+- Edición: tarjeta "Datos legales" de `/settings` (`settings/legal-section.tsx`, solo admin, `GET`/`PATCH /api/tenants/:id/legal`).
+- Copy nuevo en `UNSIGNED_COPY_KEYS` (sin firma de Marketing ni revisión legal). `{{controller}}` va a mitad de frase:
+  una razón social suele acabar en "S.L.".
+
+## Enlace para ver y cancelar la reserva (Hito 22a)
+
+- Paso 4 enseña "Ver o cancelar tu solicitud" (`manageToken` de la respuesta de creación, `lib/booking-manage.ts#bookingManagePath`).
+  Es un enlace de texto, no un CTA: el paso 4 sigue sin acción principal. Sin email, es la única forma de volver.
+- Página `app/(public)/[slug]/reserva/[token]/page.tsx` (Server Component, `noindex`, `referrer: no-referrer` para que
+  el token no viaje en `Referer`). Lee `lib/public-api.ts#getManagedBooking`; si falla o el `tenant.slug` del DTO no es el
+  de la URL, muestra "Este enlace no funciona" (nunca revela otro negocio).
+- `components/public/manage-booking-panel.tsx` (cliente): estado con colores fijos de estado, cancelación en dos pasos
+  sin modal, plazo en la zona del negocio (`getManagedWhenParts`), y pasado el plazo el teléfono de la landing (`telHref`).
+- Copy nuevo (`step4.manage.*`, `manage.*`) en `UNSIGNED_COPY_KEYS`.
+
+## Disponibilidad real en el paso 2 (Hito 22a, B6)
+
+- `hooks/use-resource-availability.ts` pide los intervalos ocupados del recurso y día elegidos
+  (`lib/business-hours.ts#targetDateString`); resultados por clave, sin `setState` síncrono en el efecto.
+- `components/public/step2-schedule.tsx`: esqueleto mientras carga, `lib/slot-availability.ts#removeBusySlots` quita las
+  horas solapadas (misma comparación estricta que el servidor) y, si no queda ninguna, `step2.empty.full.*`. Si la
+  petición falla, la rejilla vuelve a la de horario. La fila de recursos depende del horario, no de las horas libres, para
+  poder cambiar de recurso cuando uno está lleno.

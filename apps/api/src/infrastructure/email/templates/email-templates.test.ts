@@ -4,6 +4,8 @@ import { formatBookingStartTime, toSingleLineText } from "../format-email";
 import { renderBookingCancelledEmail } from "./booking-cancelled.template";
 import { renderBookingCancelledAfterConfirmedEmail } from "./booking-cancelled-after-confirmed.template";
 import { renderBookingConfirmedEmail } from "./booking-confirmed.template";
+import { renderBookingCancelledByCustomerEmail } from "./booking-cancelled-by-customer.template";
+import { renderCustomerCancellationReceiptEmail } from "./customer-cancellation-receipt.template";
 import { renderNewBookingPendingEmail } from "./new-booking-pending.template";
 
 /** 2026-09-18 08:30:00 UTC = 10:30 in Europe/Madrid (CEST, UTC+2). */
@@ -69,6 +71,13 @@ describe("booking-confirmed (customer email)", () => {
     assert.ok(html.includes("Recuerda: se paga en el negocio, no aquí."));
     assert.ok(html.includes("Sala 1"));
     assert.ok(!renderBookingConfirmedEmail(customerData).html.includes(">Con<"));
+  });
+
+  it("shows the manage link only when given, escaped (Hito 22a)", () => {
+    assert.ok(!html.includes("Consulta o cancela"));
+    const out = renderBookingConfirmedEmail({ ...customerData, manageUrl: "https://x.test/s/reserva/a.1.b?q=1&r=2" });
+    assert.ok(out.html.includes('href="https://x.test/s/reserva/a.1.b?q=1&amp;r=2"'));
+    assert.ok(out.html.includes("Consulta o cancela tu reserva"));
   });
 
   it("escapes HTML in the tenant name (body, title, footer) and keeps the subject single-line", () => {
@@ -173,5 +182,44 @@ describe("new-booking-pending (Operator email)", () => {
     assert.match(html, /18 de septiembre de 2026 a las 10:30/);
     assert.ok(!html.includes("Europe/Madrid"));
     assert.ok(!html.includes("<i>P</i>"));
+  });
+});
+
+describe("booking-cancelled-by-customer (Operator email, Hito 22a)", () => {
+  it("names the service in the subject, keeps the platform brand and the readable date", () => {
+    const { subject, html } = renderBookingCancelledByCustomerEmail({ ...customerData, platformName: "Acme Reservas" });
+    assert.ok(subject.includes("Servicio de prueba"));
+    assert.ok(html.includes("Acme Reservas"));
+    assert.match(html, /18 de septiembre de 2026 a las 10:30/);
+    assert.ok(!IANA_LIKE.test(html));
+  });
+
+  it("escapes the customer name", () => {
+    const { html } = renderBookingCancelledByCustomerEmail({ ...customerData, customerName: "<b>X</b>", platformName: "P" });
+    assert.ok(!html.includes("<b>X</b>"));
+  });
+});
+
+describe("customer-cancellation-receipt (customer email, Hito 22a)", () => {
+  const { subject, html } = renderCustomerCancellationReceiptEmail({ ...customerData, portalUrl: "https://x.test/s/reservar?a=1&b=2" });
+
+  it("carries the tenant name, never the platform brand or an IANA id", () => {
+    assert.equal(subject, `Has cancelado tu reserva en ${TENANT}`);
+    assert.ok(html.includes(`Este es un aviso automático de ${TENANT}.`));
+    assert.ok(!html.includes("Core Reservas"));
+    assert.ok(!IANA_LIKE.test(html));
+  });
+
+  it("shows the readable date, says the business knows and never claims 'confirmado'", () => {
+    assert.match(html, /18 de septiembre de 2026 a las 10:30/);
+    assert.ok(html.includes("ya está avisado"));
+    assert.ok(!/confirmad/i.test(html));
+    assert.ok(html.includes('href="https://x.test/s/reservar?a=1&amp;b=2"'));
+  });
+
+  it("escapes the tenant name and keeps the subject single-line", () => {
+    const out = renderCustomerCancellationReceiptEmail({ ...customerData, tenantName: "<i>x</i>\r\nBcc: y", portalUrl: "https://x.test" });
+    assert.ok(!out.html.includes("<i>x</i>"));
+    assert.ok(!/[\r\n]/.test(out.subject));
   });
 });

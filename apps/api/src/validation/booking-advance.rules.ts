@@ -47,6 +47,22 @@ function localDayNumber(instant: Date, timeZone: string): number {
 }
 
 /**
+ * Today's local calendar date on `timeZone` as a day count since the epoch
+ * (Hito 22a, public availability). Unknown zone: `UTC`, same fallback as
+ * {@link daysAheadInTimeZone}.
+ */
+export function localDayNumberIn(instant: Date, timeZone: string): number {
+  try {
+    return localDayNumber(instant, timeZone);
+  } catch (error) {
+    if (!(error instanceof RangeError)) {
+      throw error;
+    }
+    return localDayNumber(instant, "UTC");
+  }
+}
+
+/**
  * Whole local calendar days from `now` to `start`, both read on `timeZone`.
  * An unknown zone falls back to `UTC` (the opening-hours rule, which runs
  * next, rejects an unusable zone anyway; this rule must not throw).

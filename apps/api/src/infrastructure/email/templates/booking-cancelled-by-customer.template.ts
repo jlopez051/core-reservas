@@ -1,0 +1,106 @@
+/**
+ * HTML template for the "booking cancelled by the customer" email (Hito 22a).
+ * Sent to every active `TENANT_ADMIN` when a customer cancels from their
+ * booking link. Same layout and platform branding as
+ * `new-booking-pending.template.ts` (the operator knows the platform).
+ * Copy: Developers' working text, not signed off by Marketing.
+ */
+
+import { escapeHtml, formatBookingStartTime, toSingleLineText } from "../format-email";
+
+/** Same fields as the new-booking-pending email: the operator needs to know which slot just freed up. */
+export interface BookingCancelledByCustomerEmailData {
+  /** `Tenant.name` — shown in the header so an admin with access to more
+   * than one tenant's inbox can tell them apart at a glance. Not a themed/
+   * branded element (no logo, no `Tenant.primaryColor`/`secondaryColor`),
+   * see class-level doc comment. */
+  tenantName: string;
+  /** `Service.name`. */
+  serviceName: string;
+  /** `Booking.contactName ?? User.name` (the end customer who cancelled). */
+  customerName: string;
+  /** `Booking.startTime`, rendered in `tenant.timezone` — see
+   * {@link formatBookingStartTime}. */
+  startTime: Date;
+  /** `Tenant.timezone` (IANA name, e.g. `"Europe/Madrid"`); used to format the time, never shown. */
+  timezone: string;
+  /** The platform's name for header/footer (`email-identity.ts#resolvePlatformName`,
+   * override `PLATFORM_NAME`). This email goes to the `Operator`, who knows the
+   * platform, so it keeps the platform brand (Hito 12, M3). */
+  platformName: string;
+}
+
+export interface RenderedEmail {
+  subject: string;
+  html: string;
+}
+
+/**
+ * Renders the subject + HTML body for the cancelled-by-customer notification.
+ *
+ * @param data - see {@link BookingCancelledByCustomerEmailData}.
+ * @returns `subject` (plain text) and `html` (full HTML document, ready to
+ * pass as `resend.emails.send({ html, ... })`).
+ */
+export function renderBookingCancelledByCustomerEmail(data: BookingCancelledByCustomerEmailData): RenderedEmail {
+  const formattedStartTime = escapeHtml(formatBookingStartTime(data.startTime, data.timezone));
+  const platformName = escapeHtml(data.platformName);
+  const serviceName = escapeHtml(data.serviceName);
+  const customerName = escapeHtml(data.customerName);
+  const tenantName = escapeHtml(data.tenantName);
+
+  const subject = `Reserva cancelada por el cliente — ${toSingleLineText(data.serviceName)}`;
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f4f5f7; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7; padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; background-color:#ffffff; border-radius:8px; overflow:hidden; border:1px solid #e5e7eb;">
+            <tr>
+              <td style="background-color:#111827; padding:20px 32px;">
+                <span style="color:#ffffff; font-size:16px; font-weight:600; letter-spacing:0.2px;">${platformName}</span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px;">
+                <p style="margin:0 0 4px 0; color:#6b7280; font-size:13px; text-transform:uppercase; letter-spacing:0.5px;">${tenantName}</p>
+                <h1 style="margin:0 0 16px 0; color:#111827; font-size:20px; font-weight:700;">Reserva cancelada por el cliente</h1>
+                <p style="margin:0 0 24px 0; color:#374151; font-size:14px; line-height:1.6;">
+                  El cliente ha cancelado esta reserva desde el enlace de su solicitud. El horario
+                  vuelve a quedar libre; no tienes que hacer nada en tu panel.
+                </p>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-radius:6px; overflow:hidden;">
+                  <tr>
+                    <td style="padding:14px 16px; background-color:#f9fafb; border-bottom:1px solid #e5e7eb; color:#6b7280; font-size:12px; text-transform:uppercase; letter-spacing:0.4px; width:110px;">Servicio</td>
+                    <td style="padding:14px 16px; background-color:#f9fafb; border-bottom:1px solid #e5e7eb; color:#111827; font-size:14px; font-weight:600;">${serviceName}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:14px 16px; border-bottom:1px solid #e5e7eb; color:#6b7280; font-size:12px; text-transform:uppercase; letter-spacing:0.4px;">Hora</td>
+                    <td style="padding:14px 16px; border-bottom:1px solid #e5e7eb; color:#111827; font-size:14px; font-weight:600;">${formattedStartTime}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:14px 16px; color:#6b7280; font-size:12px; text-transform:uppercase; letter-spacing:0.4px;">Cliente</td>
+                    <td style="padding:14px 16px; color:#111827; font-size:14px; font-weight:600;">${customerName}</td>
+                  </tr>
+                </table>
+                <p style="margin:24px 0 0 0; color:#9ca3af; font-size:12px; line-height:1.6;">
+                  Este es un aviso automático de ${platformName}. No respondas a este email.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html };
+}

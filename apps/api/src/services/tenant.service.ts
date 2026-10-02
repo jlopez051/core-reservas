@@ -10,8 +10,9 @@ import {
   isValidMood,
 } from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
-import type { LandingConfig } from "@core-reservas/types";
+import type { LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 import { readLandingConfig } from "../schemas/landing.schema";
+import { readLegalInfo } from "../schemas/legal.schema";
 import { isValidLandingSections } from "../validation/landing.rules";
 
 /**
@@ -193,16 +194,43 @@ export const tenantService = {
     });
     return readLandingConfig(updated.configJson);
   },
+
+  /**
+   * Hito 22a — the business's legal identity (`Tenant.configJson.legal`), used
+   * by the portal's data-protection notice. Missing or invalid -> all `null`.
+   */
+  async getLegal(id: string): Promise<TenantLegalInfo> {
+    const tenant = await tenantRepository.findById(id);
+    if (!tenant) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    return readLegalInfo(tenant.configJson);
+  },
+
+  /**
+   * Hito 22a — replaces `Tenant.configJson.legal` with `input` (validated by
+   * `tenantLegalSchema` at the HTTP boundary). Other `configJson` keys survive.
+   */
+  async updateLegal(id: string, input: TenantLegalInfo): Promise<TenantLegalInfo> {
+    const current = await tenantRepository.findById(id);
+    if (!current) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    const updated = await tenantRepository.update(id, {
+      configJson: mergeIntoConfigJson(current.configJson, "legal", { ...input }),
+    });
+    return readLegalInfo(updated.configJson);
+  },
 };
 
 /** Narrows `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted) to
- * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d) can be
+ * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d; `legal`, Hito 22a) can be
  * spread into a COPY without clobbering any other key. A non-object `configJson` (should never happen — the column
  * defaults to `"{}"` — but Prisma's type doesn't guarantee it) is treated
  * as empty rather than thrown away silently in a confusing way. */
 function mergeIntoConfigJson(
   configJson: Prisma.JsonValue | null,
-  key: "mood" | "landing",
+  key: "mood" | "landing" | "legal",
   value: Prisma.InputJsonValue,
 ): Prisma.InputJsonValue {
   const currentObject =

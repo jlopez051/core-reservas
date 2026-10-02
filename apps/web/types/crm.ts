@@ -184,7 +184,12 @@ export interface CrmCustomerInsights {
   };
 }
 
-export type CrmCommunicationKind = "BOOKING_CONFIRMED" | "BOOKING_REJECTED" | "BOOKING_CANCELLED_AFTER_CONFIRMED";
+export type CrmCommunicationKind =
+  | "BOOKING_CONFIRMED"
+  | "BOOKING_REJECTED"
+  | "BOOKING_CANCELLED_AFTER_CONFIRMED"
+  /** Hito 22a: receipt to the customer who cancelled from their booking link. */
+  | "BOOKING_CANCELLED_BY_CUSTOMER";
 export type CrmCommunicationStatus = "SENT" | "FAILED" | "SKIPPED_NO_EMAIL";
 
 /** One customer-facing email attempt (Hito 20f, A2). */

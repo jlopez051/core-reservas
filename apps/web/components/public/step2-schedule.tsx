@@ -6,7 +6,10 @@ import { LoadError } from "@/components/public/load-error";
 import { stepHeadingClassName } from "@/components/public/portal-header";
 import { getPortalMood } from "@/components/public/moods/registry";
 import { TimeSlotGridSkeleton } from "@/components/public/time-slot-grid";
-import { diagnoseSlots } from "@/lib/business-hours";
+import { diagnoseSlots, targetDateString } from "@/lib/business-hours";
+import { removeBusySlots } from "@/lib/slot-availability";
+import { isValidTimeZone } from "@/lib/zoned-time";
+import { useResourceAvailability } from "@/hooks/use-resource-availability";
 import { bookableHours } from "@/lib/public-resources";
 import { getBookingErrorCopy } from "@/lib/booking-error-copy";
 import { copy } from "@/lib/public-copy";
@@ -79,6 +82,21 @@ export function Step2Schedule({
     () => diagnoseSlots(hours, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead),
     [hours, service, tenant.timezone, selectedDaysAhead],
   );
+  // Hito 22a (B6): what is already taken for this resource on this day. While it loads the grid shows its
+  // skeleton; if it fails the grid falls back to the bookable hours (the API still answers 409 for a taken slot).
+  const targetDate = useMemo(
+    () => (isValidTimeZone(tenant.timezone) ? targetDateString(new Date(), tenant.timezone, selectedDaysAhead) : null),
+    [tenant.timezone, selectedDaysAhead],
+  );
+  const availability = useResourceAvailability(tenant.slug, selectedResource?.id ?? null, targetDate);
+  const freeSlots = useMemo(() => {
+    if (diagnosis.kind !== "ok") {
+      return [];
+    }
+    return availability.status === "ready"
+      ? removeBusySlots(diagnosis.slots, availability.busy, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead)
+      : diagnosis.slots;
+  }, [diagnosis, availability, service.durationMin, tenant.timezone, selectedDaysAhead]);
   const dayParts = useMemo(
     () => getDayLabelParts(new Date(), tenant.timezone, selectedDaysAhead),
     [tenant.timezone, selectedDaysAhead],
@@ -104,8 +122,10 @@ export function Step2Schedule({
 
   const { DayPicker, ResourcePicker, SlotPicker } = getPortalMood(tenant.mood);
   const resourcesReady = !loading && !loadFailed && resources !== null;
-  const hasSlots = diagnosis.kind === "ok";
-  const showResourceRow = resourcesReady && resources.length > 1 && hasSlots;
+  const hasSlots = diagnosis.kind === "ok" && freeSlots.length > 0;
+  // The resource row depends on the bookable hours, not on free slots: a full resource must still let the
+  // customer switch to another one.
+  const showResourceRow = resourcesReady && resources.length > 1 && diagnosis.kind === "ok";
   const isToday = selectedDaysAhead === 0;
 
   let body;
@@ -147,10 +167,14 @@ export function Step2Schedule({
         }
       />
     );
+  } else if (availability.status === "loading") {
+    body = <TimeSlotGridSkeleton />;
+  } else if (freeSlots.length === 0) {
+    body = <EmptyState title={copy("step2.empty.full.title")} body={copy("step2.empty.full.body")} />;
   } else {
     body = (
       <SlotPicker
-        slots={diagnosis.slots}
+        slots={freeSlots}
         selected={selectedSlot}
         onSelect={onSelectSlot}
         resourceNameForLabel={resources.length > 1 ? (selectedResource?.name ?? null) : null}

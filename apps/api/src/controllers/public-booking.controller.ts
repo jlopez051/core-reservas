@@ -12,8 +12,9 @@ import type { CreatePublicBookingInput } from "../schemas/public-booking.schema"
  * `createPublicBookingSchema` (see `routes/public-booking.routes.ts`)
  * before this handler runs.
  *
- * The response body is deliberately `{status: "PENDING"}` and NOTHING
- * else — no internal `Booking.id`, no `resourceId`/`serviceId` echo. This
+ * The response body is deliberately `{status: "PENDING", manageToken}` and
+ * NOTHING else (Hito 22a added the signed token of the customer's booking
+ * link) — no `resourceId`/`serviceId` echo. This
  * is required so a genuine success is byte-for-byte indistinguishable from
  * the honeypot's fake success (appsec finding, see
  * `services/public-booking.service.ts`'s class-level doc comment):

@@ -21,6 +21,8 @@
  */
 export interface TenantBrandingDto {
   id: string;
+  /** Hito 22a: read to link the public privacy notice from `/settings`. */
+  slug: string;
   name: string;
   logoUrl: string | null;
   /** External cover image URL for the tenant's public portal. Same nullable,

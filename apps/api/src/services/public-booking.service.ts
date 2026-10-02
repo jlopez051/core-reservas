@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { BookingStatus, type Tenant, type User } from "@prisma/client";
+import type { PublicBookingResult } from "@core-reservas/types";
 import { bookingService } from "./booking.service";
 import { bookingRepository } from "../repositories/booking.repository";
 import { userRepository, type UserCreateData } from "../repositories/user.repository";
@@ -18,6 +20,7 @@ import { parseMaxAdvanceDays } from "../config/security-config";
 import { maskPhoneNumber } from "../utils/pii";
 import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 import { notificationService } from "./notification.service";
+import { buildBookingManageToken } from "../utils/booking-link-url";
 import type { CreatePublicBookingInput } from "../schemas/public-booking.schema";
 
 /** Max simultaneous `PENDING` bookings a single `(tenantId, phoneNumber)`
@@ -37,15 +40,19 @@ const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
  * approved). Read once at import: an unusable value fails the process start. */
 const MAX_ADVANCE_DAYS = parseMaxAdvanceDays(process.env.PUBLIC_BOOKING_MAX_ADVANCE_DAYS);
 
-/** Deliberately narrower than the internal `Booking` DTO: exactly
- * `{status: "PENDING"}`, nothing else — see the class-level doc comment
- * below for why this must be byte-identical to the honeypot's fake-success
- * response. */
-export interface PublicBookingResult {
-  status: BookingStatus;
-}
+/** Deliberately narrower than the internal `Booking` DTO: `{status, manageToken}`
+ * and nothing else (Hito 22a added the token) — see the class-level doc comment
+ * below for why a real result and the honeypot's fake one must look the same. */
+export type { PublicBookingResult } from "@core-reservas/types";
 
-const FAKE_SUCCESS_RESULT: PublicBookingResult = { status: BookingStatus.PENDING };
+/**
+ * The honeypot's fake success (Hito 22a): same shape as a real one, with a
+ * correctly signed token for a random booking id that does not exist, so its
+ * link opens the same "not found" page as any expired link.
+ */
+function fakeSuccessResult(startTime: Date): PublicBookingResult {
+  return { status: BookingStatus.PENDING, manageToken: buildBookingManageToken(randomUUID(), startTime) };
+}
 
 /**
  * Business logic for `POST /api/public/tenants/:slug/bookings` (Hito 8,
@@ -119,7 +126,7 @@ export const publicBookingService = {
       console.warn(
         `[public-booking] honeypot triggered tenantId=${tenantId} phone=${maskPhoneNumber(input.phoneNumber)}`,
       );
-      return FAKE_SUCCESS_RESULT;
+      return fakeSuccessResult(input.startTime);
     }
 
     // Hito 12 M2 (F-1): advance cap. Pure (no DB), after the honeypot (a bot
@@ -222,7 +229,7 @@ export const publicBookingService = {
       startTime: booking.startTime,
     });
 
-    return { status: booking.status };
+    return { status: booking.status, manageToken: buildBookingManageToken(booking.id, booking.startTime) };
   },
 };
 

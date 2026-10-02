@@ -43,6 +43,8 @@ export interface BookingConfirmedEmailData {
    * only decides whether to render the row.
    */
   resourceName?: string;
+  /** Hito 22a: absolute link to view or cancel the booking. Renders the "gestionar" paragraph only when present. */
+  manageUrl?: string;
 }
 
 export interface RenderedEmail {
@@ -63,6 +65,13 @@ export function renderBookingConfirmedEmail(data: BookingConfirmedEmailData): Re
   const customerName = escapeHtml(data.customerName);
   const tenantName = escapeHtml(data.tenantName);
   const resourceName = data.resourceName !== undefined ? escapeHtml(data.resourceName) : undefined;
+
+  const manageParagraph =
+    data.manageUrl !== undefined
+      ? `<p style="margin:16px 0 0 0; color:#374151; font-size:14px; line-height:1.6;">
+                  ¿No puedes venir? <a href="${escapeHtml(data.manageUrl)}" style="color:#111827; font-weight:600;">Consulta o cancela tu reserva</a>.
+                </p>`
+      : "";
 
   const plainTenantName = toSingleLineText(data.tenantName);
   const subject = `Confirmado: tu reserva en ${plainTenantName}`;
@@ -116,6 +125,7 @@ export function renderBookingConfirmedEmail(data: BookingConfirmedEmailData): Re
                   No tienes que hacer nada más. Te esperamos.<br />
                   Recuerda: se paga en el negocio, no aquí.
                 </p>
+                ${manageParagraph}
                 <p style="margin:24px 0 0 0; color:#9ca3af; font-size:12px; line-height:1.6;">
                   Este es un aviso automático de ${tenantName}. No respondas a este email.
                 </p>

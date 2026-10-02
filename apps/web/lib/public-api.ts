@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { parseMood } from "@/lib/mood";
-import type { PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
+import type { ManagedBookingDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 /**
  * Server-only helper for `GET /api/public/tenants/:slug` (Hito 8, Fase 3).
@@ -46,6 +46,15 @@ export const getPublicServices = cache(async (slug: string): Promise<PublicServi
 export const getPublicResources = cache(async (slug: string): Promise<PublicResourceDto[] | null> => {
   return getPublicData<PublicResourceDto[]>(`/api/public/tenants/${encodeURIComponent(slug)}/resources`).catch(() => null);
 });
+
+/**
+ * Hito 22a — `GET /api/public/bookings/:token`, the customer's booking link. `null` for any non-2xx
+ * (the API answers the same 404 for an invalid, expired or unknown token) and for a network failure: the
+ * page then shows "este enlace no funciona" instead of an error screen. Never cached; the token is never logged.
+ */
+export async function getManagedBooking(token: string): Promise<ManagedBookingDto | null> {
+  return getPublicData<ManagedBookingDto>(`/api/public/bookings/${encodeURIComponent(token)}`).catch(() => null);
+}
 
 /**
  * `null` for a non-2xx response; a network failure THROWS (for the tenant itself that must stay an error

@@ -21,6 +21,8 @@ const ALLOWED_VARS = new Set([
   "timezone", // Hito 13 M6, step2.timezoneNote (H5)
   "resourceName", // Hito 20a, summary.*.resource
   "when", // Hito 20a, summary.* (always the signed ticket.time.value* text)
+  "controller", // Hito 22a, step3.privacy.basic (registered name or trade name of the business)
+  "phone", // Hito 22a, manage.cancel.callUs (the business phone from its landing)
 ]);
 
 test("every placeholder is a known variable and copy() fills all of them", () => {
@@ -81,6 +83,8 @@ test("'confirm-' words only ever have the business (or the future) as subject, n
     "step3.expectation", // "{{tenantName}} la confirmará"
     "step4.badge", // "Pendiente de confirmación"
     "step4.contact", // "en cuanto quede confirmada"
+    "manage.status.PENDING", // Hito 22a, "Pendiente de confirmación" (same as step4.badge)
+    "manage.status.CONFIRMED", // Hito 22a, "Confirmada": shown only once the business really confirmed it
   ]);
   for (const key of KEYS) {
     if (/confirm/i.test(PORTAL_COPY[key])) {

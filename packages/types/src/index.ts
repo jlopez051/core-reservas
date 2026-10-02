@@ -113,9 +113,72 @@ export interface LandingConfig {
 }
 
 /**
+ * Legal identity of the business, stored in `Tenant.configJson.legal` (Hito 22a).
+ * Feeds the data-protection notice of the public portal: the business is the
+ * data controller of its customers' data. Every field is optional; the portal
+ * falls back to the business name and the landing contact when one is missing.
+ */
+export interface TenantLegalInfo {
+  /** Registered company or sole-trader name ("razón social"). */
+  legalName: string | null;
+  /** Tax id (NIF/CIF in Spain, RFC/RUT/CUIT elsewhere). */
+  taxId: string | null;
+  address: string | null;
+  /** Where customers send data-protection requests. */
+  contactEmail: string | null;
+}
+
+/**
  * Theme-palette keys a CRM `Tag.colorKey` may hold (Hito 20). Shared so the
  * API validates exactly what `apps/web/lib/crm-format.ts` can render; each
  * key maps to an existing theme token, never to a raw color.
  */
 export const CRM_TAG_COLOR_KEYS = ["neutral", "brand", "success", "warning", "danger", "info"] as const;
 export type CrmTagColorKey = (typeof CRM_TAG_COLOR_KEYS)[number];
+
+/** Why a customer can no longer cancel from their booking link (Hito 22a). */
+export type CustomerCancelBlockReason = "NOT_ACTIVE" | "TOO_LATE";
+
+/**
+ * `GET /api/public/bookings/:token` response (Hito 22a): what the customer sees
+ * on `/{slug}/reserva/{token}`. No phone, email or customer name; whoever holds
+ * the link sees only the booking itself. Dates are ISO 8601 strings.
+ */
+export interface ManagedBookingDto {
+  tenant: { slug: string; name: string; timezone: string };
+  status: BookingStatus;
+  serviceName: string;
+  resourceName: string;
+  startTime: string;
+  endTime: string;
+  cancel: { allowed: boolean; reason: CustomerCancelBlockReason | null; deadline: string };
+  /** The business's public phone from its published landing, shown when cancelling is no longer possible. */
+  businessPhone: string | null;
+}
+
+/**
+ * `POST /api/public/tenants/:slug/bookings` response (Hito 8 + Hito 22a):
+ * the status and the token of the customer's booking link. The honeypot
+ * returns the same shape with a token for a booking that does not exist.
+ */
+export interface PublicBookingResult {
+  status: BookingStatus;
+  manageToken: string;
+}
+
+/** One occupied interval of a resource (ISO 8601). Never says why: a booking and a time off look the same. */
+export interface BusyInterval {
+  start: string;
+  end: string;
+}
+
+/**
+ * `GET /api/public/tenants/:slug/availability?resourceId=&date=YYYY-MM-DD` response (Hito 22a): what is
+ * already taken for that resource around that local day (active bookings and time off). The portal removes
+ * the slots that overlap it. Intervals may extend outside the day; callers only test for overlap.
+ */
+export interface PublicAvailabilityDto {
+  resourceId: string;
+  date: string;
+  busy: BusyInterval[];
+}

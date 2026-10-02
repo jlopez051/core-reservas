@@ -723,3 +723,46 @@ mismo directorio); la ocupación reutiliza `computeOccupancy` restringido a un r
   `PATCH /api/operators/:id` (`displayName`, `resourceId`), `GET /api/operators/:id/activity`.
 - `resource-insights.rules.ts`: `computeResourceKpis`, `computeResourceFreeSlots` y `computeResourceSummaries` reciben
   el `ResourceSchedule` (horario propio + ausencias). Sin ausencias ni horario propio, las cifras son las de Finanzas.
+
+## Datos legales del negocio (Hito 22a)
+
+`Tenant.configJson.legal` (`schemas/legal.schema.ts`: `tenantLegalSchema`, `readLegalInfo`), sin migración. `GET`/`PATCH
+/api/tenants/:id/legal` (autenticadas, `TENANT_ADMIN`, mismo patrón que `/landing`); `tenantService.getLegal/updateLegal`
+fusionan con `mergeIntoConfigJson` sin tocar `mood`/`landing`. El DTO público (`GET /api/public/tenants/:slug`) gana
+`legal` para el aviso de privacidad del portal. Sin endpoints públicos nuevos.
+
+## Enlace para ver y cancelar la reserva (Hito 22a, gates 4.3 + 4.4 aprobados el 2026-10-02)
+
+- Token: `utils/booking-link-token.ts` (`<bookingId>.<expSeg>.<HMAC-SHA256 base64url de "v1.<id>.<exp>">`,
+  `timingSafeEqual`). Sin estado: no hay tabla ni migración. Caduca 7 días después del inicio de la reserva.
+  `utils/booking-link-url.ts` construye el token y la URL absoluta (`PORTAL_BASE_URL`). Nunca se loguea.
+- Secreto: `BOOKING_LINK_SECRET`. En producción el arranque falla si falta o es débil (misma política que
+  `JWT_SECRET`, `assertProductionBookingLinkSecret` en `server.ts`). En desarrollo, valor local fijo. Cambiarlo
+  invalida todos los enlaces enviados.
+- Endpoints públicos: `GET /api/public/bookings/:token` y `POST /api/public/bookings/:token/cancel`
+  (`routes/public-booking-link.routes.ts`), con limitador propio `middleware/public-booking-link-rate-limit.ts`
+  (30/10 min, 200/24 h). Token inválido, caducado, reserva inexistente o tenant inactivo: mismo `404`.
+- Servicio: `services/public-booking-manage.service.ts`. DTO compartido `ManagedBookingDto` (`@core-reservas/types`),
+  sin teléfono, email ni nombre del cliente. Cancelación con compare-and-swap (`bookingRepository.updateStatus`); NO usa
+  `bookingService.updateBookingStatus`, que mandaría al cliente el email de "solicitud rechazada".
+- Regla: `validation/customer-cancel.rules.ts` (`PENDING`/`CONFIRMED`, hasta 24 h antes) →
+  `409 CANCEL_NOT_ALLOWED` (`CustomerCancelNotAllowedError`).
+- Emails: el de confirmación lleva el enlace (`manageUrl`). Al cancelar, `sendBookingCancelledByCustomerNotification`
+  avisa a los admins activos (plantilla `booking-cancelled-by-customer.template.ts`, marca de plataforma) y
+  `sendCustomerCancellationReceipt` manda al cliente su justificante (`customer-cancellation-receipt.template.ts`, marca
+  blanca), registrado como `BOOKING_CANCELLED_BY_CUSTOMER` (migración aditiva `20261002160000_customer_cancel_email`,
+  aprobada el 2026-10-02; pendiente en Supabase hasta el próximo `migrate deploy`).
+- `POST /api/public/tenants/:slug/bookings` devuelve `{status, manageToken}`; el honeypot devuelve un token firmado de
+  un UUID aleatorio, así la respuesta falsa sigue siendo indistinguible.
+
+## Disponibilidad real del portal (Hito 22a, B6; gate 4.4 aprobado el 2026-10-02)
+
+- `GET /api/public/tenants/:slug/availability?resourceId=&date=YYYY-MM-DD` (`routes/public-availability.routes.ts`):
+  limitador `middleware/public-availability-rate-limit.ts` (120/10 min, 1000/24 h) → `resolvePublicTenant` → query
+  estricta (`schemas/public-availability.schema.ts`).
+- `services/public-availability.service.ts`: fecha real y dentro de hoy..hoy+`PUBLIC_BOOKING_MAX_ADVANCE_DAYS` en la zona
+  del negocio (si no, 400); recurso activo del tenant (si no, 404). Lee reservas activas y ausencias con
+  `bookingRepository.findOverlapping`/`findOverlappingTimeOff` en una ventana UTC ampliada ±15 h (cubre el día local en
+  cualquier zona sin aritmética de zonas) y las fusiona (`validation/public-availability.rules.ts#mergeBusyIntervals`).
+- `middleware/ip-rate-limit.ts#createIpRateLimit` es el limitador genérico por IP que usan este endpoint y el del enlace
+  de la reserva.

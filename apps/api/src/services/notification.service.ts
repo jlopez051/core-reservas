@@ -12,6 +12,9 @@ import { renderNewBookingPendingEmail } from "../infrastructure/email/templates/
 import { renderBookingConfirmedEmail } from "../infrastructure/email/templates/booking-confirmed.template";
 import { renderBookingCancelledEmail } from "../infrastructure/email/templates/booking-cancelled.template";
 import { renderBookingCancelledAfterConfirmedEmail } from "../infrastructure/email/templates/booking-cancelled-after-confirmed.template";
+import { renderBookingCancelledByCustomerEmail } from "../infrastructure/email/templates/booking-cancelled-by-customer.template";
+import { renderCustomerCancellationReceiptEmail } from "../infrastructure/email/templates/customer-cancellation-receipt.template";
+import { buildBookingManageUrl } from "../utils/booking-link-url";
 import { operatorRepository } from "../repositories/operator.repository";
 import { tenantRepository } from "../repositories/tenant.repository";
 import { serviceRepository } from "../repositories/service.repository";
@@ -85,6 +88,27 @@ export interface BookingCancelledAfterConfirmedNotificationInput {
   contactName: string | null;
   serviceId: string;
   resourceId: string;
+  startTime: Date;
+}
+
+/** Input for {@link notificationService.sendCustomerCancellationReceipt} (Hito 22a). */
+export interface CustomerCancellationReceiptInput {
+  tenantId: string;
+  bookingId: string;
+  userId: string;
+  /** `Booking.contactName`; the greeting uses `contactName ?? user.name`. */
+  contactName: string | null;
+  serviceId: string;
+  startTime: Date;
+}
+
+/** Input for {@link notificationService.sendBookingCancelledByCustomerNotification} (Hito 22a). */
+export interface BookingCancelledByCustomerNotificationInput {
+  tenant: Tenant;
+  service: Service;
+  /** `Booking.contactName ?? User.name`, resolved by the caller. */
+  customerName: string;
+  bookingId: string;
   startTime: Date;
 }
 
@@ -164,6 +188,53 @@ export const notificationService = {
   },
 
   /**
+   * Hito 22a: tells every active `TENANT_ADMIN` that a customer cancelled from
+   * their booking link. Same recipients, sender and never-throws contract as
+   * {@link sendNewBookingPendingNotification}; logs ids only, never PII.
+   */
+  async sendBookingCancelledByCustomerNotification(input: BookingCancelledByCustomerNotificationInput): Promise<void> {
+    try {
+      const admins = await operatorRepository.findMany({
+        tenantId: input.tenant.id,
+        role: OperatorRole.TENANT_ADMIN,
+        isActive: true,
+      });
+      if (admins.length === 0) {
+        console.log(
+          `[notification] no active TENANT_ADMIN recipient for tenantId=${input.tenant.id}, bookingId=${input.bookingId} — skipping cancelled-by-customer email`,
+        );
+        return;
+      }
+
+      const { subject, html } = renderBookingCancelledByCustomerEmail({
+        tenantName: input.tenant.name,
+        serviceName: input.service.name,
+        customerName: input.customerName,
+        startTime: input.startTime,
+        timezone: input.tenant.timezone,
+        platformName: resolvePlatformName(),
+      });
+
+      const { error } = await resendClient.emails.send({
+        from: composePlatformSender(),
+        to: admins.map((admin) => admin.email),
+        subject,
+        html,
+      });
+      if (error) {
+        console.error(
+          `[notification] Resend rejected cancelled-by-customer email for tenantId=${input.tenant.id}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending cancelled-by-customer email for tenantId=${input.tenant.id}, bookingId=${input.bookingId}: ${reason}`,
+      );
+    }
+  },
+
+  /**
    * Notifies the end `User` of a `Booking` that an `Operator` just moved it
    * `PENDING -> CONFIRMED` or `PENDING -> CANCELLED` (Hito 9, Fase A —
    * `booking.service.ts#updateBookingStatus` only calls this for those two
@@ -227,6 +298,7 @@ export const notificationService = {
               startTime: input.startTime,
               timezone: tenant.timezone,
               resourceName,
+              manageUrl: buildBookingManageUrl(tenant.slug, input.bookingId, input.startTime),
             })
           : renderBookingCancelledEmail({
               tenantName: tenant.name,
@@ -264,6 +336,69 @@ export const notificationService = {
       const reason = err instanceof Error ? err.message : "unknown error";
       console.error(
         `[notification] unexpected failure sending booking-status-update (${input.newStatus}) email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+      );
+    }
+  },
+
+  /**
+   * Hito 22a: receipt for the customer who cancelled from their booking link
+   * (migration approved by the founder on 2026-10-02). Same contract as
+   * {@link sendBookingCancelledAfterConfirmedNotification}: white-label
+   * sender, logged in the CRM (`BOOKING_CANCELLED_BY_CUSTOMER`), no email on
+   * file = `SKIPPED_NO_EMAIL`, never throws, logs ids only.
+   */
+  async sendCustomerCancellationReceipt(input: CustomerCancellationReceiptInput): Promise<void> {
+    try {
+      const [tenant, service, customer] = await Promise.all([
+        tenantRepository.findById(input.tenantId),
+        serviceRepository.findById(input.serviceId),
+        userRepository.findById(input.userId),
+      ]);
+      if (!tenant || !service || !customer) {
+        console.error(
+          `[notification] could not load tenant/service/customer for customer-cancellation receipt, tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping email`,
+        );
+        return;
+      }
+
+      const kind = CommunicationKind.BOOKING_CANCELLED_BY_CUSTOMER;
+      if (!customer.email) {
+        console.log(
+          `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping customer-cancellation receipt`,
+        );
+        await logCommunication(input, kind, CommunicationStatus.SKIPPED_NO_EMAIL);
+        return;
+      }
+
+      const { subject, html } = renderCustomerCancellationReceiptEmail({
+        tenantName: tenant.name,
+        serviceName: service.name,
+        customerName: resolveBookingContactName({ contactName: input.contactName }, customer.name),
+        startTime: input.startTime,
+        timezone: tenant.timezone,
+        portalUrl: buildCustomerCancelledRecoveryPortalUrl(tenant.slug),
+      });
+      const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
+      const { data, error } = await resendClient.emails.send({
+        from,
+        ...(replyTo ? { replyTo } : {}),
+        to: [customer.email],
+        subject,
+        html,
+      });
+
+      if (error) {
+        console.error(
+          `[notification] Resend rejected customer-cancellation receipt for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+        await logCommunication(input, kind, CommunicationStatus.FAILED);
+      } else {
+        await logCommunication(input, kind, CommunicationStatus.SENT, data?.id);
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending customer-cancellation receipt for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
       );
     }
   },
@@ -395,6 +530,12 @@ async function logCommunication(
 function buildRejectedRecoveryPortalUrl(tenantSlug: string): string {
   const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
   return `${base}/${tenantSlug}/reservar?utm_source=email&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
+}
+
+/** Hito 22a: portal link of the customer's own cancellation receipt, with its own `utm_campaign`. */
+function buildCustomerCancelledRecoveryPortalUrl(tenantSlug: string): string {
+  const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
+  return `${base}/${tenantSlug}/reservar?utm_source=email&utm_medium=transactional&utm_campaign=booking_customer_cancelled`;
 }
 
 /** Builds the "search another slot" CTA link for the confirmed-cancellation

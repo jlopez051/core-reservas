@@ -28,6 +28,8 @@ function subscribeToMinuteTick(onChange: () => void): () => void {
 export interface SubmittedContact {
   phoneNumber: string;
   email: string | null;
+  /** Hito 22a: token of the customer's booking link (`/{slug}/reserva/{token}`). */
+  manageToken: string;
 }
 
 export interface BookingFunnelOptions {
@@ -230,8 +232,8 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
     };
 
     try {
-      await apiPost<PublicBookingResult>(`/api/public/tenants/${tenant.slug}/bookings`, payload);
-      setSubmitted({ phoneNumber: values.phoneNumber, email: email.length > 0 ? email : null });
+      const result = await apiPost<PublicBookingResult>(`/api/public/tenants/${tenant.slug}/bookings`, payload);
+      setSubmitted({ phoneNumber: values.phoneNumber, email: email.length > 0 ? email : null, manageToken: result.manageToken });
       setStep(4);
     } catch (err) {
       const code = isApiRequestError(err) ? err.code : "NETWORK_ERROR";

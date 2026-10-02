@@ -142,3 +142,13 @@ export class ServiceNotOfferedError extends DomainError {
   readonly statusCode = 409;
   readonly code = "SERVICE_NOT_OFFERED";
 }
+
+/**
+ * Hito 22a: the customer tried to cancel from their booking link but the
+ * booking is no longer active or the cancellation window has closed. `409`
+ * with its own code so the portal can show the business's phone instead.
+ */
+export class CustomerCancelNotAllowedError extends DomainError {
+  readonly statusCode = 409;
+  readonly code = "CANCEL_NOT_ALLOWED";
+}

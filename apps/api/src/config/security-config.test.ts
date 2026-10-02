@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  assertProductionBookingLinkSecret,
   assertProductionJwtSecret,
   assertProductionPlatformApiKey,
   assessJwtSecret,
@@ -15,6 +16,8 @@ import {
   parseLoginRateLimitConfig,
   parseMaxAdvanceDays,
   parseTrustProxy,
+  resolveBookingLinkSecret,
+  DEV_BOOKING_LINK_SECRET,
   SecurityConfigError,
 } from "./security-config";
 
@@ -227,6 +230,35 @@ describe("assertProductionPlatformApiKey", () => {
         assert.ok(!error.message.includes(key), "message leaked the key");
         assert.ok(!error.message.includes(key.slice(0, 8)), "message leaked part of the key");
       }
+    }
+  });
+});
+
+describe("BOOKING_LINK_SECRET (Hito 22a)", () => {
+  it("falls back to the dev secret outside production when unset or blank", () => {
+    assert.equal(resolveBookingLinkSecret({}), DEV_BOOKING_LINK_SECRET);
+    assert.equal(resolveBookingLinkSecret({ NODE_ENV: "development", BOOKING_LINK_SECRET: "  " }), DEV_BOOKING_LINK_SECRET);
+  });
+
+  it("uses the configured secret when present", () => {
+    assert.equal(resolveBookingLinkSecret({ NODE_ENV: "production", BOOKING_LINK_SECRET: STRONG }), STRONG);
+  });
+
+  it("refuses to start in production with a missing, short, example or low-variety secret", () => {
+    for (const BOOKING_LINK_SECRET of [undefined, "short", "dev-local-placeholder-change-me", "z".repeat(60)]) {
+      assert.throws(() => assertProductionBookingLinkSecret({ NODE_ENV: "production", BOOKING_LINK_SECRET }), SecurityConfigError);
+      assert.throws(() => resolveBookingLinkSecret({ NODE_ENV: "production", BOOKING_LINK_SECRET }), SecurityConfigError);
+    }
+  });
+
+  it("never puts the secret in the error message", () => {
+    const secret = "short-but-distinctive-Zq9";
+    try {
+      assertProductionBookingLinkSecret({ NODE_ENV: "production", BOOKING_LINK_SECRET: secret });
+      assert.fail("expected a throw");
+    } catch (error) {
+      assert.ok(error instanceof SecurityConfigError);
+      assert.ok(!error.message.includes(secret.slice(0, 8)));
     }
   });
 });

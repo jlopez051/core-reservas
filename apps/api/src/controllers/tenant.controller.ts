@@ -1,9 +1,10 @@
 import type { Request, Response } from "express";
 import type { Tenant } from "@prisma/client";
-import type { ApiSuccessResponse, LandingConfig } from "@core-reservas/types";
+import type { ApiSuccessResponse, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 import { tenantService } from "../services/tenant.service";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 import type { LandingConfigInput } from "../schemas/landing.schema";
+import type { TenantLegalInput } from "../schemas/legal.schema";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -111,6 +112,26 @@ export async function updateTenantLanding(
   const id = getOwnTenantIdParam(req);
   const landing = await tenantService.updateLanding(id, req.body as LandingConfigInput);
   res.status(200).json({ success: true, data: landing });
+}
+
+/**
+ * GET /api/tenants/:id/legal — Hito 22a. `TENANT_ADMIN` only. The business's
+ * legal identity for the portal's data-protection notice (all `null` if unset).
+ */
+export async function getTenantLegal(req: Request, res: Response<ApiSuccessResponse<TenantLegalInfo>>): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const legal = await tenantService.getLegal(id);
+  res.status(200).json({ success: true, data: legal });
+}
+
+/**
+ * PATCH /api/tenants/:id/legal — Hito 22a. `TENANT_ADMIN` only. Body is the WHOLE
+ * {@link TenantLegalInfo}, validated by `schemas/legal.schema.ts#tenantLegalSchema`.
+ */
+export async function updateTenantLegal(req: Request, res: Response<ApiSuccessResponse<TenantLegalInfo>>): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const legal = await tenantService.updateLegal(id, req.body as TenantLegalInput);
+  res.status(200).json({ success: true, data: legal });
 }
 
 /** DELETE /api/tenants/:id — soft-delete (sets isActive=false, row is kept). */

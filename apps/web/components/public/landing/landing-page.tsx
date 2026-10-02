@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { PAGE_CONTAINER } from "@/components/public/styles";
+import { FOCUS_OUTLINE, PAGE_CONTAINER } from "@/components/public/styles";
 import { copy } from "@/lib/public-copy";
+import { privacyHref } from "@/lib/privacy-policy";
 import { bookingHref, buildLocalBusinessJsonLd, getRenderableSections, getTenantWeekday, type LandingData } from "@/lib/landing";
 import type { LandingConfig, LandingSectionId, PublicTenantDto } from "@/types/public";
 import { LandingImage } from "./landing-image";
@@ -60,7 +61,12 @@ export function LandingPage({
           ))}
         </main>
         <footer className="border-t border-border py-6">
-          <p className={cn(PAGE_CONTAINER, "text-sm text-ink-muted")}>{copy("landing.footer.copyright", { tenantName: tenant.name })}</p>
+          <div className={cn(PAGE_CONTAINER, "flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted")}>
+            <p>{copy("landing.footer.copyright", { tenantName: tenant.name })}</p>
+            <Link href={privacyHref(tenant.slug)} className={cn("underline underline-offset-2 hover:text-ink", FOCUS_OUTLINE)}>
+              {copy("landing.footer.privacy")}
+            </Link>
+          </div>
         </footer>
       </div>
 

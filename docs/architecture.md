@@ -745,3 +745,23 @@ una ausencia (`409 RESOURCE_UNAVAILABLE`, la ausencia se comprueba tras el bloqu
 ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público de recursos gana `serviceIds` y
 `workingHours`; las ausencias nunca se publican. Web: bloque «Disponibilidad» en `/resources/[id]`, filtro por tipo en
 `/resources`, plantilla unificada en `/team` y ficha `/team/[id]` que reutiliza `ResourceMetrics`.
+
+## Sellado del MVP: aviso de privacidad y enlace de la reserva (Hito 22a, `docs/hitos/22a_sellado_mvp_propuesta.md`)
+
+- Aviso de privacidad: datos legales del negocio en `Tenant.configJson.legal` (sin migración), editables en Ajustes
+  (`GET`/`PATCH /api/tenants/:id/legal`, admin). El portal muestra la primera capa en el paso 3 y la página completa en
+  `/{slug}/privacidad`. El texto es una plantilla pendiente de revisión legal.
+- Enlace de la reserva (gates 4.3 + 4.4 aprobados por el founder el 2026-10-02): token HMAC-SHA256 sin estado
+  (`apps/api/src/utils/booking-link-token.ts`, firmado con `BOOKING_LINK_SECRET`, caduca 7 días después del inicio).
+  `POST /api/public/tenants/:slug/bookings` devuelve `{status, manageToken}` (el honeypot devuelve un token válido de
+  una reserva inexistente). `GET /api/public/bookings/:token` y `POST /api/public/bookings/:token/cancel`, con limitador
+  propio (30/10 min, 200/24 h por IP). El cliente cancela `PENDING`/`CONFIRMED` hasta 24 h antes
+  (`validation/customer-cancel.rules.ts`); después ve el teléfono de la landing. Al cancelar se avisa por email a los
+  admins del negocio y el cliente recibe un justificante (`CommunicationKind.BOOKING_CANCELLED_BY_CUSTOMER`, migración
+  aditiva `20261002160000_customer_cancel_email` aprobada el 2026-10-02), registrado en el CRM.
+  Web: enlace en el paso 4, en el email de confirmación y página `/{slug}/reserva/{token}` (`noindex`, `no-referrer`).
+- Disponibilidad real (B6): `GET /api/public/tenants/:slug/availability?resourceId=&date=YYYY-MM-DD` devuelve los
+  intervalos ocupados de un recurso alrededor de ese día local (reservas `PENDING`/`CONFIRMED` y ausencias, fusionados:
+  no se ve ni el motivo ni cuántas reservas hay). Solo días de hoy a hoy + `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`; limitador
+  120/10 min y 1000/24 h por IP. El paso 2 del portal quita las horas que se solapan (`lib/slot-availability.ts`); si la
+  consulta falla, vuelve a la rejilla por horario y el servidor sigue rechazando con 409 una hora ocupada.
