@@ -47,7 +47,16 @@ function booking(userId: string, status: BookingStatus, startTime: Date, overrid
 }
 
 function customer(id: string, createdDaysAgo = 400, name = `Cliente ${id}`): CrmCustomerRecord {
-  return { id, name, phoneNumber: "+34600111222", email: null, createdAt: daysAgo(createdDaysAgo) };
+  return {
+    id,
+    name,
+    phoneNumber: "+34600111222",
+    email: null,
+    createdAt: daysAgo(createdDaysAgo),
+    marketingConsent: false,
+    marketingConsentAt: null,
+    anonymizedAt: null,
+  };
 }
 
 function segmentOf(c: CrmCustomerRecord, bookings: CrmBookingRecord[], vip = new Set<string>()) {
@@ -121,6 +130,39 @@ describe("computeCustomerStats", () => {
       booking("u1", "COMPLETED", new Date("2026-09-01T11:00:00Z")),
     ];
     assert.equal(computeCustomerStats(customer("u1"), list, NOW).averageDaysBetweenVisits, null);
+  });
+});
+
+describe("no-shows (Hito 20f, A1)", () => {
+  it("counts NO_SHOW in the last 12 months and flags 2+ as unreliable", () => {
+    const one = [booking("u1", "NO_SHOW", daysAgo(10)), booking("u1", "COMPLETED", daysAgo(20))];
+    const s1 = computeCustomerStats(customer("u1"), one, NOW);
+    assert.equal(s1.noShowCountLast12Months, 1);
+    assert.equal(s1.unreliable, false);
+    assert.equal(s1.noShowRate, 0.5);
+    assert.equal(s1.bookingCounts.NO_SHOW, 1);
+
+    const two = [...one, booking("u1", "NO_SHOW", daysAgo(300))];
+    assert.equal(computeCustomerStats(customer("u1"), two, NOW).unreliable, true);
+  });
+
+  it("ignores no-shows older than 12 months for the flag, but not for the rate", () => {
+    const list = [booking("u1", "NO_SHOW", daysAgo(400)), booking("u1", "NO_SHOW", daysAgo(10))];
+    const stats = computeCustomerStats(customer("u1"), list, NOW);
+    assert.equal(stats.noShowCountLast12Months, 1);
+    assert.equal(stats.unreliable, false);
+    assert.equal(stats.noShowRate, 1);
+  });
+
+  it("a no-show is not a visit", () => {
+    const stats = computeCustomerStats(customer("u1", 5), [booking("u1", "NO_SHOW", daysAgo(2))], NOW);
+    assert.equal(stats.visitCount, 0);
+    assert.equal(stats.totalSpent, 0);
+    assert.equal(stats.lastVisitAt, null);
+  });
+
+  it("noShowRate is null without completed or no-show bookings", () => {
+    assert.equal(computeCustomerStats(customer("u1"), [booking("u1", "CANCELLED", daysAgo(2))], NOW).noShowRate, null);
   });
 });
 
@@ -250,6 +292,14 @@ describe("buildCrmRows + queryCrmRows", () => {
     const tagged = buildCrmRows(customers, bookings, NOW, new Map([["b", ["t1"]]]));
     assert.deepEqual(queryCrmRows(tagged, { ...base, tagId: "t1" }).items.map((r) => r.id), ["b"]);
     assert.equal(queryCrmRows(tagged, { ...base, tagId: "t1" }).segmentCounts.recurring, 1);
+  });
+
+  it("hides the placeholder phone of an erased customer from rows and search", () => {
+    const erased = { ...customer("z", 400, "Cliente eliminado"), phoneNumber: "anon-123456", anonymizedAt: daysAgo(1) };
+    const [row] = buildCrmRows([erased], [], NOW);
+    assert.equal(row!.phoneNumber, "");
+    assert.equal(row!.anonymized, true);
+    assert.equal(matchesSearch(row!, "123456"), false);
   });
 
   it("applies the search filter", () => {

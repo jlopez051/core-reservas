@@ -152,6 +152,9 @@ export interface RevenueProjection {
   confirmedNext7Days: PeriodAmount;
   confirmedNext30Days: PeriodAmount;
   completedLast30Days: PeriodAmount;
+  /** Revenue lost to `NO_SHOW` bookings in the same trailing 30 days
+   * (Hito 20f, A1): booked, never realized. */
+  noShowLast30Days: PeriodAmount;
 }
 
 /** Metric 1 (`16d` §1): `CONFIRMED` bookings whose `startTime` falls in
@@ -165,6 +168,7 @@ export function computeRevenueProjection(bookings: FinanceBookingRecord[], now: 
     confirmedNext7Days: sumPriceInRange(bookings, "CONFIRMED", now, near),
     confirmedNext30Days: sumPriceInRange(bookings, "CONFIRMED", now, mid),
     completedLast30Days: sumPriceInRange(bookings, "COMPLETED", trailingStart, now),
+    noShowLast30Days: sumPriceInRange(bookings, "NO_SHOW", trailingStart, now),
   };
 }
 

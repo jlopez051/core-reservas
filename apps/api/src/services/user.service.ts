@@ -57,7 +57,12 @@ export const userService = {
    * before this is called; this re-check exists so the same invariant
    * holds for any future non-HTTP caller. */
   async updateUser(tenantId: string, id: string, input: UpdateUserInput): Promise<User> {
-    await findOwnUserOrThrow(tenantId, id);
+    const existing = await findOwnUserOrThrow(tenantId, id);
+    // Hito 20f, A4: an erased customer stays erased; personal data can't be
+    // written back onto the row.
+    if (existing.anonymizedAt) {
+      throw new ConflictError(`User '${id}' was erased.`);
+    }
 
     assertValidUserFields(input);
 

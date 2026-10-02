@@ -98,10 +98,22 @@ export default function ClientsPage() {
           >
             <InitialsAvatar name={info.getValue()} />
             <span className="truncate font-medium">{info.getValue()}</span>
+            {info.row.original.unreliable && (
+              <span
+                className="shrink-0 rounded-full bg-status-no-show px-2 py-0.5 text-xs font-medium text-status-no-show-foreground"
+                title="Dos o más reservas sin presentarse en los últimos 12 meses."
+              >
+                Poco fiable
+              </span>
+            )}
           </Link>
         ),
       }),
-      columnHelper.accessor("phoneNumber", { header: "Teléfono" }),
+      columnHelper.accessor("phoneNumber", {
+        header: "Teléfono",
+        // Erased customers (Hito 20f) come with an empty phone.
+        cell: (info) => info.getValue() || <span className="text-ink-muted">—</span>,
+      }),
       columnHelper.accessor("segment", {
         header: "Segmento",
         cell: (info) => <SegmentBadge segment={info.getValue()} />,

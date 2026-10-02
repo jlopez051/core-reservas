@@ -23,6 +23,15 @@ export const createTagSchema = z
 
 export const updateTagSchema = createTagSchema.partial().strict();
 
+/** `POST /api/crm/users/:id/anonymize` (Hito 20f, A4). The exact value is
+ * checked in `crm.service.ts#anonymizeUser`. */
+export const anonymizeUserSchema = z
+  .object({
+    confirmation: z.string().max(20),
+  })
+  .strict();
+
+export type AnonymizeUserInput = z.infer<typeof anonymizeUserSchema>;
 export type CreateUserNoteInput = z.infer<typeof createUserNoteSchema>;
 export type CreateTagInput = z.infer<typeof createTagSchema>;
 export type UpdateTagInput = z.infer<typeof updateTagSchema>;

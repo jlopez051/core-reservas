@@ -11,7 +11,7 @@ import {
   PendingLimitError,
   ValidationError,
 } from "../errors/domain-error";
-import { isHoneypotFilled, isNotBeforeClockTolerance } from "../validation/public-booking.rules";
+import { isHoneypotFilled, isNotBeforeClockTolerance, shouldRecordMarketingConsent } from "../validation/public-booking.rules";
 import { checkWithinBusinessHours } from "../validation/business-hours.rules";
 import { checkWithinAdvanceLimit } from "../validation/booking-advance.rules";
 import { parseMaxAdvanceDays } from "../config/security-config";
@@ -191,6 +191,22 @@ export const publicBookingService = {
       startTime: input.startTime,
       endTime,
     });
+
+    // Hito 20f, A3: consent is recorded only once the booking really exists,
+    // so a rejected request (caps, overlap) never stores it. A failure here
+    // must not turn a created booking into an error response.
+    if (shouldRecordMarketingConsent(input.marketingConsent, user.marketingConsent)) {
+      try {
+        await userRepository.update(user.id, {
+          marketingConsent: true,
+          marketingConsentAt: new Date(),
+          marketingConsentSource: "PUBLIC_PORTAL",
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "unknown error";
+        console.error(`[public-booking] could not record marketing consent tenantId=${tenantId} bookingId=${booking.id}: ${reason}`);
+      }
+    }
 
     // Hito 8, Fase 4 — fire-and-forget: intentionally NOT awaited. A
     // slow/failing/misconfigured Resend send must never delay or fail this

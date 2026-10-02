@@ -10,7 +10,7 @@
  *
  * - A cool neutral palette (`--surface`, `--border`, `--ink*`) used as the
  *   base of the whole dashboard shell.
- * - Four FIXED `Booking` status colors (`--status-*`) — system tokens, not
+ * - Five FIXED `Booking` status colors (`--status-*`) — system tokens, not
  *   derived from tenant branding, never configurable per-tenant.
  * - Tenant brand tokens (`--brand-primary` / `--brand-on-primary`), whose
  *   real per-tenant values are resolved server-side per request (see
@@ -76,6 +76,8 @@
   --color-status-cancelled-foreground: var(--status-cancelled-foreground);
   --color-status-completed: var(--status-completed);
   --color-status-completed-foreground: var(--status-completed-foreground);
+  --color-status-no-show: var(--status-no-show);
+  --color-status-no-show-foreground: var(--status-no-show-foreground);
 
   /* Public portal additions (Hito 8, Fase 3 — see docs/hitos/08d_fase3_design_spec.md §2.2).
    * Additive, same :root/.dark tree as everything above — never a local
@@ -156,6 +158,9 @@
   --status-cancelled-foreground: oklch(0.98 0.01 25);
   --status-completed: oklch(0.55 0.09 250);
   --status-completed-foreground: oklch(0.98 0.01 250);
+  /* Hito 20f: "No presentado". Muted violet, distinct from cancelled (red). */
+  --status-no-show: oklch(0.5 0.12 310);
+  --status-no-show-foreground: oklch(0.98 0.01 310);
 
   /* Public portal tokens (Hito 8, Fase 3, `08d` §2.2) — additive, verified
    * with the same WCAG formula `lib/contrast.ts` uses.
@@ -228,6 +233,8 @@
   --status-cancelled-foreground: oklch(0.98 0.01 25);
   --status-completed: oklch(0.65 0.1 250);
   --status-completed-foreground: oklch(0.15 0.02 250);
+  --status-no-show: oklch(0.66 0.12 310);
+  --status-no-show-foreground: oklch(0.15 0.02 310);
 
   /* Public portal tokens (Hito 8, Fase 3, `08d` §2.2) — dark-mode variants,
    * same additive rule as the light `:root` block above. */

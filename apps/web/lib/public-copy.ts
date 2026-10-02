@@ -124,6 +124,9 @@ export const PORTAL_COPY = {
   "step3.email.label": "Tu email (opcional)", // exact copy of 09b section 0.2
   "step3.email.hint": "Te avisamos por aquí en cuanto {{tenantName}} confirme o no pueda con tu horario.", // 09b section 0.2
   "step3.email.error": "Revisa tu email (por ejemplo, nombre@correo.com) o déjalo en blanco.",
+  // Hito 20f (A3): text approved by Juan as a DRAFT on 2026-10-02, to be reviewed with the legal texts (19e).
+  "step3.marketingConsent":
+    "Quiero recibir novedades y ofertas de {{tenantName}} por email. Puedes darte de baja cuando quieras.",
   "step3.noAccount": "No necesitas crear ninguna cuenta. Tu teléfono es cómo {{tenantName}} te identifica.",
   // 10b proposes widening to "Tus datos" but that is pending Legal: keep the current text.
   "step3.privacy": "Tu número solo lo verá {{tenantName}} para gestionar tu reserva.",

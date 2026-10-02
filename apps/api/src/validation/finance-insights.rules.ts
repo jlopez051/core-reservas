@@ -52,7 +52,8 @@ export const EXPORT_MAX_RANGE_DAYS = 366;
 
 /** Statuses that block a resource's time. `PENDING` is a request not yet
  * accepted and `CANCELLED` freed the slot. */
-const OCCUPYING_STATUSES: ReadonlySet<BookingStatus> = new Set<BookingStatus>(["CONFIRMED", "COMPLETED"]);
+/** A no-show still blocked the slot (Hito 20f), so it counts as occupied. */
+const OCCUPYING_STATUSES: ReadonlySet<BookingStatus> = new Set<BookingStatus>(["CONFIRMED", "COMPLETED", "NO_SHOW"]);
 
 // --- Shared input shapes -----------------------------------------------------
 
@@ -670,6 +671,7 @@ const EXPORT_STATUS_LABELS: Record<BookingStatus, string> = {
   CONFIRMED: "Confirmada",
   CANCELLED: "Cancelada",
   COMPLETED: "Completada",
+  NO_SHOW: "No presentado",
 };
 
 const CSV_SEPARATOR = ";";

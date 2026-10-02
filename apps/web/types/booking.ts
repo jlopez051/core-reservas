@@ -15,7 +15,7 @@
  * built from the tenant's separately-loaded `User[]`/`Resource[]`/`Service[]`
  * lists — never a nested field on this type, because there isn't one.
  */
-export type BookingStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED";
+export type BookingStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
 
 export interface BookingDto {
   id: string;

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  anonymizeCrmUser,
   assignCrmUserTag,
   createCrmTag,
   createCrmUserNote,
@@ -9,13 +10,14 @@ import {
   getCrmUserProfile,
   listCrmTags,
   listCrmUsers,
+  revokeCrmUserMarketingConsent,
   unassignCrmUserTag,
   updateCrmTag,
 } from "../controllers/crm.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
 import { validateBody } from "../middleware/validate";
-import { createTagSchema, createUserNoteSchema, updateTagSchema } from "../schemas/crm.schema";
+import { anonymizeUserSchema, createTagSchema, createUserNoteSchema, updateTagSchema } from "../schemas/crm.schema";
 
 /**
  * `/api/crm/*` (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`) — CRM
@@ -27,6 +29,8 @@ import { createTagSchema, createUserNoteSchema, updateTagSchema } from "../schem
  * - Read, notes, assigning tags: both roles.
  * - Deleting a note: author or `TENANT_ADMIN` (checked in `crm.service.ts`).
  * - Managing the tag catalog and the CSV export: `TENANT_ADMIN` only.
+ * - Hito 20f: withdrawing marketing consent, both roles; erasing a customer's
+ *   personal data (RGPD), `TENANT_ADMIN` only.
  *
  * `GET /api/users` keeps its contract untouched (the dashboard and the
  * booking dialog depend on it). `export.csv` is declared before `:id` so it
@@ -51,3 +55,6 @@ crmRouter.delete("/api/crm/tags/:tagId", ...adminOnly, deleteCrmTag);
 
 crmRouter.put("/api/crm/users/:id/tags/:tagId", ...anyRole, assignCrmUserTag);
 crmRouter.delete("/api/crm/users/:id/tags/:tagId", ...anyRole, unassignCrmUserTag);
+
+crmRouter.delete("/api/crm/users/:id/marketing-consent", ...anyRole, revokeCrmUserMarketingConsent);
+crmRouter.post("/api/crm/users/:id/anonymize", ...adminOnly, validateBody(anonymizeUserSchema), anonymizeCrmUser);

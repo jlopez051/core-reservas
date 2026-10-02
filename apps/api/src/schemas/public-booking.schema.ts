@@ -56,6 +56,9 @@ export const createPublicBookingSchema = z
     serviceId: z.string().uuid("serviceId must be a valid UUID."),
     startTime: z.coerce.date({ error: "startTime must be a valid ISO 8601 date-time string." }),
     email: z.string().email("email must be a valid email address.").optional(),
+    /** Optional marketing opt-in (Hito 20f, A3). Absent or `false` never
+     * withdraws an existing consent: an unticked box is not a refusal. */
+    marketingConsent: z.boolean().optional(),
     website: z.unknown().optional(),
   })
   .strict();

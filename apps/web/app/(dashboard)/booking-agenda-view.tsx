@@ -120,7 +120,7 @@ function BookingCard({
   const articleRef = useRef<HTMLElement>(null);
 
   const service = getServiceLabel(serviceMap, booking.serviceId);
-  const nextStatuses = getValidNextStatuses(booking.status);
+  const nextStatuses = getValidNextStatuses(booking.status, booking.startTime);
 
   // Landing from the sidebar badge (`09a` sections 4 and 10): centre the card,
   // move keyboard/screen-reader focus to it (`tabIndex={-1}` is only set while

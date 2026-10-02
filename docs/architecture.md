@@ -666,3 +666,28 @@ por Juan el 2026-10-01): tablas `UserNote`, `Tag`, `UserTag` e índice `Booking(
 - **Web:** `/clients` (listado con chips de segmento, búsqueda con debounce en `hooks/use-crm-users.ts`, orden y
   paginación) y `/clients/[id]` (ficha con "Editar" y "Nueva reserva" con el cliente preseleccionado vía
   `BookingFormDialog#defaultUserId`).
+
+## CRM integrado, Fase 2A: no presentado, comunicaciones, consentimiento y supresión (Hito 20f, `docs/hitos/20e_crm_fase2_propuesta.md`)
+
+Sin dependencias. Una migración aditiva (`20261002010000_crm_fase2a`, gate 4.1 aprobada por Juan el 2026-10-02) que
+además activa RLS en `UserNote`, `Tag` y `UserTag` (la de la Fase 1 no lo hacía).
+
+- **No presentado** (`BookingStatus.NO_SHOW`): única entrada `CONFIRMED -> NO_SHOW`, terminal, y solo si `startTime`
+  ya pasó (`booking.rules.ts#canMarkNoShow`, `400` si no). No envía email. El CRM cuenta ausencias y marca "Poco
+  fiable" con 2 o más en 12 meses (`UNRELIABLE_NO_SHOW_THRESHOLD`); Finanzas lo muestra como ingreso no realizado
+  (`revenueProjection.noShowLast30Days`) y lo cuenta como hueco ocupado en la ocupación.
+- **Registro de comunicaciones** (`UserCommunication`): `notification.service.ts` escribe una fila por cada email al
+  cliente final (confirmada, rechazada, cancelada tras confirmar) con `SENT`/`FAILED`/`SKIPPED_NO_EMAIL` y el id de
+  Resend. Sin cuerpo ni dirección. Si la escritura falla, se loguea con ids y el envío no se ve afectado.
+- **Consentimiento de marketing** (`User.marketingConsent`, `marketingConsentAt`, `marketingConsentSource`): solo lo
+  da el cliente, con una casilla opcional y desmarcada en el paso 3 del portal (visible solo si escribe email). Se
+  guarda tras crear la reserva; una casilla sin marcar nunca retira un consentimiento existente. El panel solo
+  puede retirarlo (`DELETE /api/crm/users/:id/marketing-consent`, ambos roles).
+- **Supresión RGPD** (`POST /api/crm/users/:id/anonymize`, `TENANT_ADMIN`, cuerpo `{ confirmation: "ELIMINAR" }`):
+  en una transacción, nombre "Cliente eliminado", teléfono `anon-<uuid>` (el índice único lo exige; nunca se muestra
+  ni se busca), email y consentimiento a `null`, `Booking.contactName` a `null`, notas y etiquetas borradas,
+  `anonymizedAt` fijado. Reservas y comunicaciones se conservan. Después: `409` en notas, etiquetas, segunda
+  supresión y `PATCH /api/users/:id`; el panel no lo ofrece en "Nueva reserva".
+- **Web:** estado y color `--status-no-show` (token fijo), botón "No presentado" solo en reservas confirmadas ya
+  empezadas, aviso "Poco fiable" en listado y ficha, secciones "Comunicaciones" y "Privacidad" en la ficha, columnas
+  nuevas en el CSV (ausencias, consentimiento y su fecha).

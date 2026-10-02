@@ -79,6 +79,17 @@ describe("computeRevenueProjection (metric 1)", () => {
     const result = computeRevenueProjection(bookings, NOW);
     assert.deepEqual(result.completedLast30Days, { amount: 30, bookingCount: 1 });
   });
+
+  it("no-show revenue counts NO_SHOW bookings in the trailing 30 days, never as realized (Hito 20f)", () => {
+    const bookings = [
+      booking({ status: "NO_SHOW", startTime: daysFromNow(-3), price: 25 }),
+      booking({ status: "NO_SHOW", startTime: daysFromNow(-31), price: 999 }),
+      booking({ status: "COMPLETED", startTime: daysFromNow(-3), price: 10 }),
+    ];
+    const result = computeRevenueProjection(bookings, NOW);
+    assert.deepEqual(result.noShowLast30Days, { amount: 25, bookingCount: 1 });
+    assert.deepEqual(result.completedLast30Days, { amount: 10, bookingCount: 1 });
+  });
 });
 
 describe("computeServiceMatrix (metric 2)", () => {

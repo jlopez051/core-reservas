@@ -8,7 +8,7 @@ import { userRepository } from "../repositories/user.repository";
 import { resourceRepository } from "../repositories/resource.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
-import { isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
+import { canMarkNoShow, isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
 import { isConfirmedCancellationNotification, isPendingResolutionNotification } from "../validation/booking-notification.rules";
 import { resolveContactNameForCreate } from "../validation/booking-contact-name.rules";
 import { notificationService } from "./notification.service";
@@ -163,6 +163,10 @@ export const bookingService = {
       throw new ConflictError(
         `Invalid status transition: '${input.expectedStatus}' -> '${input.status}'.`,
       );
+    }
+
+    if (input.status === BookingStatus.NO_SHOW && !canMarkNoShow(current.startTime, new Date())) {
+      throw new ValidationError("A booking can only be marked as no-show after its start time.");
     }
 
     const updated = await bookingRepository.updateStatus(id, input.expectedStatus, input.status);

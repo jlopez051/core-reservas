@@ -119,7 +119,8 @@ export function buildMailtoHref(email: string): string | null {
 export function getBookingContact(booking: Pick<BookingDto, "userId">, userMap: Map<string, UserDto>): BookingContact {
   const user = userMap.get(booking.userId);
   if (!user) return { phone: null, phoneHref: null, email: null, emailHref: null };
-  const phone = user.phoneNumber.trim() || null;
+  // An erased customer's placeholder phone is never shown (Hito 20f, A4).
+  const phone = user.anonymizedAt ? null : user.phoneNumber.trim() || null;
   const email = user.email?.trim() || null;
   return {
     phone,
@@ -127,6 +128,11 @@ export function getBookingContact(booking: Pick<BookingDto, "userId">, userMap: 
     email,
     emailHref: email ? buildMailtoHref(email) : null,
   };
+}
+
+/** Customers that can still be picked for a new booking: not erased (Hito 20f, A4). */
+export function getSelectableUsers<T extends Pick<UserDto, "anonymizedAt">>(users: readonly T[]): T[] {
+  return users.filter((user) => !user.anonymizedAt);
 }
 
 export function getResourceName(resourceMap: Map<string, ResourceDto>, resourceId: string): string {
@@ -236,13 +242,21 @@ export function groupBookingsByHour(bookings: BookingDto[]): BookingHourGroup[] 
  */
 const ALLOWED_STATUS_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
   PENDING: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["CANCELLED", "COMPLETED"],
+  CONFIRMED: ["CANCELLED", "COMPLETED", "NO_SHOW"],
   CANCELLED: [],
   COMPLETED: [],
+  NO_SHOW: [],
 };
 
-export function getValidNextStatuses(status: BookingStatus): readonly BookingStatus[] {
-  return ALLOWED_STATUS_TRANSITIONS[status];
+/**
+ * Transitions to offer for one booking. `NO_SHOW` only appears once the
+ * booking's start time has passed, mirroring the backend's `canMarkNoShow`
+ * (Hito 20f, A1).
+ */
+export function getValidNextStatuses(status: BookingStatus, startTime?: string, now: Date = new Date()): readonly BookingStatus[] {
+  const next = ALLOWED_STATUS_TRANSITIONS[status];
+  if (startTime !== undefined && new Date(startTime).getTime() <= now.getTime()) return next;
+  return next.filter((s) => s !== "NO_SHOW");
 }
 
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
@@ -250,6 +264,7 @@ export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
   CONFIRMED: "Confirmada",
   CANCELLED: "Cancelada",
   COMPLETED: "Completada",
+  NO_SHOW: "No presentado",
 };
 
 /** Tailwind utility classes for each `Booking.status`, sourced from the
@@ -261,6 +276,7 @@ export const BOOKING_STATUS_BADGE_CLASSNAMES: Record<BookingStatus, string> = {
   CONFIRMED: "bg-status-confirmed text-status-confirmed-foreground",
   CANCELLED: "bg-status-cancelled text-status-cancelled-foreground",
   COMPLETED: "bg-status-completed text-status-completed-foreground",
+  NO_SHOW: "bg-status-no-show text-status-no-show-foreground",
 };
 
 /** Same 4 status colors as raw CSS custom-property references (not
@@ -272,6 +288,7 @@ export const BOOKING_STATUS_CSS_VARS: Record<BookingStatus, { background: string
   CONFIRMED: { background: "var(--status-confirmed)", foreground: "var(--status-confirmed-foreground)" },
   CANCELLED: { background: "var(--status-cancelled)", foreground: "var(--status-cancelled-foreground)" },
   COMPLETED: { background: "var(--status-completed)", foreground: "var(--status-completed-foreground)" },
+  NO_SHOW: { background: "var(--status-no-show)", foreground: "var(--status-no-show-foreground)" },
 };
 
 export interface BookingTransitionAction {
@@ -315,6 +332,15 @@ export function getTransitionAction(from: BookingStatus, to: BookingStatus): Boo
   }
   if (from === "CONFIRMED" && to === "COMPLETED") {
     return { label: "Completar", accessibleName: "Completar reserva", variant: "outline", requiresConfirmation: false };
+  }
+  if (from === "CONFIRMED" && to === "NO_SHOW") {
+    return {
+      label: "No presentado",
+      accessibleName: "Marcar reserva como no presentado",
+      variant: "outline",
+      // Same single click as "Cancelar"/"Completar" on a CONFIRMED booking.
+      requiresConfirmation: false,
+    };
   }
   // Unreachable through `getValidNextStatuses`; kept total for exhaustiveness.
   return { label: BOOKING_STATUS_LABELS[to], accessibleName: BOOKING_STATUS_LABELS[to], variant: "outline", requiresConfirmation: false };

@@ -42,13 +42,14 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users     User[]
-  resources Resource[]
-  services  Service[]
-  bookings  Booking[]
-  operators Operator[]
-  userNotes UserNote[]
-  tags      Tag[]
+  users              User[]
+  resources          Resource[]
+  services           Service[]
+  bookings           Booking[]
+  operators          Operator[]
+  userNotes          UserNote[]
+  tags               Tag[]
+  userCommunications UserCommunication[]
 }
 
 model User {
@@ -60,9 +61,22 @@ model User {
   email       String?
   createdAt   DateTime @default(now())
 
-  bookings Booking[]
-  notes    UserNote[]
-  tags     UserTag[]
+  /// Marketing consent (Hito 20f, CRM Fase 2 A3). Opt-in only: `false` until the
+  /// customer ticks the optional, unchecked-by-default box in the public portal.
+  /// `marketingConsentAt` records when it last changed and `marketingConsentSource`
+  /// where (`PUBLIC_PORTAL`, `DASHBOARD`). Required before any campaign (RGPD, LSSI).
+  marketingConsent       Boolean   @default(false)
+  marketingConsentAt     DateTime?
+  marketingConsentSource String?
+
+  /// Set when an admin erased this customer's personal data (Hito 20f, A4). The
+  /// row is kept, with anonymous values, so bookings and metrics do not change.
+  anonymizedAt DateTime?
+
+  bookings       Booking[]
+  notes          UserNote[]
+  tags           UserTag[]
+  communications UserCommunication[]
 
   @@unique([tenantId, phoneNumber])
   @@index([tenantId])
@@ -138,6 +152,9 @@ enum BookingStatus {
   CONFIRMED
   CANCELLED
   COMPLETED
+  /// The customer did not show up (Hito 20f, A1). Only reachable from a
+  /// `CONFIRMED` booking whose `startTime` has already passed.
+  NO_SHOW
 }
 
 model Operator {
@@ -204,4 +221,38 @@ model UserTag {
 
   @@id([userId, tagId])
   @@index([tagId])
+}
+
+/// Customer-facing emails sent for a booking (Hito 20f, CRM Fase 2 A2). One row
+/// per send attempt. Never stores the email body or the recipient address.
+model UserCommunication {
+  id                String               @id @default(uuid())
+  tenantId          String
+  tenant            Tenant               @relation(fields: [tenantId], references: [id])
+  userId            String
+  user              User                 @relation(fields: [userId], references: [id])
+  bookingId         String?
+  channel           CommunicationChannel @default(EMAIL)
+  kind              CommunicationKind
+  status            CommunicationStatus
+  providerMessageId String?
+  createdAt         DateTime             @default(now())
+
+  @@index([tenantId, userId, createdAt])
+}
+
+enum CommunicationChannel {
+  EMAIL
+}
+
+enum CommunicationKind {
+  BOOKING_CONFIRMED
+  BOOKING_REJECTED
+  BOOKING_CANCELLED_AFTER_CONFIRMED
+}
+
+enum CommunicationStatus {
+  SENT
+  FAILED
+  SKIPPED_NO_EMAIL
 }

@@ -46,6 +46,13 @@ export interface CrmListRow {
   nextBookingAt: string | null;
   totalSpent: number;
   tags: CrmTagRef[];
+  /** Hito 20f. */
+  unreliable: boolean;
+  noShowCountLast12Months: number;
+  marketingConsent: boolean;
+  marketingConsentAt: string | null;
+  /** Personal data erased; `phoneNumber` is then `""`. */
+  anonymized: boolean;
 }
 
 export interface CrmUserListDto {
@@ -73,6 +80,9 @@ export interface CrmCustomerStats {
   averageTicket: number | null;
   averageDaysBetweenVisits: number | null;
   cancellationRate: number | null;
+  noShowCountLast12Months: number;
+  noShowRate: number | null;
+  unreliable: boolean;
   topService: CrmNamedCount | null;
   topResource: CrmNamedCount | null;
   daysInactive: number;
@@ -99,12 +109,28 @@ export interface CrmUserProfileDto {
     phoneNumber: string;
     email: string | null;
     createdAt: string;
+    marketingConsent: boolean;
+    marketingConsentAt: string | null;
+    anonymizedAt: string | null;
   };
   segment: CrmSegment;
   stats: CrmCustomerStats;
   bookings: CrmBookingHistoryEntry[];
   tags: CrmTagRef[];
   notes: CrmNote[];
+  communications: CrmCommunication[];
+}
+
+export type CrmCommunicationKind = "BOOKING_CONFIRMED" | "BOOKING_REJECTED" | "BOOKING_CANCELLED_AFTER_CONFIRMED";
+export type CrmCommunicationStatus = "SENT" | "FAILED" | "SKIPPED_NO_EMAIL";
+
+/** One customer-facing email attempt (Hito 20f, A2). */
+export interface CrmCommunication {
+  id: string;
+  bookingId: string | null;
+  kind: CrmCommunicationKind;
+  status: CrmCommunicationStatus;
+  createdAt: string;
 }
 
 export interface CrmListParams {

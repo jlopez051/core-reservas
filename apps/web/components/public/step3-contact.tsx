@@ -17,6 +17,9 @@ export interface ContactFormValues {
    * the key from the POST body). Never required - the "solo 2 datos"
    * promise (`08c` H1) stays intact. */
   email: string;
+  /** Hito 20f (A3): optional marketing opt-in, unchecked by default. Only
+   * offered (and sent) when the customer typed an email. */
+  marketingConsent: boolean;
   website: string;
 }
 
@@ -65,7 +68,7 @@ export function Step3Contact({
   }, []);
 
   const tenantName = tenant.name;
-  const { name, phoneNumber, email, website } = values;
+  const { name, phoneNumber, email, marketingConsent, website } = values;
   const [touched, setTouched] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
@@ -88,7 +91,7 @@ export function Step3Contact({
       emailInputRef.current?.focus();
       return;
     }
-    onSubmit({ ...values, email: trimmedEmail });
+    onSubmit({ ...values, email: trimmedEmail, marketingConsent: trimmedEmail.length > 0 && marketingConsent });
   }
 
   return (
@@ -163,6 +166,19 @@ export function Step3Contact({
           </p>
           {emailError ? <FieldError id="portal-email-error">{copy("step3.email.error")}</FieldError> : null}
         </div>
+
+        {trimmedEmail.length > 0 ? (
+          <label htmlFor="portal-marketing-consent" className="flex items-start gap-3 text-[13px] text-ink">
+            <input
+              id="portal-marketing-consent"
+              type="checkbox"
+              checked={marketingConsent}
+              onChange={(e) => onChangeValues({ ...values, marketingConsent: e.target.checked })}
+              className={cn("mt-0.5 size-5 shrink-0 accent-brand-primary", FOCUS_OUTLINE)}
+            />
+            <span>{copy("step3.marketingConsent", { tenantName })}</span>
+          </label>
+        ) : null}
 
         <p className="text-[13px] text-ink-muted">{copy("step3.noAccount", { tenantName })}</p>
         <p className="-mt-2 text-[13px] text-ink-muted">{copy("step3.privacy", { tenantName })}</p>

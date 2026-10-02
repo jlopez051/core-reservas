@@ -58,10 +58,10 @@ export const createBookingSchema = z
 
 export const updateBookingSchema = z
   .object({
-    status: z.enum(BookingStatus, "status must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED."),
+    status: z.enum(BookingStatus, "status must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED, NO_SHOW."),
     expectedStatus: z.enum(
       BookingStatus,
-      "expectedStatus is required and must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED.",
+      "expectedStatus is required and must be one of PENDING, CONFIRMED, CANCELLED, COMPLETED, NO_SHOW.",
     ),
   })
   .strict();

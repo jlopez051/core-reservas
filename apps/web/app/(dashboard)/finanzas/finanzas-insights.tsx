@@ -289,7 +289,7 @@ export function OccupancyCell({ occupancy, currencyCode }: { occupancy: FinanceO
         </div>
       )}
       <Muted className="mt-3">
-        Horas de reservas confirmadas o completadas sobre el horario de apertura de cada recurso activo.
+        Horas de reservas confirmadas, completadas o no presentadas sobre el horario de apertura de cada recurso activo.
       </Muted>
     </Cell>
   );

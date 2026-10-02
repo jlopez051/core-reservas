@@ -31,7 +31,7 @@ const BOARD_FEEDBACK_MS = 1500;
 /** Static class names (Tailwind only sees literal strings). */
 const COL_START = ["md:col-start-1", "md:col-start-2", "md:col-start-3"] as const;
 
-const COLUMNS: readonly { status: Exclude<BookingStatus, "CANCELLED">; title: string; empty: string }[] = [
+const COLUMNS: readonly { status: Exclude<BookingStatus, "CANCELLED" | "NO_SHOW">; title: string; empty: string }[] = [
   { status: "PENDING", title: "Por responder", empty: "Nada esperando respuesta." },
   { status: "CONFIRMED", title: "Confirmadas", empty: "Ninguna confirmada todavía." },
   { status: "COMPLETED", title: "Hechas", empty: "Ninguna marcada como hecha." },
@@ -127,7 +127,7 @@ function BoardCard({
           {service.name} · {getResourceName(resourceMap, booking.resourceId)}
         </p>
       </div>
-      <BookingTransitionActions bookingStatus={booking.status} nextStatuses={getValidNextStatuses(booking.status)} transition={transition} />
+      <BookingTransitionActions bookingStatus={booking.status} nextStatuses={getValidNextStatuses(booking.status, booking.startTime)} transition={transition} />
     </article>
   );
 }

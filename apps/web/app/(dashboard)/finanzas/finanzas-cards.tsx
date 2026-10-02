@@ -76,6 +76,19 @@ export function RevenueProjectionCell({
           currencyCode={currencyCode}
         />
       </div>
+      {projection.noShowLast30Days.bookingCount > 0 && (
+        <p className="mt-4 text-sm text-ink">
+          No realizado por clientes no presentados (últimos 30 días):{" "}
+          <span className="font-semibold tabular-nums">
+            {formatCurrencyAmount(projection.noShowLast30Days.amount, currencyCode)}
+          </span>{" "}
+          <span className="text-ink-muted">
+            ({projection.noShowLast30Days.bookingCount === 1
+              ? "1 reserva"
+              : `${projection.noShowLast30Days.bookingCount} reservas`})
+          </span>
+        </p>
+      )}
       <p className="mt-4 text-xs text-ink-muted">
         Proyección: reservas confirmadas con fecha en el periodo. Realizado: reservas completadas en los últimos 30
         días.

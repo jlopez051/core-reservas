@@ -682,3 +682,22 @@ cliente web siempre parsea JSON.
   `new` (primera visita en 90 días), `occasional`, `no_visits`. Una reserva futura anula `lost`/`at_risk`.
   Umbrales importados de `finance-analytics.rules.ts`, nunca duplicados.
 - Tests: `npx tsx --tsconfig apps/web/tsconfig.json --test apps/api/src/validation/crm.rules.test.ts`.
+
+## CRM, Fase 2A (Hito 20f, `docs/hitos/20e_crm_fase2_propuesta.md`)
+
+Migración aditiva `20261002010000_crm_fase2a` (gate 4.1 aprobada por Juan el 2026-10-02). Sin dependencias. Detalle
+funcional en `docs/architecture.md`, sección "CRM integrado, Fase 2A".
+
+- `NO_SHOW`: `booking.rules.ts` (`CONFIRMED -> NO_SHOW`, terminal) + `canMarkNoShow`; `booking.service.ts` responde
+  `400 VALIDATION_ERROR` antes de la hora de inicio. No dispara emails (`booking-notification.rules.ts` sin cambios).
+- `UserCommunication`: `repositories/communication.repository.ts`, escrito por `notification.service.ts#logCommunication`
+  (nunca lanza). Leído por `crm.repository.ts#findCommunications` (últimas 50).
+- Consentimiento: `marketingConsent?: boolean` en `createPublicBookingSchema`; `public-booking.rules.ts#shouldRecordMarketingConsent`
+  decide; se escribe después de `createBooking` y un fallo solo se loguea. `DELETE /api/crm/users/:id/marketing-consent`
+  (ambos roles) lo retira con origen `DASHBOARD`.
+- Supresión: `POST /api/crm/users/:id/anonymize` (`TENANT_ADMIN`, `anonymizeUserSchema` `.strict()`, valor exacto
+  `ELIMINAR` comprobado en el servicio) → `crm.repository.ts#anonymizeCustomer` (transacción). Tras ella, notas,
+  etiquetas, segunda supresión y `PATCH /api/users/:id` dan `409`. El CRM devuelve `phoneNumber: ""` para estos clientes.
+- El precio de las reservas del CRM usa ahora `priceAtBooking ?? service.price`, igual que Finanzas.
+- Tests: `booking.rules.test.ts`, `public-booking-consent.rules.test.ts` y casos nuevos en `crm.rules.test.ts`,
+  `crm-records.rules.test.ts` y `finance-analytics.rules.test.ts`.

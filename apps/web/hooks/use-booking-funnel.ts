@@ -75,6 +75,7 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
     name: "",
     phoneNumber: "",
     email: "",
+    marketingConsent: false,
     website: "",
   });
 
@@ -212,6 +213,8 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
       // DAY, not always today (`selectedDaysAhead`).
       startTime: slotToIsoStartTime(selectedSlot, tenant.timezone, new Date(), selectedDaysAhead),
       ...(email.length > 0 ? { email } : {}),
+      // Hito 20f (A3): sent only as an explicit opt-in; absent otherwise.
+      ...(email.length > 0 && values.marketingConsent ? { marketingConsent: true } : {}),
       website: values.website,
     };
 

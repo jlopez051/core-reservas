@@ -65,6 +65,11 @@ describe("buildCrmCsv", () => {
     totalSpent: 345,
     tagIds: ["t1", "t2"],
     tagNames: ["Habitual", "Prefiere tarde"],
+    unreliable: false,
+    noShowCountLast12Months: 1,
+    marketingConsent: true,
+    marketingConsentAt: new Date("2026-09-01T09:00:00Z"),
+    anonymized: false,
   };
 
   it("starts with a BOM and the header, uses CRLF", () => {
@@ -77,7 +82,7 @@ describe("buildCrmCsv", () => {
     const line = buildCrmCsv([row], "EUR", CRM_SEGMENT_CSV_LABELS).split("\r\n")[1];
     assert.equal(
       line,
-      "'=Ana,+34600123456,,Recurrente,6,2026-09-26,,345.00,EUR,Habitual | Prefiere tarde,2025-08-27",
+      "'=Ana,+34600123456,,Recurrente,6,2026-09-26,,345.00,EUR,Habitual | Prefiere tarde,2025-08-27,1,Sí,2026-09-01",
     );
   });
 });

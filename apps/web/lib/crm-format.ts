@@ -1,5 +1,5 @@
 import type { CrmTagColorKey } from "@core-reservas/types";
-import type { CrmSegment } from "@/types/crm";
+import type { CrmCommunicationKind, CrmCommunicationStatus, CrmSegment } from "@/types/crm";
 
 /**
  * Pure formatting helpers for the CRM screens (Hito 20). Testable without
@@ -84,4 +84,23 @@ export const CRM_TAG_COLOR_LABELS: Record<CrmTagColorKey, string> = {
   warning: "Ámbar",
   danger: "Rojo",
   info: "Azul",
+};
+
+/** Communication log copy (Hito 20f, A2). */
+export const CRM_COMMUNICATION_KIND_LABELS: Record<CrmCommunicationKind, string> = {
+  BOOKING_CONFIRMED: "Reserva confirmada",
+  BOOKING_REJECTED: "Solicitud rechazada",
+  BOOKING_CANCELLED_AFTER_CONFIRMED: "Reserva cancelada",
+};
+
+export const CRM_COMMUNICATION_STATUS_LABELS: Record<CrmCommunicationStatus, string> = {
+  SENT: "Enviado",
+  FAILED: "Error al enviar",
+  SKIPPED_NO_EMAIL: "No enviado: sin email",
+};
+
+export const CRM_COMMUNICATION_STATUS_TONE: Record<CrmCommunicationStatus, string> = {
+  SENT: "bg-status-confirmed text-status-confirmed-foreground",
+  FAILED: "bg-status-cancelled text-status-cancelled-foreground",
+  SKIPPED_NO_EMAIL: "bg-muted text-ink-muted",
 };

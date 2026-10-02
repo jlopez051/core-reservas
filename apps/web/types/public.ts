@@ -86,7 +86,7 @@ export interface PublicServiceDto {
  * comment for why (byte-for-byte indistinguishable from the honeypot's
  * fake success). */
 export interface PublicBookingResult {
-  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED";
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
 }
 
 /** Request body shape for `POST /api/public/tenants/:slug/bookings`,
@@ -104,6 +104,9 @@ export interface CreatePublicBookingRequest {
    * server's email validation with `400`, unlike an absent key. Keeps the
    * portal's "solo 2 datos" promise intact (`09b` section 0.2). */
   email?: string;
+  /** Hito 20f (A3): optional marketing opt-in. Sent only as `true` when the
+   * customer ticked the box; omitted otherwise (never withdraws consent). */
+  marketingConsent?: boolean;
   /** Honeypot — must always be sent, always empty for a real human
    * submission (hidden field, never touched). See
    * `components/public/honeypot-field.tsx`. */

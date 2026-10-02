@@ -35,6 +35,12 @@ export const VIP_TOP_FRACTION = 0.1;
 export const VIP_MIN_VISITS = 2;
 export const VIP_MIN_POOL = 10;
 
+/** "Poco fiable" (Hito 20f, A1, approved by the founder on 2026-10-02): at
+ * least {@link UNRELIABLE_NO_SHOW_THRESHOLD} `NO_SHOW` bookings in the
+ * trailing {@link NO_SHOW_WINDOW_DAYS}. */
+export const UNRELIABLE_NO_SHOW_THRESHOLD = 2;
+export const NO_SHOW_WINDOW_DAYS = 365;
+
 export const CRM_DEFAULT_PAGE_SIZE = 25;
 export const CRM_MAX_PAGE_SIZE = 100;
 export const CRM_MAX_SEARCH_LENGTH = 100;
@@ -72,6 +78,11 @@ export interface CrmCustomerRecord {
   phoneNumber: string;
   email: string | null;
   createdAt: Date;
+  /** Marketing consent (Hito 20f, A3). */
+  marketingConsent: boolean;
+  marketingConsentAt: Date | null;
+  /** Set once an admin erased the customer's personal data (Hito 20f, A4). */
+  anonymizedAt: Date | null;
 }
 
 // --- Output shapes ----------------------------------------------------------
@@ -97,6 +108,12 @@ export interface CrmCustomerStats {
   averageDaysBetweenVisits: number | null;
   /** `CANCELLED / total`; `null` with zero bookings. */
   cancellationRate: number | null;
+  /** `NO_SHOW` bookings in the trailing {@link NO_SHOW_WINDOW_DAYS}. */
+  noShowCountLast12Months: number;
+  /** `NO_SHOW / (COMPLETED + NO_SHOW)` over all time; `null` when both are 0. */
+  noShowRate: number | null;
+  /** "Poco fiable": {@link UNRELIABLE_NO_SHOW_THRESHOLD}+ no-shows in 12 months. */
+  unreliable: boolean;
   /** Most booked `Service`/`Resource`, ignoring `CANCELLED` bookings. */
   topService: CrmNamedCount | null;
   topResource: CrmNamedCount | null;
@@ -142,7 +159,7 @@ export function computeCustomerStats(
   bookings: CrmBookingRecord[],
   now: Date,
 ): CrmCustomerStats {
-  const bookingCounts = { PENDING: 0, CONFIRMED: 0, CANCELLED: 0, COMPLETED: 0, total: bookings.length };
+  const bookingCounts = { PENDING: 0, CONFIRMED: 0, CANCELLED: 0, COMPLETED: 0, NO_SHOW: 0, total: bookings.length };
   for (const b of bookings) bookingCounts[b.status] += 1;
 
   const completed = bookings.filter((b) => b.status === "COMPLETED");
@@ -168,6 +185,12 @@ export function computeCustomerStats(
   const notCancelled = bookings.filter((b) => b.status !== "CANCELLED");
   const anchor = lastVisitAt ?? customer.createdAt;
 
+  const noShowFrom = now.getTime() - NO_SHOW_WINDOW_DAYS * MS_PER_DAY;
+  const noShowCountLast12Months = bookings.filter(
+    (b) => b.status === "NO_SHOW" && b.startTime.getTime() >= noShowFrom && b.startTime < now,
+  ).length;
+  const attended = bookingCounts.COMPLETED + bookingCounts.NO_SHOW;
+
   return {
     bookingCounts,
     visitCount: completed.length,
@@ -178,6 +201,9 @@ export function computeCustomerStats(
     averageTicket: completed.length > 0 ? round2(totalSpent / completed.length) : null,
     averageDaysBetweenVisits,
     cancellationRate: bookings.length > 0 ? round2(bookingCounts.CANCELLED / bookings.length) : null,
+    noShowCountLast12Months,
+    noShowRate: attended > 0 ? round2(bookingCounts.NO_SHOW / attended) : null,
+    unreliable: noShowCountLast12Months >= UNRELIABLE_NO_SHOW_THRESHOLD,
     topService: topByCount(notCancelled.map((b) => ({ id: b.serviceId, name: b.serviceName }))),
     topResource: topByCount(notCancelled.map((b) => ({ id: b.resourceId, name: b.resourceName }))),
     daysInactive: Math.max(0, Math.floor((now.getTime() - anchor.getTime()) / MS_PER_DAY)),
@@ -275,6 +301,12 @@ export interface CrmListRow {
   totalSpent: number;
   /** Ids of the CRM tags assigned to this customer (Hito 20, parte B). */
   tagIds: string[];
+  /** Hito 20f: "Poco fiable" flag, marketing consent and erasure marker. */
+  unreliable: boolean;
+  noShowCountLast12Months: number;
+  marketingConsent: boolean;
+  marketingConsentAt: Date | null;
+  anonymized: boolean;
 }
 
 export interface CrmListQuery {
@@ -312,7 +344,9 @@ export function buildCrmRows(
     return {
       id: c.id,
       name: c.name,
-      phoneNumber: c.phoneNumber,
+      // An erased customer keeps a placeholder phone only to satisfy the
+      // per-tenant unique index; it is never shown or searchable.
+      phoneNumber: c.anonymizedAt ? "" : c.phoneNumber,
       email: c.email,
       createdAt: c.createdAt,
       segment: classifyCustomer(c.id, stats, own, vip, now),
@@ -321,6 +355,11 @@ export function buildCrmRows(
       nextBookingAt: stats.nextBookingAt,
       totalSpent: stats.totalSpent,
       tagIds: tagIdsByUser.get(c.id) ?? [],
+      unreliable: stats.unreliable,
+      noShowCountLast12Months: stats.noShowCountLast12Months,
+      marketingConsent: c.marketingConsent,
+      marketingConsentAt: c.marketingConsentAt,
+      anonymized: c.anonymizedAt !== null,
     };
   });
 }

@@ -1,4 +1,11 @@
-import { BookingStatus, OperatorRole, type Service, type Tenant } from "@prisma/client";
+import {
+  BookingStatus,
+  CommunicationKind,
+  CommunicationStatus,
+  OperatorRole,
+  type Service,
+  type Tenant,
+} from "@prisma/client";
 import { resendClient } from "../infrastructure/email/resend-client";
 import { composeCustomerEnvelope, composePlatformSender, resolvePlatformName } from "../infrastructure/email/email-identity";
 import { renderNewBookingPendingEmail } from "../infrastructure/email/templates/new-booking-pending.template";
@@ -10,6 +17,7 @@ import { tenantRepository } from "../repositories/tenant.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { resourceRepository } from "../repositories/resource.repository";
 import { userRepository } from "../repositories/user.repository";
+import { communicationRepository } from "../repositories/communication.repository";
 import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 
 /** Base URL of the public booking portal (`apps/web`'s `(public)/[slug]`
@@ -190,10 +198,16 @@ export const notificationService = {
 
       const bookingName = resolveBookingContactName({ contactName: input.contactName }, customer.name);
 
+      const kind =
+        input.newStatus === BookingStatus.CONFIRMED
+          ? CommunicationKind.BOOKING_CONFIRMED
+          : CommunicationKind.BOOKING_REJECTED;
+
       if (!customer.email) {
         console.log(
           `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping status-update email`,
         );
+        await logCommunication(input, kind, CommunicationStatus.SKIPPED_NO_EMAIL);
         return;
       }
 
@@ -230,7 +244,7 @@ export const notificationService = {
       // already accepts and validates one the day the data model has it.
       const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
 
-      const { error } = await resendClient.emails.send({
+      const { data, error } = await resendClient.emails.send({
         from,
         ...(replyTo ? { replyTo } : {}),
         to: [customer.email],
@@ -242,6 +256,9 @@ export const notificationService = {
         console.error(
           `[notification] Resend rejected booking-status-update (${input.newStatus}) email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
         );
+        await logCommunication(input, kind, CommunicationStatus.FAILED);
+      } else {
+        await logCommunication(input, kind, CommunicationStatus.SENT, data?.id);
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : "unknown error";
@@ -292,10 +309,13 @@ export const notificationService = {
 
       const bookingName = resolveBookingContactName({ contactName: input.contactName }, customer.name);
 
+      const kind = CommunicationKind.BOOKING_CANCELLED_AFTER_CONFIRMED;
+
       if (!customer.email) {
         console.log(
           `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping confirmed-cancellation email`,
         );
+        await logCommunication(input, kind, CommunicationStatus.SKIPPED_NO_EMAIL);
         return;
       }
 
@@ -312,7 +332,7 @@ export const notificationService = {
       // `sendBookingStatusUpdateNotification` above for the full rationale.
       const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
 
-      const { error } = await resendClient.emails.send({
+      const { data, error } = await resendClient.emails.send({
         from,
         ...(replyTo ? { replyTo } : {}),
         to: [customer.email],
@@ -324,6 +344,9 @@ export const notificationService = {
         console.error(
           `[notification] Resend rejected confirmed-cancellation email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
         );
+        await logCommunication(input, kind, CommunicationStatus.FAILED);
+      } else {
+        await logCommunication(input, kind, CommunicationStatus.SENT, data?.id);
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : "unknown error";
@@ -333,6 +356,34 @@ export const notificationService = {
     }
   },
 };
+
+/**
+ * Records one customer-facing email attempt in the CRM's communication log
+ * (Hito 20f, A2). Never throws: losing a log row must not turn a sent email
+ * into a reported failure. Logs ids only, never PII.
+ */
+async function logCommunication(
+  input: { tenantId: string; userId: string; bookingId: string },
+  kind: CommunicationKind,
+  status: CommunicationStatus,
+  providerMessageId?: string,
+): Promise<void> {
+  try {
+    await communicationRepository.create({
+      tenantId: input.tenantId,
+      userId: input.userId,
+      bookingId: input.bookingId,
+      kind,
+      status,
+      providerMessageId: providerMessageId ?? null,
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "unknown error";
+    console.error(
+      `[notification] could not record communication for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+    );
+  }
+}
 
 /** Builds the "search another slot" CTA link for the booking-cancelled
  * email — the public booking funnel (`apps/web`'s

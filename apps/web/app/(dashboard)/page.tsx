@@ -13,6 +13,7 @@ import {
   buildUserMap,
   computeDashboardKpis,
   filterBookingsByDate,
+  getSelectableUsers,
   isSameCalendarDay,
   BOOKING_STATUS_LABELS,
 } from "@/lib/booking-lookups";
@@ -122,6 +123,7 @@ function DashboardHome() {
   }, []);
 
   const userMap = useMemo(() => buildUserMap(users), [users]);
+  const selectableUsers = useMemo(() => getSelectableUsers(users), [users]);
   const resourceMap = useMemo(() => buildResourceMap(resources), [resources]);
   const serviceMap = useMemo(() => buildServiceMap(services), [services]);
 
@@ -382,7 +384,7 @@ function DashboardHome() {
       <BookingFormDialog
         open={createDialogOpen}
         onOpenChange={setCreateDialogOpen}
-        users={users}
+        users={selectableUsers}
         resources={resources}
         services={services}
         defaultDate={selectedDate}

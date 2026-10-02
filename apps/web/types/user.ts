@@ -28,4 +28,8 @@ export interface UserDto {
   email: string | null;
   /** ISO 8601 string — `Date` serializes to this over JSON. */
   createdAt: string;
+  /** Hito 20f (A4): set when an admin erased this customer's personal data.
+   * `phoneNumber` then holds a non-personal placeholder that is never shown.
+   * Optional so older fixtures and narrowed `Pick`s keep compiling. */
+  anonymizedAt?: string | null;
 }

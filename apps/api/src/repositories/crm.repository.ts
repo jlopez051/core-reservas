@@ -1,4 +1,5 @@
-import type { BookingStatus } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import type { BookingStatus, CommunicationKind, CommunicationStatus } from "@prisma/client";
 import type { CrmTagColorKey } from "@core-reservas/types";
 import { prisma } from "./prisma-client";
 import type { CrmBookingRecord, CrmCustomerRecord } from "../validation/crm.rules";
@@ -41,6 +42,33 @@ export interface CrmNoteRecord {
   createdAt: Date;
 }
 
+export interface CrmCommunicationRecord {
+  id: string;
+  bookingId: string | null;
+  kind: CommunicationKind;
+  status: CommunicationStatus;
+  createdAt: Date;
+}
+
+/** Values written over an erased customer (Hito 20f, A4). The phone keeps a
+ * unique placeholder because `(tenantId, phoneNumber)` is a unique index. */
+export const ANONYMIZED_USER_NAME = "Cliente eliminado";
+export const ANONYMIZED_PHONE_PREFIX = "anon-";
+
+/** Hard cap on the communications shown in a customer profile. */
+const PROFILE_COMMUNICATIONS_LIMIT = 50;
+
+const customerSelect = {
+  id: true,
+  name: true,
+  phoneNumber: true,
+  email: true,
+  createdAt: true,
+  marketingConsent: true,
+  marketingConsentAt: true,
+  anonymizedAt: true,
+} as const;
+
 const noteSelect = {
   id: true,
   userId: true,
@@ -72,14 +100,14 @@ export const crmRepository = {
   async findCustomers(tenantId: string): Promise<CrmCustomerRecord[]> {
     return prisma.user.findMany({
       where: { tenantId },
-      select: { id: true, name: true, phoneNumber: true, email: true, createdAt: true },
+      select: customerSelect,
     });
   },
 
   async findCustomerById(tenantId: string, id: string): Promise<CrmCustomerRecord | null> {
     return prisma.user.findFirst({
       where: { id, tenantId },
-      select: { id: true, name: true, phoneNumber: true, email: true, createdAt: true },
+      select: customerSelect,
     });
   },
 
@@ -95,6 +123,7 @@ export const crmRepository = {
         startTime: true,
         endTime: true,
         contactName: true,
+        priceAtBooking: true,
         service: { select: { name: true, price: true } },
         resource: { select: { name: true } },
       },
@@ -110,7 +139,9 @@ export const crmRepository = {
       status: row.status as BookingStatus,
       startTime: row.startTime,
       endTime: row.endTime,
-      price: Number(row.service.price),
+      // Same rule as Finanzas (`resolveBookingPrice`, Hito 20c): the price
+      // frozen at booking time, or the current one for older rows.
+      price: Number(row.priceAtBooking ?? row.service.price),
       contactName: row.contactName,
     }));
   },
@@ -207,5 +238,51 @@ export const crmRepository = {
 
   async deleteNote(id: string): Promise<void> {
     await prisma.userNote.delete({ where: { id } });
+  },
+
+  // --- Communications (Hito 20f, A2) ----------------------------------------
+
+  async findCommunications(tenantId: string, userId: string): Promise<CrmCommunicationRecord[]> {
+    return prisma.userCommunication.findMany({
+      where: { tenantId, userId },
+      select: { id: true, bookingId: true, kind: true, status: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: PROFILE_COMMUNICATIONS_LIMIT,
+    });
+  },
+
+  // --- Consent and erasure (Hito 20f, A3-A4) --------------------------------
+
+  async revokeMarketingConsent(userId: string, now: Date): Promise<void> {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { marketingConsent: false, marketingConsentAt: now, marketingConsentSource: "DASHBOARD" },
+    });
+  },
+
+  /**
+   * Erases a customer's personal data in one transaction: anonymous name and
+   * phone, no email, no consent, `Booking.contactName` cleared, notes and tag
+   * links deleted. Bookings and communication rows stay (they hold no PII),
+   * so metrics do not change. Irreversible.
+   */
+  async anonymizeCustomer(tenantId: string, userId: string, now: Date): Promise<void> {
+    await prisma.$transaction([
+      prisma.userNote.deleteMany({ where: { tenantId, userId } }),
+      prisma.userTag.deleteMany({ where: { userId } }),
+      prisma.booking.updateMany({ where: { tenantId, userId }, data: { contactName: null } }),
+      prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: ANONYMIZED_USER_NAME,
+          phoneNumber: `${ANONYMIZED_PHONE_PREFIX}${randomUUID()}`,
+          email: null,
+          marketingConsent: false,
+          marketingConsentAt: null,
+          marketingConsentSource: null,
+          anonymizedAt: now,
+        },
+      }),
+    ]);
   },
 };

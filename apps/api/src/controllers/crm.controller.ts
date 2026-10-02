@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import type { ApiSuccessResponse } from "@core-reservas/types";
 import { crmService, type CrmTagRef, type CrmUserListDto, type CrmUserProfileDto } from "../services/crm.service";
 import type { CrmNoteRecord, CrmTagRecord } from "../repositories/crm.repository";
-import type { CreateTagInput, CreateUserNoteInput, UpdateTagInput } from "../schemas/crm.schema";
+import type { AnonymizeUserInput, CreateTagInput, CreateUserNoteInput, UpdateTagInput } from "../schemas/crm.schema";
 import { ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -94,6 +94,24 @@ export async function unassignCrmUserTag(
 ): Promise<void> {
   await crmService.unassignTag(getAuth(req).tenantId, req.params.id, req.params.tagId);
   res.status(200).json({ success: true, data: { id: req.params.tagId } });
+}
+
+/** Hito 20f, A3: the dashboard can only withdraw consent, never give it. */
+export async function revokeCrmUserMarketingConsent(
+  req: Request<{ id: string }>,
+  res: Response<ApiSuccessResponse<{ id: string }>>,
+): Promise<void> {
+  await crmService.revokeMarketingConsent(getAuth(req).tenantId, req.params.id);
+  res.status(200).json({ success: true, data: { id: req.params.id } });
+}
+
+/** Hito 20f, A4: irreversible erasure of the customer's personal data. */
+export async function anonymizeCrmUser(
+  req: Request<{ id: string }, unknown, AnonymizeUserInput>,
+  res: Response<ApiSuccessResponse<{ id: string }>>,
+): Promise<void> {
+  await crmService.anonymizeUser(getAuth(req).tenantId, req.params.id, req.body.confirmation);
+  res.status(200).json({ success: true, data: { id: req.params.id } });
 }
 
 function readListParams(req: Request) {

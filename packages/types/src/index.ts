@@ -13,7 +13,7 @@
  */
 
 /** Mirrors the `BookingStatus` enum in prisma/schema.prisma. */
-export type BookingStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED";
+export type BookingStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
 
 /**
  * Name of the `httpOnly` Operator session cookie (Hito 5, moved here in

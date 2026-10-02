@@ -14,10 +14,10 @@ export type BookingsByStatus = Record<BookingStatus, BookingDto[]>;
 
 /**
  * @param bookings bookings of ONE day (already filtered by date)
- * @returns the four status columns, each in chronological order
+ * @returns one list per status, each in chronological order
  */
 export function groupBookingsByStatus(bookings: readonly BookingDto[]): BookingsByStatus {
-  const groups: BookingsByStatus = { PENDING: [], CONFIRMED: [], COMPLETED: [], CANCELLED: [] };
+  const groups: BookingsByStatus = { PENDING: [], CONFIRMED: [], COMPLETED: [], CANCELLED: [], NO_SHOW: [] };
   for (const booking of [...bookings].sort(byStart)) {
     groups[booking.status].push(booking);
   }

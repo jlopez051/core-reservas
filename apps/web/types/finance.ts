@@ -19,6 +19,8 @@ export interface FinanceRevenueProjection {
   confirmedNext7Days: FinancePeriodAmount;
   confirmedNext30Days: FinancePeriodAmount;
   completedLast30Days: FinancePeriodAmount;
+  /** Revenue lost to "No presentado" in the same 30 days (Hito 20f). */
+  noShowLast30Days: FinancePeriodAmount;
 }
 
 export type FinanceMatrixTier = "alto" | "bajo" | "sin_datos";

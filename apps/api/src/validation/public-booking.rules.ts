@@ -85,3 +85,13 @@ export function isHoneypotFilled(website: unknown): boolean {
   }
   return true;
 }
+
+/**
+ * Whether a public booking should record marketing consent (Hito 20f, A3):
+ * only when the customer explicitly ticked the box and the `User` does not
+ * already have it. An unticked or absent box never withdraws consent;
+ * withdrawing happens from the dashboard (and, later, an unsubscribe link).
+ */
+export function shouldRecordMarketingConsent(requested: boolean | undefined, current: boolean): boolean {
+  return requested === true && !current;
+}

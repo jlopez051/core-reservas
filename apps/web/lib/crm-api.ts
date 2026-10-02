@@ -67,3 +67,16 @@ export function assignCrmTag(userId: string, tagId: string): Promise<{ id: strin
 export function unassignCrmTag(userId: string, tagId: string): Promise<{ id: string }> {
   return apiDelete<{ id: string }>(`/api/crm/users/${encodeURIComponent(userId)}/tags/${encodeURIComponent(tagId)}`);
 }
+
+/** Hito 20f, A3: withdraws marketing consent (the dashboard can never give it). */
+export function revokeCrmMarketingConsent(userId: string): Promise<{ id: string }> {
+  return apiDelete<{ id: string }>(`/api/crm/users/${encodeURIComponent(userId)}/marketing-consent`);
+}
+
+/** Typed confirmation the erase endpoint requires (`crm.service.ts#ANONYMIZE_CONFIRMATION`). */
+export const CRM_ANONYMIZE_CONFIRMATION = "ELIMINAR";
+
+/** Hito 20f, A4: irreversible erasure of the customer's personal data (admin only). */
+export function anonymizeCrmUser(userId: string, confirmation: string): Promise<{ id: string }> {
+  return apiPost<{ id: string }>(`/api/crm/users/${encodeURIComponent(userId)}/anonymize`, { confirmation });
+}

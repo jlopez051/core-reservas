@@ -1,6 +1,7 @@
 import type { AuthenticatedOperator, CrmTagColorKey } from "@core-reservas/types";
 import {
   crmRepository,
+  type CrmCommunicationRecord,
   type CrmNoteRecord,
   type CrmTagRecord,
   type CrmUserTagLink,
@@ -82,7 +83,12 @@ export interface CrmUserProfileDto {
   bookings: CrmBookingHistoryEntry[];
   tags: CrmTagRef[];
   notes: CrmNoteRecord[];
+  /** Customer-facing emails sent, newest first (Hito 20f, A2). */
+  communications: CrmCommunicationRecord[];
 }
+
+/** Typed confirmation the erase endpoint requires (Hito 20f, A4). */
+export const ANONYMIZE_CONFIRMATION = "ELIMINAR";
 
 /**
  * Business logic for the CRM (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`).
@@ -137,11 +143,12 @@ export const crmService = {
     }
     const currencyCode = await getCurrencyCode(tenantId);
     // The whole tenant's bookings are needed for the VIP ranking.
-    const [bookings, tags, links, notes] = await Promise.all([
+    const [bookings, tags, links, notes, communications] = await Promise.all([
       crmRepository.findBookings(tenantId),
       crmRepository.findTags(tenantId),
       crmRepository.findUserTagLinks(tenantId),
       crmRepository.findNotes(tenantId, userId),
+      crmRepository.findCommunications(tenantId, userId),
     ]);
     const byUser = groupBookingsByUser(bookings);
     const own = byUser.get(userId) ?? [];
@@ -156,7 +163,42 @@ export const crmService = {
     const ownTagIds = new Set(links.filter((l) => l.userId === userId).map((l) => l.tagId));
     const ownTags = tags.filter((t) => ownTagIds.has(t.id)).map(toTagRef);
 
-    return { currencyCode, user, segment, stats, bookings: history, tags: ownTags, notes };
+    // An erased customer's placeholder phone is never exposed.
+    const safeUser = user.anonymizedAt ? { ...user, phoneNumber: "" } : user;
+    return { currencyCode, user: safeUser, segment, stats, bookings: history, tags: ownTags, notes, communications };
+  },
+
+  // --- Consent and erasure (Hito 20f, A3-A4) --------------------------------
+
+  /**
+   * Withdraws the customer's marketing consent (e.g. they asked by phone).
+   * The dashboard can only withdraw it: consent is only ever GIVEN by the
+   * customer, in the public portal.
+   *
+   * @throws {NotFoundError} if the customer isn't in this tenant.
+   */
+  async revokeMarketingConsent(tenantId: string, userId: string): Promise<void> {
+    await findOwnCustomerOrThrow(tenantId, userId);
+    await crmRepository.revokeMarketingConsent(userId, new Date());
+  },
+
+  /**
+   * Erases the customer's personal data (RGPD art. 17). `TENANT_ADMIN` only
+   * (enforced in the route). Irreversible: see
+   * `crmRepository.anonymizeCustomer` for exactly what changes.
+   *
+   * @param confirmation Must equal {@link ANONYMIZE_CONFIRMATION}; a second
+   *   check besides the UI's typed confirmation.
+   * @throws {NotFoundError} if the customer isn't in this tenant.
+   * @throws {ValidationError} on a wrong confirmation.
+   * @throws {ConflictError} if the customer was already erased.
+   */
+  async anonymizeUser(tenantId: string, userId: string, confirmation: string): Promise<void> {
+    if (confirmation !== ANONYMIZE_CONFIRMATION) {
+      throw new ValidationError(`confirmation must be '${ANONYMIZE_CONFIRMATION}'.`);
+    }
+    await findActiveCustomerOrThrow(tenantId, userId);
+    await crmRepository.anonymizeCustomer(tenantId, userId, new Date());
   },
 
   // --- Notes -----------------------------------------------------------------
@@ -168,7 +210,7 @@ export const crmService = {
    * @throws {ValidationError} on a blank or oversized body.
    */
   async addNote(auth: AuthenticatedOperator, userId: string, body: string): Promise<CrmNoteRecord> {
-    await findOwnCustomerOrThrow(auth.tenantId, userId);
+    await findActiveCustomerOrThrow(auth.tenantId, userId);
     if (!isValidNoteBody(body)) {
       throw new ValidationError("body must not be blank or too long.");
     }
@@ -244,7 +286,7 @@ export const crmService = {
 
   /** Assigns a tag to a customer (idempotent). Both must be in this tenant. */
   async assignTag(tenantId: string, userId: string, tagId: string): Promise<void> {
-    await Promise.all([findOwnCustomerOrThrow(tenantId, userId), findOwnTagOrThrow(tenantId, tagId)]);
+    await Promise.all([findActiveCustomerOrThrow(tenantId, userId), findOwnTagOrThrow(tenantId, tagId)]);
     await crmRepository.assignTag(userId, tagId);
   },
 
@@ -295,11 +337,22 @@ function toListItem(row: CrmListRow, tagsById: Map<string, CrmTagRecord>): CrmLi
   return { ...rest, tags };
 }
 
-async function findOwnCustomerOrThrow(tenantId: string, userId: string): Promise<void> {
+async function findOwnCustomerOrThrow(tenantId: string, userId: string): Promise<CrmCustomerRecord> {
   const user = await crmRepository.findCustomerById(tenantId, userId);
   if (!user) {
     throw new NotFoundError(`User '${userId}' not found.`);
   }
+  return user;
+}
+
+/** Same as {@link findOwnCustomerOrThrow}, but an erased customer can't get
+ * new notes, tags or a second erasure (`409`). */
+async function findActiveCustomerOrThrow(tenantId: string, userId: string): Promise<CrmCustomerRecord> {
+  const user = await findOwnCustomerOrThrow(tenantId, userId);
+  if (user.anonymizedAt) {
+    throw new ConflictError(`User '${userId}' was erased.`);
+  }
+  return user;
 }
 
 async function findOwnTagOrThrow(tenantId: string, tagId: string): Promise<CrmTagRecord> {

@@ -63,6 +63,9 @@ export const CRM_CSV_HEADER = [
   "Moneda",
   "Etiquetas",
   "Cliente desde",
+  "Ausencias (12 meses)",
+  "Consentimiento marketing",
+  "Fecha consentimiento",
 ];
 
 /**
@@ -94,6 +97,9 @@ export function buildCrmCsv(
         escapeCsvCell(currencyCode),
         escapeCsvCell(r.tagNames.join(" | ")),
         day(r.createdAt),
+        String(r.noShowCountLast12Months),
+        r.marketingConsent ? "Sí" : "No",
+        day(r.marketingConsentAt),
       ].join(","),
     );
   }

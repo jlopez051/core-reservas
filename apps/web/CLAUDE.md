@@ -766,3 +766,14 @@ etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonth
   `CRM_TAG_TONE` (tokens de tema).
 - Copy y colores de segmento en `lib/crm-format.ts` (solo tokens de tema; copy sin firma de Marketing). Tipos a
   mano en `types/crm.ts`, sincronizados con `apps/api/src/services/crm.service.ts`.
+- Fase 2A (Hito 20f, `docs/hitos/20e_crm_fase2_propuesta.md`):
+  - `BookingStatus` gana `NO_SHOW` (aquí y en `@core-reservas/types`), con etiqueta "No presentado" y token fijo
+    `--status-no-show` en `globals.css`. `getValidNextStatuses(status, startTime)` solo ofrece `NO_SHOW` si la
+    reserva ya empezó (igual que `canMarkNoShow` en la API).
+  - Ficha: aviso "Poco fiable", KPI "No presentado", `client-communications.tsx` y `client-privacy.tsx`
+    (consentimiento: solo retirar; supresión: solo admin, diálogo con "ELIMINAR" escrito). Una ficha suprimida es
+    de solo lectura. `getSelectableUsers` (en `lib/booking-lookups.ts`) quita a los clientes suprimidos de "Nueva
+    reserva"; `getBookingContact` no muestra su teléfono de relleno.
+  - Portal, paso 3: casilla opcional y desmarcada de consentimiento (`step3.marketingConsent`, borrador aprobado por
+    Juan, pendiente de revisión legal), visible solo si hay email; se envía `marketingConsent: true` solo si se marca.
+  - Finanzas: línea "No realizado por clientes no presentados" bajo la proyección.
