@@ -42,6 +42,8 @@ function booking(userId: string, status: BookingStatus, startTime: Date, overrid
     endTime: new Date(startTime.getTime() + 30 * 60 * 1000),
     price: 20,
     contactName: null,
+    createdAt: new Date(startTime.getTime() - 3 * DAY),
+    updatedAt: new Date(startTime.getTime() - 3 * DAY),
     ...overrides,
   };
 }

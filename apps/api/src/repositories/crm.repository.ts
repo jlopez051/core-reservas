@@ -123,6 +123,8 @@ export const crmRepository = {
         startTime: true,
         endTime: true,
         contactName: true,
+        createdAt: true,
+        updatedAt: true,
         priceAtBooking: true,
         service: { select: { name: true, price: true } },
         resource: { select: { name: true } },
@@ -143,6 +145,8 @@ export const crmRepository = {
       // frozen at booking time, or the current one for older rows.
       price: Number(row.priceAtBooking ?? row.service.price),
       contactName: row.contactName,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
     }));
   },
 

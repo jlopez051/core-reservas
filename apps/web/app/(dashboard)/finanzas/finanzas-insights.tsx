@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { TrendBars } from "@/components/dashboard/charts/trend-bars";
+import { WeekHourHeatmap } from "@/components/dashboard/charts/week-hour-heatmap";
 import { useCan } from "@/hooks/use-can";
 import { isApiRequestError } from "@/lib/api-client";
 import { financeExportUrl, saveMonthlyRevenueGoal } from "@/lib/finanzas-api";
@@ -24,6 +26,7 @@ import type {
   FinanceOccupancy,
   FinanceRevenueTrend,
 } from "@/types/finance";
+import type { TrendBarDatum } from "@/types/charts";
 
 /**
  * Cells added to `/finanzas` in Hito 20b (`docs/hitos/20b_finanzas_mercado_propuesta.md`,
@@ -299,21 +302,11 @@ export function OccupancyCell({ occupancy, currencyCode }: { occupancy: FinanceO
 
 type TrendGranularity = "months" | "weeks";
 
-interface TrendBar {
-  key: string;
-  label: string;
-  fullLabel: string;
-  amount: number;
-  bookingCount: number;
-  previous: number | null;
-  isCurrent: boolean;
-}
-
 export function RevenueTrendCell({ trend, currencyCode }: { trend: FinanceRevenueTrend; currencyCode: string }) {
   const [granularity, setGranularity] = useState<TrendGranularity>("months");
   const money = (amount: number) => formatCurrencyAmount(amount, currencyCode);
 
-  const bars: TrendBar[] =
+  const bars: TrendBarDatum[] =
     granularity === "months"
       ? trend.months.map((point) => ({
           key: point.month,
@@ -334,9 +327,6 @@ export function RevenueTrendCell({ trend, currencyCode }: { trend: FinanceRevenu
           isCurrent: point.isCurrent,
         }));
 
-  const hasPrevious = bars.some((bar) => bar.previous !== null);
-  const max = Math.max(1, ...bars.map((bar) => Math.max(bar.amount, bar.previous ?? 0)));
-  const peak = bars.reduce<TrendBar | null>((best, bar) => (best === null || bar.amount > best.amount ? bar : best), null);
   const total = bars.reduce((sum, bar) => sum + bar.amount, 0);
 
   return (
@@ -369,77 +359,12 @@ export function RevenueTrendCell({ trend, currencyCode }: { trend: FinanceRevenu
         </div>
       </div>
 
-      {hasPrevious && (
-        <div className="mt-3 flex gap-4 text-xs text-ink-muted" aria-hidden="true">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-[2px] bg-brand-primary" /> Este año
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-[2px] bg-border-strong" /> Año anterior
-          </span>
-        </div>
-      )}
-
-      <div className="mt-4 flex h-44 items-end gap-1 border-b border-border sm:gap-2" aria-hidden="true">
-        {bars.map((bar) => {
-          const tooltip = `${bar.fullLabel}: ${money(bar.amount)} (${bar.bookingCount} reservas)${
-            bar.previous !== null ? ` · año anterior ${money(bar.previous)}` : ""
-          }${bar.isCurrent ? " · en curso" : ""}`;
-          const showValue = bar.amount > 0 && bar.key === peak?.key;
-          return (
-            <div key={bar.key} title={tooltip} className="group flex h-full min-w-0 flex-1 items-end justify-center gap-[2px]">
-              {hasPrevious && (
-                <div
-                  className="w-full max-w-4 rounded-t-[4px] bg-border-strong"
-                  style={{ height: `${((bar.previous ?? 0) / max) * 100}%` }}
-                />
-              )}
-              <div className="relative flex w-full max-w-6 flex-col items-center justify-end" style={{ height: `${(bar.amount / max) * 100}%` }}>
-                {showValue && (
-                  <span className="absolute -top-5 text-[10px] whitespace-nowrap tabular-nums text-ink">
-                    {money(bar.amount)}
-                  </span>
-                )}
-                <div
-                  className={cn(
-                    "h-full w-full rounded-t-[4px] bg-brand-primary group-hover:opacity-80",
-                    bar.isCurrent && "opacity-60",
-                  )}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-1.5 flex gap-1 sm:gap-2" aria-hidden="true">
-        {bars.map((bar, index) => (
-          <span key={bar.key} className="min-w-0 flex-1 truncate text-center text-[10px] text-ink-muted">
-            {granularity === "weeks" && index % 2 === 1 ? "" : bar.label}
-          </span>
-        ))}
-      </div>
-
-      <table className="sr-only">
-        <caption>Ingresos de reservas completadas por {granularity === "months" ? "mes" : "semana"}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Periodo</th>
-            <th scope="col">Ingresos</th>
-            <th scope="col">Reservas</th>
-            {hasPrevious && <th scope="col">Año anterior</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {bars.map((bar) => (
-            <tr key={bar.key}>
-              <th scope="row">{bar.fullLabel}</th>
-              <td>{money(bar.amount)}</td>
-              <td>{bar.bookingCount}</td>
-              {hasPrevious && <td>{bar.previous !== null ? money(bar.previous) : "sin datos"}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <TrendBars
+        bars={bars}
+        formatAmount={money}
+        caption={`Ingresos de reservas completadas por ${granularity === "months" ? "mes" : "semana"}`}
+        thinLabels={granularity === "weeks"}
+      />
       <Muted className="mt-3">
         Reservas completadas, al precio actual de cada servicio. El periodo en curso aparece más claro porque aún no
         ha terminado.
@@ -450,95 +375,17 @@ export function RevenueTrendCell({ trend, currencyCode }: { trend: FinanceRevenu
 
 // --- F2: demand heat map ----------------------------------------------------------------
 
-/** Sequential steps of the brand hue, light to dark, for the heat map. */
-const HEAT_STEPS = [0, 18, 36, 58, 82] as const;
-
-function heatStep(count: number, max: number): number {
-  if (count === 0 || max === 0) return 0;
-  return Math.min(HEAT_STEPS.length - 1, Math.ceil((count / max) * (HEAT_STEPS.length - 1)));
-}
-
 export function DemandHeatmapCell({ heatmap }: { heatmap: FinanceDemandHeatmap }) {
-  const hours = Array.from({ length: heatmap.toHour - heatmap.fromHour }, (_, index) => heatmap.fromHour + index);
-
   return (
     <Cell className="md:col-span-2">
       <CellLabel>Demanda por día y hora (últimos {heatmap.windowDays} días)</CellLabel>
       {heatmap.totalBookings === 0 ? (
         <p className="mt-2 text-sm text-ink-muted">Todavía no hay reservas en este periodo.</p>
       ) : (
-        <>
-          <div className="mt-3 overflow-x-auto">
-            <div
-              className="grid min-w-max gap-[2px] text-[10px]"
-              style={{ gridTemplateColumns: `2.25rem repeat(${hours.length}, minmax(1.25rem, 1fr))` }}
-              aria-hidden="true"
-            >
-              <span />
-              {hours.map((hour) => (
-                <span key={hour} className="text-center text-ink-muted tabular-nums">
-                  {hour % 2 === 0 ? hour : ""}
-                </span>
-              ))}
-              {heatmap.rows.map((row) => (
-                <HeatRow key={row.weekday} row={row} hours={hours} max={heatmap.maxCount} />
-              ))}
-            </div>
-          </div>
-          <div className="mt-3 flex items-center gap-1.5 text-[10px] text-ink-muted" aria-hidden="true">
-            <span>Menos</span>
-            {HEAT_STEPS.map((step) => (
-              <span
-                key={step}
-                className="size-3 rounded-[2px] border border-border/60"
-                style={{ background: `color-mix(in oklab, var(--brand-primary) ${step}%, var(--surface))` }}
-              />
-            ))}
-            <span>Más</span>
-          </div>
-          <table className="sr-only">
-            <caption>Reservas solicitadas por día de la semana y hora de inicio</caption>
-            <thead>
-              <tr>
-                <th scope="col">Día</th>
-                {hours.map((hour) => (
-                  <th key={hour} scope="col">
-                    {hour}:00
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {heatmap.rows.map((row) => (
-                <tr key={row.weekday}>
-                  <th scope="row">{WEEKDAY_LONG_LABELS[row.weekday]}</th>
-                  {row.counts.map((count, index) => (
-                    <td key={hours[index]}>{count}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+        <WeekHourHeatmap grid={heatmap} caption="Reservas solicitadas por día de la semana y hora de inicio" />
       )}
       <Muted className="mt-3">Celdas claras en horario abierto son huecos candidatos para promociones.</Muted>
     </Cell>
-  );
-}
-
-function HeatRow({ row, hours, max }: { row: FinanceDemandHeatmap["rows"][number]; hours: number[]; max: number }) {
-  return (
-    <>
-      <span className="self-center text-ink-muted">{WEEKDAY_SHORT_LABELS[row.weekday]}</span>
-      {row.counts.map((count, index) => (
-        <span
-          key={hours[index]}
-          title={`${WEEKDAY_LONG_LABELS[row.weekday]} ${hours[index]}:00: ${count === 1 ? "1 reserva" : `${count} reservas`}`}
-          className="h-5 rounded-[2px] hover:ring-2 hover:ring-ink"
-          style={{ background: `color-mix(in oklab, var(--brand-primary) ${HEAT_STEPS[heatStep(count, max)]}%, var(--surface))` }}
-        />
-      ))}
-    </>
   );
 }
 

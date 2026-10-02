@@ -1,4 +1,6 @@
 import type { BookingStatus, CrmTagColorKey } from "@core-reservas/types";
+import type { WeekHourGrid } from "@/types/charts";
+import type { FinanceWeekday } from "@/types/finance";
 
 /**
  * Hand-picked DTOs mirroring `GET /api/crm/users` and `GET /api/crm/users/:id`
@@ -115,10 +117,71 @@ export interface CrmUserProfileDto {
   };
   segment: CrmSegment;
   stats: CrmCustomerStats;
+  /** Hito 20g. */
+  insights: CrmCustomerInsights;
   bookings: CrmBookingHistoryEntry[];
   tags: CrmTagRef[];
   notes: CrmNote[];
   communications: CrmCommunication[];
+}
+
+// --- Hito 20g: per-customer analytics (`apps/api/src/validation/crm-insights.rules.ts`) ---
+
+export type CrmDayBand = "morning" | "midday" | "afternoon" | "evening";
+
+export interface CrmExpectedVisit {
+  status: "booked" | "on_time" | "late" | "unknown";
+  expectedAt: string | null;
+  daysUntil: number | null;
+  daysLate: number | null;
+}
+
+export interface CrmSpendComparison {
+  customersCompared: number;
+  /** 0..1 of the other customers with visits who spent less. */
+  spendPercentile: number | null;
+  businessAverageTicket: number | null;
+  /** `(own - business) / business`. */
+  ticketDifferenceRate: number | null;
+}
+
+export interface CrmMonthPoint {
+  month: string;
+  visits: number;
+  amount: number;
+  isCurrent: boolean;
+}
+
+export interface CrmShare {
+  id: string;
+  name: string;
+  count: number;
+  share: number;
+}
+
+export interface CrmCustomerInsights {
+  spentLast12Months: number;
+  /** An estimate; `null` below 3 visits. */
+  estimatedAnnualValue: number | null;
+  estimatedVisitsPerYear: number | null;
+  expectedVisit: CrmExpectedVisit;
+  comparison: CrmSpendComparison;
+  months: CrmMonthPoint[];
+  habits: {
+    heatmap: WeekHourGrid;
+    preferredWeekday: FinanceWeekday | null;
+    preferredDayBand: CrmDayBand | null;
+    averageLeadDays: number | null;
+  };
+  mix: {
+    services: CrmShare[];
+    resources: CrmShare[];
+    latestNewService: { id: string; name: string; firstVisitAt: string } | null;
+  };
+  reliability: {
+    averageCancellationLeadHours: number | null;
+    cancellationsMeasured: number;
+  };
 }
 
 export type CrmCommunicationKind = "BOOKING_CONFIRMED" | "BOOKING_REJECTED" | "BOOKING_CANCELLED_AFTER_CONFIRMED";

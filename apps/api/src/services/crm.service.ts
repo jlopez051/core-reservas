@@ -17,6 +17,7 @@ import {
   MAX_TAGS_PER_TENANT,
 } from "../validation/crm-records.rules";
 import type { CreateTagInput, UpdateTagInput } from "../schemas/crm.schema";
+import { computeCustomerInsights, type CrmCustomerInsights } from "../validation/crm-insights.rules";
 import {
   buildCrmRows,
   classifyCustomer,
@@ -72,7 +73,7 @@ export interface CrmUserListDto {
 }
 
 /** One entry of the profile's booking history, newest first. */
-export type CrmBookingHistoryEntry = Omit<CrmBookingRecord, "userId">;
+export type CrmBookingHistoryEntry = Omit<CrmBookingRecord, "userId" | "createdAt" | "updatedAt">;
 
 /** `GET /api/crm/users/:id` payload. */
 export interface CrmUserProfileDto {
@@ -80,6 +81,8 @@ export interface CrmUserProfileDto {
   user: CrmCustomerRecord;
   segment: CrmSegment;
   stats: CrmCustomerStats;
+  /** Analytics of the "Resumen" and "Análisis" tabs (Hito 20g). */
+  insights: CrmCustomerInsights;
   bookings: CrmBookingHistoryEntry[];
   tags: CrmTagRef[];
   notes: CrmNoteRecord[];
@@ -131,8 +134,10 @@ export const crmService = {
   },
 
   /**
-   * Full CRM profile of one customer: contact data, KPIs, segment and
-   * booking history (newest first).
+   * Full CRM profile of one customer: contact data, KPIs, segment,
+   * analytics (Hito 20g: value, expected visit, comparison with the rest of
+   * the base, monthly series, habits, mix, reliability) and booking history
+   * (newest first).
    *
    * @throws {NotFoundError} if the customer doesn't exist in this tenant.
    */
@@ -141,8 +146,9 @@ export const crmService = {
     if (!user) {
       throw new NotFoundError(`User '${userId}' not found.`);
     }
-    const currencyCode = await getCurrencyCode(tenantId);
-    // The whole tenant's bookings are needed for the VIP ranking.
+    const tenant = await getTenantOrThrow(tenantId);
+    // The whole tenant's bookings are needed for the VIP ranking and the
+    // spend comparison.
     const [bookings, tags, links, notes, communications] = await Promise.all([
       crmRepository.findBookings(tenantId),
       crmRepository.findTags(tenantId),
@@ -155,17 +161,35 @@ export const crmService = {
     const now = new Date();
     const stats = computeCustomerStats(user, own, now);
     const segment = classifyCustomer(userId, stats, own, computeVipUserIds(byUser, now), now);
+    const insights = computeCustomerInsights({
+      userId,
+      own,
+      stats,
+      bookingsByUser: byUser,
+      calendar: { timeZone: tenant.timezone, businessHours: tenant.businessHours },
+      now,
+    });
 
     const history = [...own]
       .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
-      .map(({ userId: _omit, ...rest }) => rest);
+      .map(({ userId: _user, createdAt: _created, updatedAt: _updated, ...rest }) => rest);
 
     const ownTagIds = new Set(links.filter((l) => l.userId === userId).map((l) => l.tagId));
     const ownTags = tags.filter((t) => ownTagIds.has(t.id)).map(toTagRef);
 
     // An erased customer's placeholder phone is never exposed.
     const safeUser = user.anonymizedAt ? { ...user, phoneNumber: "" } : user;
-    return { currencyCode, user: safeUser, segment, stats, bookings: history, tags: ownTags, notes, communications };
+    return {
+      currencyCode: tenant.currencyCode,
+      user: safeUser,
+      segment,
+      stats,
+      insights,
+      bookings: history,
+      tags: ownTags,
+      notes,
+      communications,
+    };
   },
 
   // --- Consent and erasure (Hito 20f, A3-A4) --------------------------------
@@ -376,12 +400,16 @@ function assertTagColor(colorKey: string): void {
   }
 }
 
-async function getCurrencyCode(tenantId: string): Promise<string> {
+async function getTenantOrThrow(tenantId: string) {
   const tenant = await tenantRepository.findById(tenantId);
   if (!tenant) {
     throw new NotFoundError(`Tenant '${tenantId}' not found.`);
   }
-  return tenant.currencyCode;
+  return tenant;
+}
+
+async function getCurrencyCode(tenantId: string): Promise<string> {
+  return (await getTenantOrThrow(tenantId)).currencyCode;
 }
 
 function parseListParams(params: CrmListParams): CrmListQuery {

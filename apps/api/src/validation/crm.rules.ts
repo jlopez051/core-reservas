@@ -70,6 +70,11 @@ export interface CrmBookingRecord {
   endTime: Date;
   price: number;
   contactName: string | null;
+  /** When the booking entered the agenda (lead time, Hito 20g). */
+  createdAt: Date;
+  /** Last change of the booking; for a `CANCELLED` one it approximates when
+   * it was cancelled (Hito 20g, there is no `cancelledAt` column). */
+  updatedAt: Date;
 }
 
 export interface CrmCustomerRecord {

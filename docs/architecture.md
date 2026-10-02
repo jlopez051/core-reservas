@@ -691,3 +691,24 @@ además activa RLS en `UserNote`, `Tag` y `UserTag` (la de la Fase 1 no lo hací
 - **Web:** estado y color `--status-no-show` (token fijo), botón "No presentado" solo en reservas confirmadas ya
   empezadas, aviso "Poco fiable" en listado y ficha, secciones "Comunicaciones" y "Privacidad" en la ficha, columnas
   nuevas en el CSV (ausencias, consentimiento y su fecha).
+
+## Ficha de cliente con análisis (Hito 20g, `docs/hitos/20g_ficha_cliente_analitica_propuesta.md`)
+
+Aprobado por Juan el 2026-10-02. Sin migración, dependencias ni endpoints nuevos: `GET /api/crm/users/:id` gana
+`insights`.
+
+- **Reglas puras** en `apps/api/src/validation/crm-insights.rules.ts` (tests en `crm-insights.rules.test.ts`):
+  gasto 12 meses; valor estimado a 12 meses (ticket medio × 365 / frecuencia media, solo con 3+ visitas, se muestra
+  como estimación); próxima visita esperada (última visita + su frecuencia: `booked`, `on_time`, `late`, `unknown`);
+  comparativa con el resto de clientes con visitas (percentil de gasto, solo con 5+ clientes, y ticket frente a la
+  media del negocio); serie mensual y rejilla día × hora calculadas con `computeRevenueTrend` y
+  `computeDemandHeatmap` de Finanzas (mismo calendario local; la rejilla usa 365 días); día y franja preferidos (3+
+  reservas); antelación media al reservar (`startTime - createdAt`); reparto de servicios y recursos; aviso medio
+  al cancelar, aproximado con `updatedAt` (no hay `cancelledAt`).
+- `CrmBookingRecord` gana `createdAt`/`updatedAt`; el historial del DTO no los expone.
+- **Web:** la ficha `/clients/[id]` se divide en 4 pestañas por `?tab=` (`resumen`, `analisis`, `historial`,
+  `notas`). Piezas compartidas del rediseño (Hito 21a §6) en `apps/web/components/dashboard/primitives/`
+  (`PageHeader`, `EntityHeader`, `StatTile`/`StatRow`, `Section`, `TabNav`; tipos en `types/ui-primitives.ts`) y
+  gráficos compartidos con Finanzas en `components/dashboard/charts/` (`TrendBars`, `WeekHourHeatmap`; tipos en
+  `types/charts.ts`). Solo tokens de tema.
+- Fuera: puntualidad (no hay hora de llegada; requiere migración).

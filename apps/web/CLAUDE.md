@@ -777,3 +777,19 @@ etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonth
   - Portal, paso 3: casilla opcional y desmarcada de consentimiento (`step3.marketingConsent`, borrador aprobado por
     Juan, pendiente de revisión legal), visible solo si hay email; se envía `marketingConsent: true` solo si se marca.
   - Finanzas: línea "No realizado por clientes no presentados" bajo la proyección.
+- Hito 20g (`docs/hitos/20g_ficha_cliente_analitica_propuesta.md`): la ficha va en 4 pestañas por `?tab=`
+  (`page.tsx` + `client-summary-tab.tsx`, `client-analysis-tab.tsx`, `client-history-tab.tsx` con filtro por estado;
+  "Notas y privacidad" reúne notas, comunicaciones y privacidad). Datos en `profile.insights` (`types/crm.ts`), copy
+  en `lib/crm-format.ts` (`describeExpectedVisit`, `describeSpendPercentile`, `describeTicketDifference`,
+  `describePreferredSlot`, `formatLeadDays`, `formatNoticeHours`, `formatDecimal`).
+
+## Piezas compartidas del panel (Hito 21a §6) y gráficos
+
+- `components/dashboard/primitives/`: `PageHeader`, `EntityHeader` (monograma neutro, `children` opcional para una
+  fila extra), `StatTile`/`StatRow` (2 columnas en móvil, fila con divisores desde `md`; solo regla inferior porque
+  suele ir bajo un `Section`), `Section` (título con regla, sin tarjeta), `TabNav` (enlaces; activa la que coincide
+  con ruta + query, o la primera). Contratos en `types/ui-primitives.ts`. Solo tokens: el rediseño las reestiliza en
+  estos mismos archivos.
+- `components/dashboard/charts/`: `TrendBars` y `WeekHourHeatmap`, sacados de Finanzas sin cambio visual. La tabla
+  para lectores de pantalla va dentro de un `div.sr-only` (en la propia `<table>` el `caption` ensanchaba la página
+  en móvil). Las celdas vacías del mapa usan `--surface`: colócalo sobre `bg-card`.
