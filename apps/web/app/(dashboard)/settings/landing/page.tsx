@@ -1,0 +1,589 @@
+"use client";
+
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { LANDING_SOCIAL_NETWORKS, type LandingConfig, type LandingSocialNetwork } from "@core-reservas/types";
+import { Button } from "@/components/ui/button";
+import { LandingPage } from "@/components/public/landing/landing-page";
+import { useCan } from "@/hooks/use-can";
+import { apiGet, apiPatch, isApiRequestError } from "@/lib/api-client";
+import { parseBusinessHours } from "@/lib/calendar-range";
+import {
+  describeLandingSaveError,
+  fromDraft,
+  isRequiredSection,
+  LANDING_DRAFT_LIMITS as LIMITS,
+  looksLikeHttpsUrl,
+  moveSection,
+  SECTION_LABELS,
+  toDraft,
+  type LandingDraft,
+} from "@/lib/landing-draft";
+import { parseMood } from "@/lib/mood";
+import { useSession } from "@/lib/session-context";
+import { cn } from "@/lib/utils";
+import type { ResourceDto } from "@/types/resource";
+import type { ServiceDto } from "@/types/service";
+
+/**
+ * `/settings/landing` — editor of the tenant's public landing page (Hito 20d,
+ * `docs/hitos/20d_landing_negocio_spec.md` §6). `TENANT_ADMIN` only: both
+ * `GET`/`PATCH /api/tenants/:id/landing` are `authorize("TENANT_ADMIN")`, so a
+ * `TENANT_STAFF` gets an explanatory note instead of a form (`useCan` is UX
+ * only; the API is the real enforcement).
+ *
+ * Live preview: the REAL `components/public/landing/landing-page.tsx`
+ * rendered with the draft (`preview` mode: no JSON-LD, no fixed bar, `inert`
+ * so its links cannot be followed from inside the dashboard). It inherits the
+ * dashboard shell's `data-mood` and brand variables, which are the same
+ * tenant's Mood and colours the public page uses. Its data comes from the
+ * dashboard's own endpoints (active services/resources), never the public
+ * ones. Published landings are also reachable with "Ver página".
+ *
+ * Route already protected by `proxy.ts` (`/settings/:path*`).
+ */
+
+/** The fields of `GET /api/tenants/:id` the preview needs (the endpoint returns the whole `Tenant`). */
+interface EditorTenant {
+  slug: string;
+  name: string;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  timezone: string;
+  businessHours: unknown;
+  configJson: unknown;
+}
+
+type PreviewTenant = ComponentProps<typeof LandingPage>["tenant"];
+
+const inputClassName =
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+
+const SOCIAL_LABELS: Record<LandingSocialNetwork, string> = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+  web: "Web",
+};
+
+export default function LandingEditorPage() {
+  const { tenantId } = useSession();
+  const isAdmin = useCan("TENANT_ADMIN");
+
+  const [tenant, setTenant] = useState<EditorTenant | null>(null);
+  const [services, setServices] = useState<ServiceDto[] | null>(null);
+  const [resources, setResources] = useState<ResourceDto[] | null>(null);
+  const [draft, setDraft] = useState<LandingDraft | null>(null);
+  const [savedEnabled, setSavedEnabled] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  // Same fetch-on-mount shape as `/settings` (no `setState` before an `await`, `cancelled` guard).
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+    let cancelled = false;
+    async function load() {
+      try {
+        const [tenantData, landing, serviceList, resourceList] = await Promise.all([
+          apiGet<EditorTenant>(`/api/tenants/${tenantId}`),
+          apiGet<LandingConfig>(`/api/tenants/${tenantId}/landing`),
+          apiGet<ServiceDto[]>("/api/services").catch(() => null),
+          apiGet<ResourceDto[]>("/api/resources").catch(() => null),
+        ]);
+        if (cancelled) return;
+        setTenant(tenantData);
+        setDraft(toDraft(landing));
+        setSavedEnabled(landing.enabled);
+        setServices(serviceList);
+        setResources(resourceList);
+      } catch {
+        if (!cancelled) setLoadError("No se pudo cargar la página de tu negocio.");
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, isAdmin]);
+
+  const previewTenant = useMemo<PreviewTenant | null>(
+    () =>
+      tenant
+        ? {
+            slug: tenant.slug,
+            name: tenant.name,
+            logoUrl: tenant.logoUrl,
+            coverImageUrl: tenant.coverImageUrl,
+            primaryColor: tenant.primaryColor,
+            secondaryColor: tenant.secondaryColor,
+            timezone: tenant.timezone,
+            businessHours: parseBusinessHours(tenant.businessHours),
+            mood: parseMood(tenant.configJson),
+            landing: null,
+          }
+        : null,
+    [tenant],
+  );
+
+  const previewLanding = useMemo(() => (draft ? fromDraft(draft) : null), [draft]);
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-2xl space-y-2">
+        <h1 className="text-lg font-semibold text-ink">Página del negocio</h1>
+        <p className="text-sm text-ink-muted">Solo un Administrador puede editar la página pública del negocio.</p>
+      </div>
+    );
+  }
+
+  function update(patch: Partial<LandingDraft>) {
+    setDraft((current) => (current ? { ...current, ...patch } : current));
+    setSavedAt(null);
+  }
+
+  async function save() {
+    if (!draft) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const stored = await apiPatch<LandingConfig>(`/api/tenants/${tenantId}/landing`, fromDraft(draft));
+      setDraft(toDraft(stored));
+      setSavedEnabled(stored.enabled);
+      setSavedAt(Date.now());
+    } catch (err) {
+      setSaveError(
+        isApiRequestError(err) && err.code === "VALIDATION_ERROR"
+          ? describeLandingSaveError(err.message)
+          : "No se pudieron guardar los cambios. Inténtalo de nuevo.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-semibold text-ink">Página del negocio</h1>
+          <p className="max-w-2xl text-sm text-ink-muted">
+            La página que ven tus clientes en tu enlace público. Cada servicio lleva directamente a reservarlo.
+            Mientras no la publiques, tu enlace sigue abriendo el formulario de reserva.
+          </p>
+        </div>
+        {tenant && savedEnabled ? (
+          <a
+            href={`/${tenant.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm font-medium text-ink underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            Ver página publicada
+          </a>
+        ) : null}
+      </div>
+
+      {loadError ? (
+        <p role="alert" className="text-sm text-status-cancelled">
+          {loadError}
+        </p>
+      ) : null}
+
+      {!draft || !previewTenant || !previewLanding ? (
+        loadError ? null : <p className="text-sm text-ink-muted">Cargando…</p>
+      ) : (
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+          <form
+            noValidate
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <Card title="Publicación">
+              <label className="flex items-center gap-3 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={draft.enabled}
+                  onChange={(event) => update({ enabled: event.target.checked })}
+                />
+                Publicar la página en mi enlace público
+              </label>
+              <p className="text-xs text-ink-muted">
+                {draft.enabled
+                  ? "Al guardar, tu enlace mostrará esta página. El formulario de reserva sigue en tu enlace + /reservar."
+                  : "Al guardar, tu enlace seguirá abriendo directamente el formulario de reserva."}
+              </p>
+            </Card>
+
+            <Card title="Orden de las secciones">
+              <p className="text-xs text-ink-muted">
+                La cabecera va siempre arriba. Servicios y Horario no se pueden ocultar. Una sección sin contenido no se
+                muestra.
+              </p>
+              <ol className="divide-y divide-border rounded-md border border-border">
+                {draft.sections.map((section, index) => {
+                  const required = isRequiredSection(section.id);
+                  return (
+                    <li key={section.id} className="flex items-center gap-3 px-3 py-2">
+                      <label className="flex flex-1 items-center gap-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          className="size-4"
+                          checked={section.visible}
+                          disabled={required}
+                          onChange={(event) =>
+                            update({
+                              sections: draft.sections.map((s) =>
+                                s.id === section.id ? { ...s, visible: event.target.checked } : s,
+                              ),
+                            })
+                          }
+                        />
+                        {SECTION_LABELS[section.id]}
+                        {required ? <span className="text-xs text-ink-muted">(siempre visible)</span> : null}
+                      </label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={index === 0}
+                        aria-label={`Subir ${SECTION_LABELS[section.id]}`}
+                        onClick={() => update({ sections: moveSection(draft.sections, section.id, -1) })}
+                      >
+                        ↑
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={index === draft.sections.length - 1}
+                        aria-label={`Bajar ${SECTION_LABELS[section.id]}`}
+                        onClick={() => update({ sections: moveSection(draft.sections, section.id, 1) })}
+                      >
+                        ↓
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </Card>
+
+            <Card title="Cabecera">
+              <p className="text-xs text-ink-muted">
+                El nombre, el logo y la portada salen de Ajustes. Aquí añades una frase que presente tu negocio.
+              </p>
+              <TextField
+                id="landing-headline"
+                label="Titular"
+                value={draft.headline}
+                max={LIMITS.headline}
+                onChange={(headline) => update({ headline })}
+              />
+              <TextField
+                id="landing-subheadline"
+                label="Subtítulo"
+                value={draft.subheadline}
+                max={LIMITS.subheadline}
+                onChange={(subheadline) => update({ subheadline })}
+              />
+            </Card>
+
+            <Card title="Sobre nosotros">
+              <TextField
+                id="landing-about"
+                label="Texto"
+                multiline
+                value={draft.aboutText}
+                max={LIMITS.aboutText}
+                onChange={(aboutText) => update({ aboutText })}
+              />
+              <UrlField
+                id="landing-about-image"
+                label="Imagen (URL https, opcional)"
+                value={draft.aboutImageUrl}
+                onChange={(aboutImageUrl) => update({ aboutImageUrl })}
+              />
+            </Card>
+
+            <Card title="Galería">
+              <p className="text-xs text-ink-muted">Hasta {LIMITS.galleryItems} imágenes. La descripción la leen los lectores de pantalla.</p>
+              {draft.gallery.map((item, index) => (
+                <RowShell
+                  key={index}
+                  onRemove={() => update({ gallery: draft.gallery.filter((_, i) => i !== index) })}
+                  removeLabel={`Quitar imagen ${index + 1}`}
+                >
+                  <UrlField
+                    id={`landing-gallery-url-${index}`}
+                    label={`Imagen ${index + 1} (URL https)`}
+                    value={item.url}
+                    onChange={(url) => update({ gallery: replaceAt(draft.gallery, index, { ...item, url }) })}
+                  />
+                  <TextField
+                    id={`landing-gallery-alt-${index}`}
+                    label="Descripción"
+                    value={item.alt}
+                    max={LIMITS.imageAlt}
+                    onChange={(alt) => update({ gallery: replaceAt(draft.gallery, index, { ...item, alt }) })}
+                  />
+                </RowShell>
+              ))}
+              {draft.gallery.length < LIMITS.galleryItems ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => update({ gallery: [...draft.gallery, { url: "", alt: "" }] })}>
+                  Añadir imagen
+                </Button>
+              ) : null}
+            </Card>
+
+            <Card title="Ubicación y contacto">
+              <TextField id="landing-address" label="Dirección" value={draft.address} max={LIMITS.address} onChange={(address) => update({ address })} />
+              <UrlField
+                id="landing-maps"
+                label="Enlace de mapa (URL https, p. ej. de Google Maps)"
+                value={draft.mapsUrl}
+                onChange={(mapsUrl) => update({ mapsUrl })}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField id="landing-phone" label="Teléfono público" type="tel" value={draft.phone} max={LIMITS.phone} onChange={(phone) => update({ phone })} />
+                <TextField id="landing-email" label="Email público" type="email" value={draft.email} max={LIMITS.email} onChange={(email) => update({ email })} />
+              </div>
+              <p className="text-xs text-ink-muted">Se publican tal cual. El número de WhatsApp del negocio nunca se muestra.</p>
+              {draft.social.map((link, index) => (
+                <RowShell
+                  key={index}
+                  onRemove={() => update({ social: draft.social.filter((_, i) => i !== index) })}
+                  removeLabel={`Quitar red ${index + 1}`}
+                >
+                  <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                    <div className="space-y-1">
+                      <label htmlFor={`landing-social-network-${index}`} className="text-sm font-medium text-ink">
+                        Red
+                      </label>
+                      <select
+                        id={`landing-social-network-${index}`}
+                        className={inputClassName}
+                        value={link.network}
+                        onChange={(event) =>
+                          update({
+                            social: replaceAt(draft.social, index, { ...link, network: event.target.value as LandingSocialNetwork }),
+                          })
+                        }
+                      >
+                        {LANDING_SOCIAL_NETWORKS.map((network) => (
+                          <option key={network} value={network}>
+                            {SOCIAL_LABELS[network]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <UrlField
+                      id={`landing-social-url-${index}`}
+                      label="Enlace (URL https)"
+                      value={link.url}
+                      onChange={(url) => update({ social: replaceAt(draft.social, index, { ...link, url }) })}
+                    />
+                  </div>
+                </RowShell>
+              ))}
+              {draft.social.length < LIMITS.socialLinks ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => update({ social: [...draft.social, { network: "instagram", url: "" }] })}
+                >
+                  Añadir red social
+                </Button>
+              ) : null}
+            </Card>
+
+            <Card title="Preguntas frecuentes">
+              {draft.faq.map((item, index) => (
+                <RowShell
+                  key={index}
+                  onRemove={() => update({ faq: draft.faq.filter((_, i) => i !== index) })}
+                  removeLabel={`Quitar pregunta ${index + 1}`}
+                >
+                  <TextField
+                    id={`landing-faq-q-${index}`}
+                    label={`Pregunta ${index + 1}`}
+                    value={item.question}
+                    max={LIMITS.faqQuestion}
+                    onChange={(question) => update({ faq: replaceAt(draft.faq, index, { ...item, question }) })}
+                  />
+                  <TextField
+                    id={`landing-faq-a-${index}`}
+                    label="Respuesta"
+                    multiline
+                    value={item.answer}
+                    max={LIMITS.faqAnswer}
+                    onChange={(answer) => update({ faq: replaceAt(draft.faq, index, { ...item, answer }) })}
+                  />
+                </RowShell>
+              ))}
+              {draft.faq.length < LIMITS.faqItems ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => update({ faq: [...draft.faq, { question: "", answer: "" }] })}>
+                  Añadir pregunta
+                </Button>
+              ) : null}
+            </Card>
+
+            <Card title="Buscadores">
+              <TextField
+                id="landing-seo"
+                label="Descripción para Google y redes sociales"
+                multiline
+                value={draft.seoDescription}
+                max={LIMITS.seoDescription}
+                onChange={(seoDescription) => update({ seoDescription })}
+              />
+            </Card>
+
+            <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-border bg-background py-3">
+              <Button type="submit" disabled={saving}>
+                {saving ? "Guardando…" : "Guardar"}
+              </Button>
+              <p role="status" className="text-sm text-ink-muted">
+                {savedAt ? (savedEnabled ? "Guardado y publicado." : "Guardado. La página no está publicada.") : ""}
+              </p>
+              {saveError ? (
+                <p role="alert" className="tactile-error-shake w-full text-sm text-status-cancelled">
+                  {saveError}
+                </p>
+              ) : null}
+            </div>
+          </form>
+
+          <section aria-label="Vista previa" className="xl:sticky xl:top-4">
+            <p className="mb-2 text-sm font-medium text-ink">Vista previa</p>
+            <div className="max-h-[80vh] overflow-auto rounded-lg border border-border" inert>
+              <LandingPage
+                tenant={previewTenant}
+                landing={previewLanding}
+                data={{
+                  services: services
+                    ? services.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: s.price }))
+                    : null,
+                  resources: resources ? resources.filter((r) => r.isActive).map((r) => ({ id: r.id, name: r.name })) : null,
+                }}
+                preview
+              />
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function replaceAt<T>(list: readonly T[], index: number, value: T): T[] {
+  return list.map((item, i) => (i === index ? value : item));
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-border bg-card p-4">
+      <legend className="px-1 text-sm font-semibold text-ink">{title}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+function RowShell({ children, onRemove, removeLabel }: { children: ReactNode; onRemove: () => void; removeLabel: string }) {
+  return (
+    <div className="space-y-3 rounded-md border border-border p-3">
+      {children}
+      <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={removeLabel}>
+        Quitar
+      </Button>
+    </div>
+  );
+}
+
+function TextField({
+  id,
+  label,
+  value,
+  max,
+  onChange,
+  multiline = false,
+  type = "text",
+}: {
+  id: string;
+  label: string;
+  value: string;
+  max: number;
+  onChange: (value: string) => void;
+  multiline?: boolean;
+  type?: "text" | "tel" | "email";
+}) {
+  const counterId = `${id}-count`;
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      {multiline ? (
+        <textarea
+          id={id}
+          rows={4}
+          maxLength={max}
+          aria-describedby={counterId}
+          className={inputClassName}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : (
+        <input
+          id={id}
+          type={type}
+          maxLength={max}
+          aria-describedby={counterId}
+          className={inputClassName}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+      <p id={counterId} className="text-right text-xs text-ink-muted">
+        {value.length}/{max}
+      </p>
+    </div>
+  );
+}
+
+function UrlField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  const invalid = value.trim().length > 0 && !looksLikeHttpsUrl(value);
+  const hintId = `${id}-hint`;
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="url"
+        inputMode="url"
+        placeholder="https://…"
+        maxLength={LIMITS.url}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? hintId : undefined}
+        className={cn(inputClassName, invalid && "border-status-cancelled")}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {invalid ? (
+        <p id={hintId} className="text-xs text-status-cancelled">
+          Tiene que empezar por https://
+        </p>
+      ) : null}
+    </div>
+  );
+}

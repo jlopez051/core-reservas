@@ -66,7 +66,8 @@ export default async function PublicPortalLayout({
   return (
     <PublicTenantProvider tenant={tenant}>
       {/* Hito 20a: `data-mood` on the portal's own root (never `<html>`, same isolation as the dashboard shell),
-          plus ONLY the active Mood's font variable, so a visitor never downloads another Mood's family. */}
+          plus ONLY the active Mood's font variable, so a visitor never downloads another Mood's family.
+          Hito 20d: the landing (`/{slug}`) and the funnel (`/{slug}/reservar`) both render under it. */}
       <div data-mood={tenant.mood} style={brandStyle} className={`${moodFontClassName(tenant.mood)} min-h-svh bg-muted`}>
         {children}
       </div>

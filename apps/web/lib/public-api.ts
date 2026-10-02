@@ -1,5 +1,6 @@
+import { cache } from "react";
 import { parseMood } from "@/lib/mood";
-import type { PublicTenantDto } from "@/types/public";
+import type { PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 /**
  * Server-only helper for `GET /api/public/tenants/:slug` (Hito 8, Fase 3).
@@ -25,17 +26,37 @@ const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:4000";
  * distinguishes the two — see `resolve-public-tenant.ts`), so the caller
  * (`app/(public)/[slug]/layout.tsx`) can call `notFound()` uniformly.
  */
-export async function getPublicTenant(slug: string): Promise<PublicTenantDto | null> {
-  const res = await fetch(`${API_ORIGIN}/api/public/tenants/${encodeURIComponent(slug)}`, {
-    cache: "no-store",
-  });
+export const getPublicTenant = cache(async (slug: string): Promise<PublicTenantDto | null> => {
+  const tenant = await getPublicData<PublicTenantDto>(`/api/public/tenants/${encodeURIComponent(slug)}`);
+  // Hito 20a: never trust the wire value as a `Mood` (an older API omits it) - same narrowing as the dashboard.
+  // Hito 20d: same for `landing` (an older API omits it): absent = no published landing.
+  return tenant ? { ...tenant, mood: parseMood({ mood: tenant.mood }), landing: tenant.landing ?? null } : null;
+});
+
+/**
+ * Hito 20d — the landing page (`app/(public)/[slug]/page.tsx`) renders services and the team
+ * SERVER-side (indexable HTML, no client round-trip), through the same 2 already-public endpoints the
+ * booking funnel calls from the browser. `null` on any failure: the landing then omits that section
+ * instead of claiming the business has none.
+ */
+export const getPublicServices = cache(async (slug: string): Promise<PublicServiceDto[] | null> => {
+  return getPublicData<PublicServiceDto[]>(`/api/public/tenants/${encodeURIComponent(slug)}/services`).catch(() => null);
+});
+
+export const getPublicResources = cache(async (slug: string): Promise<PublicResourceDto[] | null> => {
+  return getPublicData<PublicResourceDto[]>(`/api/public/tenants/${encodeURIComponent(slug)}/resources`).catch(() => null);
+});
+
+/**
+ * `null` for a non-2xx response; a network failure THROWS (for the tenant itself that must stay an error
+ * page, never a misleading 404). `cache()` (above) dedupes the layout, `generateMetadata` and the page
+ * asking for the same slug in ONE request.
+ */
+async function getPublicData<T>(path: string): Promise<T | null> {
+  const res = await fetch(`${API_ORIGIN}${path}`, { cache: "no-store" });
   if (!res.ok) {
     return null;
   }
-  const body = (await res.json()) as { success: boolean; data?: PublicTenantDto };
-  if (!body.success || !body.data) {
-    return null;
-  }
-  // Hito 20a: never trust the wire value as a `Mood` (an older API omits it) - same narrowing as the dashboard.
-  return { ...body.data, mood: parseMood({ mood: body.data.mood }) };
+  const body = (await res.json()) as { success: boolean; data?: T };
+  return body.success && body.data !== undefined ? body.data : null;
 }

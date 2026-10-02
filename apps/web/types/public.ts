@@ -15,6 +15,10 @@ import type { Mood } from "@/lib/mood";
  * import from a dashboard-only `types/*.ts` file or vice versa.
  */
 
+import type { LandingConfig } from "@core-reservas/types";
+
+export type { LandingConfig, LandingSectionId } from "@core-reservas/types";
+
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -56,6 +60,8 @@ export interface PublicTenantDto {
   businessHours: PublicBusinessHours;
   /** Hito 20a: the tenant's validated Mood (`apps/api` derives it from `configJson.mood`, never sends `configJson`). */
   mood: Mood;
+  /** Hito 20d: the PUBLISHED landing page, or `null` (never set up, or unpublished draft). */
+  landing: LandingConfig | null;
 }
 
 /** `GET /api/public/tenants/:slug/resources` element shape. */

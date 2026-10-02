@@ -726,6 +726,32 @@ tokens de ink, `title` por marca y tabla `sr-only` por gráfico. Marcas con radi
 `--radius` (token base, nunca los derivados). `lib/api-client.ts` gana `apiPut`; `lib/finanzas-format.ts` gana
 etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonthRange` y `parseGoalInput`
 ("3.500,50", "12.000", "12.5"). DTOs en `types/finance.ts#FinanceInsights` (sincronizar a mano con el API).
+## Landing por negocio (Hito 20d, `docs/hitos/20d_landing_negocio_spec.md`)
+
+- **Rutas:** `app/(public)/[slug]/page.tsx` (Server Component) pinta `components/public/landing/landing-page.tsx` si
+  `tenant.landing` no es `null`; si no, `BookingFunnel`. `app/(public)/[slug]/reservar/page.tsx` siempre pinta
+  `BookingFunnel` y pasa `?servicio` como `initialServiceId` (preselección en la primera carga de servicios; id
+  desconocido = paso 1). El antiguo `[slug]/page.tsx` del flujo vive ahora en `components/public/booking-funnel.tsx`.
+- **Datos en servidor:** `lib/public-api.ts` usa `React.cache` (`getPublicTenant`/`getPublicServices`/`getPublicResources`):
+  layout, metadata y página comparten una sola petición por slug. Un fallo de red del tenant sigue siendo error (no `404`);
+  servicios/equipo fallidos = la landing omite el dato con un aviso, nunca "sin servicios".
+- **Secciones:** `components/public/landing/` (Server Components; `LandingImage` es el único cliente). Lógica pura en
+  `lib/landing.ts` (orden, secciones vacías, horario, JSON-LD con `<` escapado), testeada. Copy en `lib/public-copy.ts`
+  (`landing.*`, todas en `UNSIGNED_COPY_KEYS`: SIN FIRMA DE MARKETING).
+- **Mood en el portal:** `data-mood` y la fuente del Mood los pone `[slug]/layout.tsx` (Hito 20a). La landing compone
+  por Mood con `components/public/landing/mood-layout.ts#LANDING_MOOD_LAYOUTS` (Contemporáneo: cabecera a la izquierda y
+  servicios en rejilla; Editorial: centrada, aireada, servicios en lista; Artesanal: bloque de marca con esquina
+  asimétrica y servicios en fichas) y usa `.mood-heading`/`.mood-figure`. El flujo (`booking-funnel.tsx`) es la
+  composición por Mood de Hito 20a con `useBookingFunnel(tenant, { initialServiceId })`.
+- **Editor:** `app/(dashboard)/settings/landing/page.tsx` (solo `TENANT_ADMIN`; enlace "Página web" en la barra lateral,
+  el elemento activo es el `href` más largo que coincide). Estado en `lib/landing-draft.ts` (borrador con strings,
+  `fromDraft` → cuerpo del `PATCH`, errores `400` traducidos a etiquetas del formulario). Vista previa = el
+  `LandingPage` real en modo `preview` dentro de un contenedor `inert`.
+- **Verificado en navegador** (Chromium/Playwright, `next dev` contra una API simulada que usa el `landingConfigSchema`
+  real, sin Postgres): landing a 375/1280 sin scroll horizontal, `data-mood`, JSON-LD, `meta description`, deep link a
+  paso 2, `noindex` en `/reservar`, id desconocido, tenant sin landing, edición en vivo, `400` por URL `http://`,
+  reordenar + guardar + reflejo en la página pública, despublicar. **No verificado:** API real con Postgres, Safari/Firefox,
+  lector de pantalla, móvil real.
 
 ## `/clients` y `/clients/[id]` — CRM (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
 

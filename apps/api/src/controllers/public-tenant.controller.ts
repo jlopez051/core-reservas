@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
-import type { ApiSuccessResponse } from "@core-reservas/types";
+import type { ApiSuccessResponse, LandingConfig } from "@core-reservas/types";
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
+import { readLandingConfig } from "../schemas/landing.schema";
 import { resolveMoodFromConfigJson, type Mood } from "../validation/tenant.rules";
 
 /**
@@ -23,6 +24,13 @@ import { resolveMoodFromConfigJson, type Mood } from "../validation/tenant.rules
  * NOT validated here (already true for `logoUrl`, and the Hito 17a migration that added the
  * column didn't validate it either — validating an external image host is a decision for a future
  * hito, not implied by exposing the existing column on the wire).
+ *
+ * Hito 20d (gate 4.4 approved by Juan, 2026-10-01): two keys read from
+ * `configJson` — never `configJson` itself:
+ * - `mood`: the tenant's Mood, so the public portal renders with it.
+ * - `landing`: the landing page content, re-validated through
+ *   `landingConfigSchema` on every read, and `null` unless the tenant
+ *   PUBLISHED it (`enabled: true`) — a draft never reaches the public wire.
  */
 export interface PublicTenantDto {
   slug: string;
@@ -35,6 +43,7 @@ export interface PublicTenantDto {
   businessHours: unknown;
   /** Hito 20a: ONLY the validated Mood is derived from `configJson`; `configJson` itself stays private. */
   mood: Mood;
+  landing: LandingConfig | null;
 }
 
 /**
@@ -59,7 +68,14 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     timezone: tenant.timezone,
     businessHours: tenant.businessHours,
     mood: resolveMoodFromConfigJson(tenant.configJson),
+    landing: readPublishedLanding(tenant.configJson),
   };
 
   res.status(200).json({ success: true, data: dto });
+}
+
+/** The validated landing, or `null` while it is unpublished (or invalid). */
+function readPublishedLanding(configJson: unknown): LandingConfig | null {
+  const landing = readLandingConfig(configJson);
+  return landing.enabled ? landing : null;
 }

@@ -646,6 +646,17 @@ el **calendario local** del tenant (reutiliza `getLocalParts`/`readWindow`, ahor
 - **`Booking.priceAtBooking Decimal?`** (F8, migración aditiva `add_booking_price_at_booking`, gate 4.1 aprobado por
   el founder el 2026-10-01): `createBooking` guarda `service.price` al crear; nunca se actualiza. Lectura:
   `finance-analytics.rules.ts#resolveBookingPrice` (`priceAtBooking ?? precio actual`; `NULL` en reservas anteriores).
+## Landing por negocio (Hito 20d, `docs/hitos/20d_landing_negocio_spec.md`, gate 4.4 aprobado)
+
+- `configJson.landing` validado por `schemas/landing.schema.ts` (reglas puras en `validation/landing.rules.ts`, límites en
+  `LANDING_LIMITS`, mantener en sincronía a mano con `apps/web/lib/landing-draft.ts#LANDING_DRAFT_LIMITS`).
+- `tenant.service.ts#getLanding/updateLanding`; `mergeIntoConfigJson(configJson, key, value)` sustituye al antiguo
+  `mergeMoodIntoConfigJson` y conserva el resto de claves. Carrera conocida (igual que con `mood`): dos escrituras
+  simultáneas a claves distintas de `configJson` pueden pisarse; aceptable con un solo admin editando.
+- Rutas: `GET`/`PATCH /api/tenants/:id/landing` (`authenticate` + `authorize("TENANT_ADMIN")`, `:id` = tenant propio).
+- DTO público: `mood` (validado, por defecto `contemporaneo`) y `landing` (`null` salvo publicada y válida). Nunca
+  `configJson` entero ni `whatsappNumber`.
+- Tests: `validation/landing.rules.test.ts`, `schemas/landing.schema.test.ts`.
 
 ## `/api/crm/*` — CRM, Fase 1 (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
 

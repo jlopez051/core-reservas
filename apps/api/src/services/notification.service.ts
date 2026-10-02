@@ -335,14 +335,15 @@ export const notificationService = {
 };
 
 /** Builds the "search another slot" CTA link for the booking-cancelled
- * email — the same public portal `slug` route (`apps/web`'s
- * `(public)/[slug]`), with the fixed UTM params
+ * email — the public booking funnel (`apps/web`'s
+ * `(public)/[slug]/reservar` since Hito 20d: the funnel itself, never the
+ * tenant's landing — this customer already wants another slot), with the fixed UTM params
  * `docs/hitos/09b_blueprint_marketing.md` section 4's "Notes for
  * Developers" specifies, so the recovery-rate metric defined in that
  * document's section 6 is measurable without any extra instrumentation. */
 function buildRejectedRecoveryPortalUrl(tenantSlug: string): string {
   const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
-  return `${base}/${tenantSlug}?utm_source=email&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
+  return `${base}/${tenantSlug}/reservar?utm_source=email&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
 }
 
 /** Builds the "search another slot" CTA link for the confirmed-cancellation
@@ -355,5 +356,5 @@ function buildRejectedRecoveryPortalUrl(tenantSlug: string): string {
  * the same naming shape as the existing one. */
 function buildConfirmedCancelledRecoveryPortalUrl(tenantSlug: string): string {
   const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
-  return `${base}/${tenantSlug}?utm_source=email&utm_medium=transactional&utm_campaign=booking_confirmed_cancelled_recovery`;
+  return `${base}/${tenantSlug}/reservar?utm_source=email&utm_medium=transactional&utm_campaign=booking_confirmed_cancelled_recovery`;
 }

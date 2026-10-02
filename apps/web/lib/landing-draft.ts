@@ -1,0 +1,186 @@
+import {
+  LANDING_REQUIRED_SECTION_IDS,
+  LANDING_SECTION_IDS,
+  type LandingConfig,
+  type LandingSection,
+  type LandingSectionId,
+  type LandingSocialNetwork,
+} from "@core-reservas/types";
+
+/**
+ * Editor state of `/settings/landing` (Hito 20d). Every nullable field of {@link LandingConfig} is a plain
+ * string here (`""` = empty) so inputs stay controlled; {@link fromDraft} turns it back into the exact body
+ * `PATCH /api/tenants/:id/landing` expects. Pure and unit-tested (`lib/landing-draft.test.ts`).
+ *
+ * The limits mirror `apps/api/src/validation/landing.rules.ts#LANDING_LIMITS` BY HAND (apps/web and
+ * apps/api do not share runtime code); the API stays the only real validation.
+ */
+export const LANDING_DRAFT_LIMITS = {
+  headline: 80,
+  subheadline: 160,
+  aboutText: 1200,
+  galleryItems: 6,
+  imageAlt: 120,
+  address: 200,
+  phone: 30,
+  email: 254,
+  socialLinks: 4,
+  faqItems: 8,
+  faqQuestion: 120,
+  faqAnswer: 600,
+  seoDescription: 160,
+  url: 2048,
+} as const;
+
+export interface LandingDraft {
+  enabled: boolean;
+  sections: LandingSection[];
+  headline: string;
+  subheadline: string;
+  aboutText: string;
+  aboutImageUrl: string;
+  gallery: Array<{ url: string; alt: string }>;
+  address: string;
+  mapsUrl: string;
+  phone: string;
+  email: string;
+  social: Array<{ network: LandingSocialNetwork; url: string }>;
+  faq: Array<{ question: string; answer: string }>;
+  seoDescription: string;
+}
+
+export function toDraft(config: LandingConfig): LandingDraft {
+  return {
+    enabled: config.enabled,
+    sections: config.sections.map((section) => ({ ...section })),
+    headline: config.hero.headline ?? "",
+    subheadline: config.hero.subheadline ?? "",
+    aboutText: config.about?.text ?? "",
+    aboutImageUrl: config.about?.imageUrl ?? "",
+    gallery: config.gallery.map((item) => ({ ...item })),
+    address: config.contact.address ?? "",
+    mapsUrl: config.contact.mapsUrl ?? "",
+    phone: config.contact.phone ?? "",
+    email: config.contact.email ?? "",
+    social: config.contact.social.map((link) => ({ ...link })),
+    faq: config.faq.map((item) => ({ ...item })),
+    seoDescription: config.seo.description ?? "",
+  };
+}
+
+function textOrNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Draft → API body. Blank optional texts become `null`; "about" without text is `null` (its image alone is
+ * dropped); fully blank gallery/social/FAQ rows are dropped so an "add row" the user never filled in does not
+ * fail validation. Half-filled rows are KEPT, so the API's error points at them instead of losing input.
+ */
+export function fromDraft(draft: LandingDraft): LandingConfig {
+  const aboutText = textOrNull(draft.aboutText);
+  return {
+    enabled: draft.enabled,
+    sections: draft.sections.map((section) => ({ ...section })),
+    hero: { headline: textOrNull(draft.headline), subheadline: textOrNull(draft.subheadline) },
+    about: aboutText ? { text: aboutText, imageUrl: textOrNull(draft.aboutImageUrl) } : null,
+    gallery: draft.gallery
+      .filter((item) => item.url.trim() || item.alt.trim())
+      .map((item) => ({ url: item.url.trim(), alt: item.alt.trim() })),
+    contact: {
+      address: textOrNull(draft.address),
+      mapsUrl: textOrNull(draft.mapsUrl),
+      phone: textOrNull(draft.phone),
+      email: textOrNull(draft.email),
+      social: draft.social.filter((link) => link.url.trim()).map((link) => ({ network: link.network, url: link.url.trim() })),
+    },
+    faq: draft.faq
+      .filter((item) => item.question.trim() || item.answer.trim())
+      .map((item) => ({ question: item.question.trim(), answer: item.answer.trim() })),
+    seo: { description: textOrNull(draft.seoDescription) },
+  };
+}
+
+/** Moves `id` one place up (`-1`) or down (`+1`); a move past either end is a no-op. */
+export function moveSection(sections: readonly LandingSection[], id: LandingSectionId, direction: -1 | 1): LandingSection[] {
+  const index = sections.findIndex((section) => section.id === id);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= sections.length) {
+    return [...sections];
+  }
+  const next = [...sections];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+export function isRequiredSection(id: LandingSectionId): boolean {
+  return LANDING_REQUIRED_SECTION_IDS.includes(id);
+}
+
+/** `true` for an absolute `https://` URL — same rule as the API's `isHttpsUrl`, for inline field hints. */
+export function looksLikeHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value.trim()).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export const SECTION_LABELS: Record<LandingSectionId, string> = {
+  services: "Servicios",
+  about: "Sobre nosotros",
+  team: "Equipo",
+  gallery: "Galería",
+  hours: "Horario",
+  contact: "Ubicación y contacto",
+  faq: "Preguntas frecuentes",
+};
+
+export { LANDING_SECTION_IDS };
+
+const FIELD_LABELS: Record<string, string> = {
+  "hero.headline": "Titular",
+  "hero.subheadline": "Subtítulo",
+  "about.text": "Texto de Sobre nosotros",
+  "about.imageUrl": "Imagen de Sobre nosotros",
+  "contact.address": "Dirección",
+  "contact.mapsUrl": "Enlace de mapa",
+  "contact.phone": "Teléfono público",
+  "contact.email": "Email público",
+  "seo.description": "Descripción para buscadores",
+  sections: "Orden de las secciones",
+};
+
+const LIST_LABELS: Record<string, string> = {
+  "gallery.url": "Imagen {n}",
+  "gallery.alt": "Descripción de la imagen {n}",
+  "contact.social.url": "Enlace de la red {n}",
+  "faq.question": "Pregunta {n}",
+  "faq.answer": "Respuesta {n}",
+};
+
+/**
+ * Turns the API's `400 VALIDATION_ERROR` message (`"<path>: <issue>; <path>: <issue>"`, see
+ * `apps/api/src/middleware/validate.ts`) into a Spanish sentence naming the editor's own field labels.
+ * Unknown paths fall back to a generic sentence; the English issue text is never shown.
+ */
+export function describeLandingSaveError(message: string): string {
+  const labels = new Set<string>();
+  const body = message.replace(/^Invalid request body:\s*/, "");
+  for (const part of body.split(";")) {
+    const path = part.split(":")[0]?.trim() ?? "";
+    const list = path.match(/^(gallery|faq|contact\.social)\.(\d+)\.(\w+)$/);
+    if (list) {
+      const template = LIST_LABELS[`${list[1]}.${list[3]}`];
+      if (template) labels.add(template.replace("{n}", String(Number(list[2]) + 1)));
+      continue;
+    }
+    const label = FIELD_LABELS[path];
+    if (label) labels.add(label);
+  }
+  if (labels.size === 0) {
+    return "No se han podido guardar los cambios. Revisa los campos e inténtalo de nuevo.";
+  }
+  return `No se ha guardado. Revisa: ${[...labels].join(", ")}. Los enlaces tienen que empezar por https:// y los campos de cada fila no pueden quedar a medias.`;
+}

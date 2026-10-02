@@ -10,6 +10,9 @@ import {
   isValidMood,
 } from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
+import type { LandingConfig } from "@core-reservas/types";
+import { readLandingConfig } from "../schemas/landing.schema";
+import { isValidLandingSections } from "../validation/landing.rules";
 
 /**
  * Business logic for the `Tenant` entity. Framework-agnostic: knows nothing
@@ -148,25 +151,65 @@ export const tenantService = {
       ...(input.secondaryColor !== undefined ? { secondaryColor: input.secondaryColor } : {}),
       ...(input.currencyCode !== undefined ? { currencyCode: input.currencyCode } : {}),
       ...(input.mood !== undefined
-        ? { configJson: mergeMoodIntoConfigJson(current.configJson, input.mood) }
+        ? { configJson: mergeIntoConfigJson(current.configJson, "mood", input.mood) }
         : {}),
     };
 
     return tenantRepository.update(id, data);
   },
+
+  /**
+   * Hito 20d — the tenant's landing config as stored in
+   * `Tenant.configJson.landing`, re-validated on read (see
+   * `schemas/landing.schema.ts#readLandingConfig`): a tenant that never saved
+   * one, or whose stored value is invalid, gets the default UNPUBLISHED landing.
+   */
+  async getLanding(id: string): Promise<LandingConfig> {
+    const tenant = await tenantRepository.findById(id);
+    if (!tenant) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    return readLandingConfig(tenant.configJson);
+  },
+
+  /**
+   * Hito 20d — replaces `Tenant.configJson.landing` with `input` (already
+   * validated by `landingConfigSchema` at the HTTP boundary; the section
+   * rule is re-checked here for any non-HTTP caller). Every other
+   * `configJson` key (e.g. `mood`) survives untouched. Returns the stored
+   * landing, read back through the same validator the public DTO uses.
+   */
+  async updateLanding(id: string, input: LandingConfig): Promise<LandingConfig> {
+    const current = await tenantRepository.findById(id);
+    if (!current) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    if (!isValidLandingSections(input.sections)) {
+      throw new ValidationError("sections must list every section id exactly once; 'services' and 'hours' must stay visible.");
+    }
+
+    const updated = await tenantRepository.update(id, {
+      configJson: mergeIntoConfigJson(current.configJson, "landing", input as unknown as Prisma.InputJsonValue),
+    });
+    return readLandingConfig(updated.configJson);
+  },
 };
 
 /** Narrows `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted) to
- * a plain object so `mood` can be spread into a COPY without clobbering any
- * other key. A non-object `configJson` (should never happen — the column
+ * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d) can be
+ * spread into a COPY without clobbering any other key. A non-object `configJson` (should never happen — the column
  * defaults to `"{}"` — but Prisma's type doesn't guarantee it) is treated
  * as empty rather than thrown away silently in a confusing way. */
-function mergeMoodIntoConfigJson(configJson: Prisma.JsonValue | null, mood: string): Prisma.InputJsonValue {
+function mergeIntoConfigJson(
+  configJson: Prisma.JsonValue | null,
+  key: "mood" | "landing",
+  value: Prisma.InputJsonValue,
+): Prisma.InputJsonValue {
   const currentObject =
     configJson !== null && typeof configJson === "object" && !Array.isArray(configJson)
       ? (configJson as Record<string, Prisma.JsonValue>)
       : {};
-  return { ...currentObject, mood } as Prisma.InputJsonValue;
+  return { ...currentObject, [key]: value } as Prisma.InputJsonValue;
 }
 
 /** Re-validates the format-level business rules (slug/hex/businessHours)

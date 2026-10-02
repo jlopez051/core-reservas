@@ -65,6 +65,54 @@ export interface ApiErrorResponse {
 export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
 /**
+ * Hito 20d — per-tenant landing page (`docs/hitos/20d_landing_negocio_spec.md`).
+ * Stored in `Tenant.configJson.landing` (no migration, same pattern as
+ * `configJson.mood`). Every text is PLAIN text (rendered as React text, never
+ * HTML/Markdown); every URL is `https://` only. Limits live in
+ * `apps/api/src/validation/landing.rules.ts#LANDING_LIMITS`.
+ */
+
+/** The reorderable sections between the fixed hero (always first) and the
+ * fixed footer (always last). Order of {@link LandingConfig.sections} is the
+ * render order. */
+export const LANDING_SECTION_IDS = ["services", "about", "team", "gallery", "hours", "contact", "faq"] as const;
+
+export type LandingSectionId = (typeof LANDING_SECTION_IDS)[number];
+
+/** Sections the tenant can reorder but never hide: the landing exists to
+ * lead to a booking (services) and to say when the business is open (hours). */
+export const LANDING_REQUIRED_SECTION_IDS: readonly LandingSectionId[] = ["services", "hours"];
+
+export const LANDING_SOCIAL_NETWORKS = ["instagram", "facebook", "tiktok", "web"] as const;
+
+export type LandingSocialNetwork = (typeof LANDING_SOCIAL_NETWORKS)[number];
+
+export interface LandingSection {
+  id: LandingSectionId;
+  visible: boolean;
+}
+
+export interface LandingConfig {
+  /** `false` = draft: `/{slug}` keeps showing the booking funnel and the public DTO sends `landing: null`. */
+  enabled: boolean;
+  /** Exactly one entry per {@link LANDING_SECTION_IDS} id, in render order. */
+  sections: LandingSection[];
+  hero: { headline: string | null; subheadline: string | null };
+  about: { text: string; imageUrl: string | null } | null;
+  gallery: Array<{ url: string; alt: string }>;
+  contact: {
+    address: string | null;
+    mapsUrl: string | null;
+    /** The business's PUBLIC contact phone, chosen by the tenant. Never `Tenant.whatsappNumber`. */
+    phone: string | null;
+    email: string | null;
+    social: Array<{ network: LandingSocialNetwork; url: string }>;
+  };
+  faq: Array<{ question: string; answer: string }>;
+  seo: { description: string | null };
+}
+
+/**
  * Theme-palette keys a CRM `Tag.colorKey` may hold (Hito 20). Shared so the
  * API validates exactly what `apps/web/lib/crm-format.ts` can render; each
  * key maps to an existing theme token, never to a raw color.

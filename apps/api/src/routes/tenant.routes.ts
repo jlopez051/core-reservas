@@ -2,16 +2,19 @@ import { Router } from "express";
 import {
   createTenant,
   getTenantById,
+  getTenantLanding,
   listTenants,
   softDeleteTenant,
   updateTenant,
   updateTenantBranding,
+  updateTenantLanding,
 } from "../controllers/tenant.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
 import { platformAuth } from "../middleware/platform-auth";
 import { validateBody } from "../middleware/validate";
 import { createTenantSchema, updateTenantBrandingSchema, updateTenantSchema } from "../schemas/tenant.schema";
+import { landingConfigSchema } from "../schemas/landing.schema";
 
 /**
  * `/api/tenants` — Tenant CRUD (Hito 2), auth added in Hito 5 (see root
@@ -52,5 +55,16 @@ tenantRouter.patch(
   authorize("TENANT_ADMIN"),
   validateBody(updateTenantBrandingSchema),
   updateTenantBranding,
+);
+// Hito 20d — landing page editor (`docs/hitos/20d_landing_negocio_spec.md` §5).
+// Authenticated, `TENANT_ADMIN` only; NOT public (the public side is the
+// existing `GET /api/public/tenants/:slug`, whose DTO carries `landing`).
+tenantRouter.get("/api/tenants/:id/landing", authenticate, authorize("TENANT_ADMIN"), getTenantLanding);
+tenantRouter.patch(
+  "/api/tenants/:id/landing",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(landingConfigSchema),
+  updateTenantLanding,
 );
 tenantRouter.delete("/api/tenants/:id", platformAuth, softDeleteTenant);

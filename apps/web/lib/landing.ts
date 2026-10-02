@@ -1,0 +1,121 @@
+import { WEEKDAYS, type LandingConfig, type LandingSectionId, type PublicBusinessHours, type PublicResourceDto, type PublicServiceDto, type PublicTenantDto, type Weekday } from "@/types/public";
+import { getZonedParts, isValidTimeZone } from "@/lib/zoned-time";
+
+/**
+ * Pure helpers for the per-tenant landing page (Hito 20d, `docs/hitos/20d_landing_negocio_spec.md`).
+ * No words here (those live in `lib/public-copy.ts`) and no React: everything is unit-tested in
+ * `lib/landing.test.ts`.
+ */
+
+/**
+ * URL of the booking funnel, optionally with a service preselected (`?servicio=`), which
+ * `components/public/booking-funnel.tsx` turns into "step 2 with that service".
+ */
+export function bookingHref(slug: string, serviceId?: string): string {
+  const base = `/${encodeURIComponent(slug)}/reservar`;
+  return serviceId ? `${base}?servicio=${encodeURIComponent(serviceId)}` : base;
+}
+
+/** What the landing has to render with, besides the landing config itself. */
+export interface LandingData {
+  /** `null` = the request failed: the services section still renders, with a "see them when booking" note. */
+  services: PublicServiceDto[] | null;
+  resources: PublicResourceDto[] | null;
+}
+
+/**
+ * The middle sections to render, in the tenant's order: visible AND with something to show. An empty
+ * optional section (no "about" text, no photos, no FAQ, no contact data, no team) is skipped instead of
+ * rendering an empty heading. `services` and `hours` always render (required, see `@core-reservas/types`).
+ */
+export function getRenderableSections(landing: LandingConfig, data: LandingData): LandingSectionId[] {
+  return landing.sections
+    .filter((section) => section.visible && hasContent(section.id, landing, data))
+    .map((section) => section.id);
+}
+
+function hasContent(id: LandingSectionId, landing: LandingConfig, data: LandingData): boolean {
+  switch (id) {
+    case "services":
+    case "hours":
+      return true;
+    case "about":
+      return landing.about !== null;
+    case "team":
+      return data.resources !== null && data.resources.length > 0;
+    case "gallery":
+      return landing.gallery.length > 0;
+    case "contact": {
+      const { address, mapsUrl, phone, email, social } = landing.contact;
+      return Boolean(address || mapsUrl || phone || email) || social.length > 0;
+    }
+    case "faq":
+      return landing.faq.length > 0;
+  }
+}
+
+export interface WeeklyHoursRow {
+  weekday: Weekday;
+  /** `null` = closed that day (absent from `businessHours` or explicitly `null`). */
+  window: { open: string; close: string } | null;
+}
+
+/** Monday-first rows for the hours table. A day absent from `businessHours` is closed (same rule as the slot grid). */
+export function getWeeklyHours(businessHours: PublicBusinessHours): WeeklyHoursRow[] {
+  return WEEKDAYS.map((weekday) => {
+    const window = businessHours[weekday];
+    return { weekday, window: window ? { open: window.open, close: window.close } : null };
+  });
+}
+
+/** Today's weekday on the TENANT's clock, or `null` for an unknown zone (the table then highlights nothing). */
+export function getTenantWeekday(timeZone: string, now: Date = new Date()): Weekday | null {
+  if (!isValidTimeZone(timeZone)) {
+    return null;
+  }
+  const weekday = getZonedParts(now, timeZone).weekday;
+  return (WEEKDAYS as readonly string[]).includes(weekday) ? (weekday as Weekday) : null;
+}
+
+const SCHEMA_DAY: Record<Weekday, string> = {
+  mon: "https://schema.org/Monday",
+  tue: "https://schema.org/Tuesday",
+  wed: "https://schema.org/Wednesday",
+  thu: "https://schema.org/Thursday",
+  fri: "https://schema.org/Friday",
+  sat: "https://schema.org/Saturday",
+  sun: "https://schema.org/Sunday",
+};
+
+/**
+ * schema.org `LocalBusiness` JSON-LD for the landing (search engines' rich results). Only data the
+ * tenant PUBLISHED on its landing or that the public DTO already exposes — never `whatsappNumber`.
+ * Returned as a string safe to inline in `<script type="application/ld+json">`: `<` is escaped so a
+ * tenant-written `</script>` can never close the tag.
+ */
+export function buildLocalBusinessJsonLd(tenant: PublicTenantDto, landing: LandingConfig): string {
+  const image = tenant.coverImageUrl ?? tenant.logoUrl;
+  const openingHours = getWeeklyHours(tenant.businessHours)
+    .filter((row) => row.window !== null)
+    .map((row) => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: SCHEMA_DAY[row.weekday],
+      opens: row.window?.open,
+      closes: row.window?.close,
+    }));
+
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: tenant.name,
+    ...(landing.seo.description ? { description: landing.seo.description } : {}),
+    ...(image ? { image } : {}),
+    ...(landing.contact.phone ? { telephone: landing.contact.phone } : {}),
+    ...(landing.contact.email ? { email: landing.contact.email } : {}),
+    ...(landing.contact.address ? { address: landing.contact.address } : {}),
+    ...(landing.contact.social.length > 0 ? { sameAs: landing.contact.social.map((link) => link.url) } : {}),
+    ...(openingHours.length > 0 ? { openingHoursSpecification: openingHours } : {}),
+  };
+
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}

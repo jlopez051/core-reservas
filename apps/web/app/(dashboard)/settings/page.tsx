@@ -326,7 +326,7 @@ export default function SettingsPage() {
                 />
               )}
               <p className="text-xs text-ink-muted">
-                Se muestra junto al formulario de tu página de reservas en pantallas anchas (desde 1440 px). Si no hay imagen, se usa tu logo o tu nombre.
+                Se muestra en la cabecera de la página de tu negocio y junto al formulario de reserva en pantallas anchas (desde 1440 px). Si no hay imagen, se usa tu logo o tu nombre.
               </p>
             </div>
 

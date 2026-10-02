@@ -83,10 +83,19 @@ const NAV_ITEMS = [
   { href: "/services", label: "Servicios", adminOnly: false, group: "catalogo" },
   { href: "/finanzas", label: "Finanzas", adminOnly: false, group: "negocio" },
   { href: "/team", label: "Equipo", adminOnly: true, group: "negocio" },
+  // Hito 20d: landing editor. Admin-only like `/team`: its API is `TENANT_ADMIN` only.
+  { href: "/settings/landing", label: "Página web", adminOnly: true, group: "negocio" },
   { href: "/settings", label: "Ajustes", adminOnly: false, group: "negocio" },
 ] as const satisfies readonly { href: string; label: string; adminOnly: boolean; group: NavGroup }[];
 
 export type DashboardNavItem = (typeof NAV_ITEMS)[number];
+
+/** Active nav item = the LONGEST `href` that prefixes the path, so `/settings/landing` does not also light up `/settings`. */
+function getActiveHref(pathname: string): string | null {
+  if (pathname === "/") return "/";
+  const matches = NAV_ITEMS.filter((item) => item.href !== "/" && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
+  return matches.reduce<string | null>((best, item) => (best === null || item.href.length > best.length ? item.href : best), null);
+}
 
 // Marketing sign-off, unchanged (Hito 13, `docs/hitos/13b_copy_signoff.md`):
 // clear, agnostic labels already used consistently in `/team` — was flagged
@@ -106,7 +115,9 @@ export function useDashboardNav() {
   const isAdmin = useCan("TENANT_ADMIN");
   const { count: pendingCount, oldest: oldestPending } = usePendingBookings();
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  // Hito 20d: longest matching `href` wins, so `/settings/landing` does not also light up `/settings`.
+  const activeHref = getActiveHref(pathname);
+  const isActive = (href: string) => href === activeHref;
   return {
     items,
     isActive,

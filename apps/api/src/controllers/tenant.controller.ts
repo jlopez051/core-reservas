@@ -1,8 +1,9 @@
 import type { Request, Response } from "express";
 import type { Tenant } from "@prisma/client";
-import type { ApiSuccessResponse } from "@core-reservas/types";
+import type { ApiSuccessResponse, LandingConfig } from "@core-reservas/types";
 import { tenantService } from "../services/tenant.service";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
+import type { LandingConfigInput } from "../schemas/landing.schema";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -85,6 +86,33 @@ export async function updateTenantBranding(req: Request, res: Response<ApiSucces
   res.status(200).json({ success: true, data: tenant });
 }
 
+/**
+ * GET /api/tenants/:id/landing — Hito 20d. `TENANT_ADMIN` only (see
+ * `tenant.routes.ts`). Returns the stored landing config (or the default
+ * unpublished one). Same "`:id` must be the caller's own tenant, else `404`"
+ * rule as {@link updateTenantBranding}.
+ */
+export async function getTenantLanding(req: Request, res: Response<ApiSuccessResponse<LandingConfig>>): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const landing = await tenantService.getLanding(id);
+  res.status(200).json({ success: true, data: landing });
+}
+
+/**
+ * PATCH /api/tenants/:id/landing — Hito 20d. `TENANT_ADMIN` only. Body is the
+ * WHOLE {@link LandingConfig}, validated by
+ * `schemas/landing.schema.ts#landingConfigSchema` (`.strict()`, length
+ * limits, `https://` URLs only). Responds with the stored config.
+ */
+export async function updateTenantLanding(
+  req: Request,
+  res: Response<ApiSuccessResponse<LandingConfig>>,
+): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const landing = await tenantService.updateLanding(id, req.body as LandingConfigInput);
+  res.status(200).json({ success: true, data: landing });
+}
+
 /** DELETE /api/tenants/:id — soft-delete (sets isActive=false, row is kept). */
 export async function softDeleteTenant(req: Request, res: Response<ApiSuccessResponse<Tenant>>): Promise<void> {
   const tenant = await tenantService.softDeleteTenant(getIdParam(req));
@@ -102,6 +130,18 @@ function getIdParam(req: Request): string {
   const { id } = req.params;
   if (typeof id !== "string" || id.length === 0) {
     throw new ValidationError("A single, non-empty 'id' path parameter is required.");
+  }
+  return id;
+}
+
+/** `:id` narrowed with {@link getIdParam} AND checked against the caller's
+ * own `req.auth.tenantId`; a different tenant is a `404`, never a `403`
+ * (same no-leak rule as {@link updateTenantBranding}). */
+function getOwnTenantIdParam(req: Request): string {
+  const { tenantId: authTenantId } = getAuth(req);
+  const id = getIdParam(req);
+  if (id !== authTenantId) {
+    throw new NotFoundError(`Tenant '${id}' not found.`);
   }
   return id;
 }

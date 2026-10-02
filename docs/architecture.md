@@ -624,6 +624,23 @@ registro elige el set: `components/public/moods/registry.ts` (portal, Editorial/
 El DTO público `GET /api/public/tenants/:slug` gana `mood` (sin exponer `configJson`). Fraunces y Space
 Mono (`app/fonts/mood-fonts.ts`) van sin `preload`: cada Mood descarga solo su familia. El color de marca
 sigue fuera del Mood (`getAccessibleBrandColors`).
+## Landing page por negocio (Hito 20d, `docs/hitos/20d_landing_negocio_spec.md`)
+
+Cada `Tenant` puede publicar una página propia conectada al flujo de reserva. Sin migración ni dependencias nuevas;
+gate 4.4 aprobado por Juan (2026-10-01) para ampliar el DTO público existente.
+
+- **Datos:** `Tenant.configJson.landing` (`LandingConfig` en `@core-reservas/types`), validado con
+  `apps/api/src/schemas/landing.schema.ts#landingConfigSchema` (`.strict()`, límites de longitud, URLs solo `https://`,
+  texto plano). Lo guardado se re-valida en cada lectura (`readLandingConfig`): un valor inválido equivale a "no publicada".
+- **API:** `GET`/`PATCH /api/tenants/:id/landing` (autenticado, `TENANT_ADMIN`, mismo tenant o `404`; el `PATCH` reemplaza
+  la landing entera). El DTO público `GET /api/public/tenants/:slug` gana `mood` y `landing` (`null` si no está publicada).
+  Ningún endpoint público nuevo.
+- **Rutas web:** `/{slug}` = landing si está publicada, si no el flujo como antes. `/{slug}/reservar` = el flujo
+  (`components/public/booking-funnel.tsx`, `noindex`), con `?servicio={id}` para entrar en el paso 2 con ese servicio.
+  Los emails de recuperación apuntan a `/{slug}/reservar`.
+- **Moods:** la landing compone por Mood (`components/public/landing/mood-layout.ts`) sobre el `data-mood` y las fuentes
+  que pone el layout del portal (Hito 20a); el flujo usa el registro `getPortalMood` y `useBookingFunnel`.
+- **Editor:** `/settings/landing` (solo admin), vista previa en vivo con el componente real de la landing.
 
 ## CRM integrado, Fase 1: ficha, KPIs, segmentos, listado, notas, etiquetas y CSV (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
 

@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LANDING_SECTION_IDS, type LandingConfig } from "@core-reservas/types";
+import { describeLandingSaveError, fromDraft, looksLikeHttpsUrl, moveSection, toDraft } from "./landing-draft";
+
+const base: LandingConfig = {
+  enabled: true,
+  sections: LANDING_SECTION_IDS.map((id) => ({ id, visible: true })),
+  hero: { headline: "Titular", subheadline: null },
+  about: { text: "Texto", imageUrl: "https://example.com/a.jpg" },
+  gallery: [{ url: "https://example.com/g.jpg", alt: "Interior" }],
+  contact: { address: "Calle 1", mapsUrl: null, phone: null, email: "a@b.com", social: [{ network: "web", url: "https://x.com" }] },
+  faq: [{ question: "¿P?", answer: "R" }],
+  seo: { description: null },
+};
+
+test("toDraft/fromDraft round-trips a valid config", () => {
+  assert.deepEqual(fromDraft(toDraft(base)), base);
+});
+
+test("fromDraft trims, turns blanks into null and drops untouched rows", () => {
+  const draft = toDraft(base);
+  draft.headline = "   ";
+  draft.aboutText = " ";
+  draft.gallery.push({ url: "", alt: "" });
+  draft.faq.push({ question: " ", answer: "" });
+  draft.social.push({ network: "instagram", url: "  " });
+  draft.email = " x@y.com ";
+  const config = fromDraft(draft);
+  assert.equal(config.hero.headline, null);
+  assert.equal(config.about, null);
+  assert.equal(config.gallery.length, 1);
+  assert.equal(config.faq.length, 1);
+  assert.equal(config.contact.social.length, 1);
+  assert.equal(config.contact.email, "x@y.com");
+});
+
+test("fromDraft keeps half-filled rows so the API can point at them", () => {
+  const draft = toDraft(base);
+  draft.gallery.push({ url: "", alt: "Sin URL" });
+  assert.equal(fromDraft(draft).gallery.length, 2);
+});
+
+test("moveSection swaps neighbours and ignores moves past the ends", () => {
+  const sections = base.sections;
+  assert.deepEqual(
+    moveSection(sections, "about", -1).map((s) => s.id).slice(0, 2),
+    ["about", "services"],
+  );
+  assert.deepEqual(moveSection(sections, "services", -1), sections);
+  assert.deepEqual(moveSection(sections, "faq", 1), sections);
+});
+
+test("looksLikeHttpsUrl", () => {
+  assert.equal(looksLikeHttpsUrl("https://a.com/x"), true);
+  assert.equal(looksLikeHttpsUrl("http://a.com"), false);
+  assert.equal(looksLikeHttpsUrl("javascript:alert(1)"), false);
+  assert.equal(looksLikeHttpsUrl(""), false);
+});
+
+test("describeLandingSaveError names the editor's fields in Spanish", () => {
+  const message = "Invalid request body: contact.mapsUrl: must be an absolute https:// URL; gallery.1.alt: Too small; faq.0.answer: Too small";
+  const text = describeLandingSaveError(message);
+  assert.match(text, /Enlace de mapa/);
+  assert.match(text, /Descripción de la imagen 2/);
+  assert.match(text, /Respuesta 1/);
+  assert.ok(!text.includes("must be"));
+  assert.match(describeLandingSaveError("something else"), /No se han podido guardar/);
+});
