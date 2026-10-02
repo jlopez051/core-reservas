@@ -882,3 +882,13 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   horas solapadas (misma comparación estricta que el servidor) y, si no queda ninguna, `step2.empty.full.*`. Si la
   petición falla, la rejilla vuelve a la de horario. La fila de recursos depende del horario, no de las horas libres, para
   poder cambiar de recurso cuando uno está lleno.
+
+## Página de reservas en Contemporáneo y Artesanal (Hito 21e, `docs/hitos/21e_reservas_moods_propuesta.md`, `docs/hitos/21e_reservas_moods_implementacion.md`)
+
+- `PortalMoodComponents.layout` decide la composición del embudo: `classic` (Editorial, la de Hito 18c/21a), `column`
+  (Contemporáneo: desde 1440 px fotos a toda altura y cabecera en la columna del formulario) y `rail` (Artesanal: desde
+  1440 px una columna de tinta con nombre, fotos y pasos que hace de resumen). `booking-funnel.tsx` es el único sitio que
+  compone; el estado sigue en `use-booking-funnel.ts`.
+- Pasos con nombre (`components/public/funnel-steps.ts`), semana de 7 días paginada (`lib/portal-day-pages.ts`) y logo
+  compartido (`components/public/tenant-logo.tsx`). El recibo monoespaciado de Hito 12 (`ticket-summary.tsx`) se retiró.
+- Sin tokens, fuentes, dependencias ni endpoints nuevos.

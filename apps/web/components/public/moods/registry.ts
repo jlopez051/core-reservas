@@ -23,6 +23,7 @@ const editorialPortal: PortalMoodComponents = {
   SlotPicker: dynamic(() => import("@/components/public/moods/editorial").then((m) => m.editorialPortal.SlotPicker)),
   Summary: dynamic(() => import("@/components/public/moods/editorial").then((m) => m.editorialPortal.Summary)),
   summaryPlacement: "after",
+  layout: { kind: "classic" },
 };
 
 const artesanalPortal: PortalMoodComponents = {
@@ -34,6 +35,10 @@ const artesanalPortal: PortalMoodComponents = {
   SlotPicker: dynamic(() => import("@/components/public/moods/artesanal").then((m) => m.artesanalPortal.SlotPicker)),
   Summary: dynamic(() => import("@/components/public/moods/artesanal").then((m) => m.artesanalPortal.Summary)),
   summaryPlacement: "aside",
+  layout: {
+    kind: "rail",
+    Rail: dynamic(() => import("@/components/public/moods/artesanal").then((m) => m.ArtesanalRail)),
+  },
 };
 
 const PORTAL_MOODS: Record<Mood, PortalMoodComponents> = {

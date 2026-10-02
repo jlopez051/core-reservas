@@ -771,3 +771,13 @@ ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público 
   no se ve ni el motivo ni cuántas reservas hay). Solo días de hoy a hoy + `PUBLIC_BOOKING_MAX_ADVANCE_DAYS`; limitador
   120/10 min y 1000/24 h por IP. El paso 2 del portal quita las horas que se solapan (`lib/slot-availability.ts`); si la
   consulta falla, vuelve a la rejilla por horario y el servidor sigue rechazando con 409 una hora ocupada.
+
+## Página de reservas en Contemporáneo y Artesanal (Hito 21e, `docs/hitos/21e_reservas_moods_propuesta.md`, `docs/hitos/21e_reservas_moods_implementacion.md`)
+
+- `PortalMoodComponents.layout` decide la composición del embudo: `classic` (Editorial, la de Hito 18c/21a), `column`
+  (Contemporáneo: desde 1440 px fotos a toda altura y cabecera en la columna del formulario) y `rail` (Artesanal: desde
+  1440 px una columna de tinta con nombre, fotos y pasos que hace de resumen). `booking-funnel.tsx` es el único sitio que
+  compone; el estado sigue en `use-booking-funnel.ts`.
+- Pasos con nombre (`components/public/funnel-steps.ts`), semana de 7 días paginada (`lib/portal-day-pages.ts`) y logo
+  compartido (`components/public/tenant-logo.tsx`). El recibo monoespaciado de Hito 12 (`ticket-summary.tsx`) se retiró.
+- Sin tokens, fuentes, dependencias ni endpoints nuevos.

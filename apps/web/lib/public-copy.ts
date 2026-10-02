@@ -220,6 +220,22 @@ export const PORTAL_COPY = {
   "summary.meta": "Son {{durationMin}} minutos.",
   "summary.meta.price": "Son {{durationMin}} minutos y {{price}} €, que pagas en el negocio.",
 
+  // ---- Hito 21e: Contemporáneo and Artesanal funnel (SIN FIRMA, see UNSIGNED_COPY_KEYS)
+  // Short step-1 headline approved by Juan (2026-10-02, option A); the "2 datos" sentence moves to the subtitle.
+  "step1.h1.short": "Reserva en {{tenantName}}",
+  "step1.twoData": "Con solo 2 datos: tu nombre y tu teléfono.",
+  // Named steps of the step indicator; the list itself is labelled with the signed `header.progressLabel`.
+  "steps.service": "Servicio",
+  "steps.schedule": "Horario",
+  "steps.contact": "Tus datos",
+  "steps.service.hint": "Elige uno de la lista",
+  "steps.schedule.hint": "Día, hora y con quién",
+  "steps.contact.hint": "Nombre y teléfono",
+  "steps.done": "hecho",
+  "day.prevWeek": "Días anteriores",
+  "day.nextWeek": "Días siguientes",
+  "summary.total": "En el negocio",
+
   // ======== SIN FIRMA DE MARKETING (see UNSIGNED_COPY_KEYS) ========
   // The pending-lines above are all signed (13b for the M5 batch; Hito 14 for the M6
   // remainder — see the class-level doc comment). Only `step1.closedNow.*.body` remain
@@ -350,6 +366,18 @@ export const UNSIGNED_COPY_KEYS = [
   "summary.request.resource",
   "summary.meta",
   "summary.meta.price",
+  "step1.h1.short",
+  "step1.twoData",
+  "steps.service",
+  "steps.schedule",
+  "steps.contact",
+  "steps.service.hint",
+  "steps.schedule.hint",
+  "steps.contact.hint",
+  "steps.done",
+  "day.prevWeek",
+  "day.nextWeek",
+  "summary.total",
   "landing.cta.book",
   "landing.cta.bookService.aria",
   "landing.services.title",

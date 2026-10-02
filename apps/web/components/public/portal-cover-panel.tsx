@@ -78,7 +78,7 @@ export function PortalCoverPanel({
  * failure, including one that happened before hydration (the `<img>` starts loading server-side before React
  * attaches `onError`, so a `ref` callback checks `naturalWidth === 0` once mounted).
  */
-function Photo({ url, onFail, className }: { url: string; onFail: (url: string) => void; className?: string }) {
+export function Photo({ url, onFail, className }: { url: string; onFail: (url: string) => void; className?: string }) {
   const reportedRef = useRef(false);
   const report = () => {
     if (reportedRef.current) return;

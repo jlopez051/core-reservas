@@ -263,4 +263,5 @@ export const editorialPortal: PortalMoodComponents = {
   SlotPicker: SlotText,
   Summary: SentenceSummary,
   summaryPlacement: "after",
+  layout: { kind: "classic" },
 };

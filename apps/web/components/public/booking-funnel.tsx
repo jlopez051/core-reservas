@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 export function BookingFunnel({ initialServiceId }: { initialServiceId: string | null }) {
   const tenant = usePublicTenant();
   const funnel = useBookingFunnel(tenant, { initialServiceId });
-  const { Header, Intro, Summary, summaryPlacement } = getPortalMood(tenant.mood);
+  const { Header, Intro, Summary, summaryPlacement, layout } = getPortalMood(tenant.mood);
   const {
     step,
     chromeStep,
@@ -45,21 +45,18 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
   const showIntro = step === 1 && isFunnelView(step1View);
   const aside = summaryPlacement === "aside";
 
-  const summary =
-    chromeStep !== null ? (
-      <Summary
-        step={chromeStep}
-        service={service}
-        resource={visibleResource}
-        slot={step >= 3 ? selectedSlot : null}
-        isToday={isSelectedDayToday}
-        dayParts={selectedDayParts}
-        phoneNumber={step === 4 ? (submitted?.phoneNumber ?? null) : null}
-        email={step === 4 ? (submitted?.email ?? null) : null}
-        onChangeService={step === 2 || step === 3 ? goToServiceStep : null}
-        onChangeTime={step === 3 ? goToScheduleStep : null}
-      />
-    ) : null;
+  const summaryProps = {
+    service,
+    resource: visibleResource,
+    slot: step >= 3 ? selectedSlot : null,
+    isToday: isSelectedDayToday,
+    dayParts: selectedDayParts,
+    phoneNumber: step === 4 ? (submitted?.phoneNumber ?? null) : null,
+    email: step === 4 ? (submitted?.email ?? null) : null,
+    onChangeService: step === 2 || step === 3 ? goToServiceStep : null,
+    onChangeTime: step === 3 ? goToScheduleStep : null,
+  };
+  const summary = chromeStep !== null ? <Summary step={chromeStep} {...summaryProps} /> : null;
 
   const stepContent = (
     <>
@@ -124,13 +121,76 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
     </>
   );
 
+  // The step-1 intro and the summary laid out by `summaryPlacement`, shared by the "classic" and "column" layouts.
+  const formBody = (
+    <>
+      {showIntro ? <Intro tenantName={tenant.name} /> : null}
+
+      {aside ? (
+        <div className="mt-4 grid gap-4 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+          {/* The summary comes first in the DOM (above the step on mobile) and moves to the right column from 1024px. */}
+          {summary ? <div className="lg:sticky lg:top-4 lg:order-2">{summary}</div> : null}
+          <div className="min-w-0 lg:order-1">{stepContent}</div>
+        </div>
+      ) : (
+        <div className="mt-6 flex flex-col gap-8 lg:mt-8">
+          {/* The sentence follows the choice it describes (step 2) and precedes the form it is about (step 3). */}
+          {step === 3 ? summary : null}
+          <div className="min-w-0">{stepContent}</div>
+          {step !== 3 ? summary : null}
+        </div>
+      )}
+    </>
+  );
+
+  // Under 1440px the photos become a strip above the first step (nothing when the tenant has none).
+  const strip = step === 1 ? <PortalCoverPanel tenant={tenant} variant="strip" className="min-[1440px]:hidden" /> : null;
+
+  if (layout.kind === "column") {
+    // Hito 21e: from 1440px the photos run the full page height on the left and the header sits at the top of the
+    // 960px form column, lined up with the form. Below 1440px: header, strip and form, as in "classic".
+    return (
+      <div className="flex min-h-svh flex-col min-[1440px]:flex-row min-[1440px]:items-stretch">
+        <PortalCoverPanel tenant={tenant} className="hidden min-[1440px]:block min-[1440px]:min-w-[480px] min-[1440px]:flex-1" />
+        <div className="flex min-w-0 flex-1 flex-col min-[1440px]:w-[960px] min-[1440px]:flex-none">
+          <Header tenant={tenant} step={chromeStep} />
+          {strip}
+          <main className={`${PAGE_CONTAINER} flex-1 pb-8 lg:pb-12`}>{formBody}</main>
+        </div>
+      </div>
+    );
+  }
+
+  if (layout.kind === "rail") {
+    const { Rail } = layout;
+    // Hito 21e: from 1440px the Mood's rail (name, photos, steps with what was chosen) replaces the header, the
+    // photo panel and the summary; below 1440px the header and the summary (above the step) show as usual.
+    return (
+      <div className="flex min-h-svh flex-col min-[1440px]:flex-row min-[1440px]:items-stretch">
+        <Rail tenant={tenant} step={chromeStep} {...summaryProps} className="hidden min-[1440px]:block min-[1440px]:w-[440px] min-[1440px]:shrink-0" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="min-[1440px]:hidden">
+            <Header tenant={tenant} step={chromeStep} />
+          </div>
+          {strip}
+          <main className={`${PAGE_CONTAINER} flex-1 pb-8 lg:pb-12 min-[1440px]:mx-0 min-[1440px]:max-w-[880px] min-[1440px]:px-14`}>
+            {showIntro ? <Intro tenantName={tenant.name} /> : null}
+            <div className="mt-4 flex flex-col gap-4 lg:mt-8">
+              {summary}
+              <div className="min-w-0">{stepContent}</div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
   return (
     // Hito 21a: a full-height column, so the image panel reaches the bottom of the screen when the form is short.
     <div className="flex min-h-svh flex-col">
       <Header tenant={tenant} step={chromeStep} />
 
-      {/* Under 1440px the photos become a strip above the first step (nothing when the tenant has none). */}
-      {step === 1 ? <PortalCoverPanel tenant={tenant} variant="strip" className="min-[1440px]:hidden" /> : null}
+      {strip}
 
       {/*
        * Split-screen (Hito 18c, `docs/hitos/18c_portal_splitscreen.md`): a plain `<div>` below 1440px, a flex
@@ -145,24 +205,7 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
           className={`${PAGE_CONTAINER} pb-8 lg:pb-12 min-[1440px]:mx-0 min-[1440px]:w-[960px] min-[1440px]:max-w-[960px] min-[1440px]:shrink-0 min-[1440px]:grow-0 min-[1440px]:basis-[960px]`}
         >
           {/* "after" Moods (Editorial) read as one centred column of at most 640px at every width. */}
-          <div className={cn(!aside && "mx-auto max-w-[640px]")}>
-            {showIntro ? <Intro tenantName={tenant.name} /> : null}
-
-            {aside ? (
-              <div className="mt-4 grid gap-4 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
-                {/* The summary comes first in the DOM (above the step on mobile) and moves to the right column from 1024px. */}
-                {summary ? <div className="lg:sticky lg:top-4 lg:order-2">{summary}</div> : null}
-                <div className="min-w-0 lg:order-1">{stepContent}</div>
-              </div>
-            ) : (
-              <div className="mt-6 flex flex-col gap-8 lg:mt-8">
-                {/* The sentence follows the choice it describes (step 2) and precedes the form it is about (step 3). */}
-                {step === 3 ? summary : null}
-                <div className="min-w-0">{stepContent}</div>
-                {step !== 3 ? summary : null}
-              </div>
-            )}
-          </div>
+          <div className={cn(!aside && "mx-auto max-w-[640px]")}>{formBody}</div>
         </main>
       </div>
     </div>

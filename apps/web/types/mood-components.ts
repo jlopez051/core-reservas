@@ -88,6 +88,27 @@ export interface BookingSummaryProps {
   onChangeTime: (() => void) | null;
 }
 
+/**
+ * The rail of the "rail" composition (Hito 21e, Artesanal): a full-height column beside the form from 1440px
+ * that carries the business name, its photos and the three steps, each filled with what was chosen. It takes
+ * the summary's data, because from 1440px it replaces both the header and the summary.
+ */
+export interface PortalRailProps extends Omit<BookingSummaryProps, "step"> {
+  tenant: PublicTenantDto;
+  step: PortalChromeStep;
+  className?: string;
+}
+
+/**
+ * How the funnel page is composed around the steps (Hito 21e, `docs/hitos/21e_reservas_moods_propuesta.md`):
+ * - `"classic"`: header across the whole page, photo panel and form below it (Hito 18c/21a). Editorial.
+ * - `"column"`: from 1440px the photos run the full page height on the left and the header sits at the top of
+ *   the form column, so it lines up with the form. Below 1440px it reads like `"classic"`. Contemporáneo.
+ * - `"rail"`: from 1440px a {@link PortalRailProps} column replaces the header, the photo panel and the
+ *   summary; below 1440px the Mood's header and summary show as usual. Artesanal.
+ */
+export type PortalLayout = { kind: "classic" } | { kind: "column" } | { kind: "rail"; Rail: ComponentType<PortalRailProps> };
+
 /** Everything one Mood contributes to the public portal. */
 export interface PortalMoodComponents {
   Header: ComponentType<PortalHeaderProps>;
@@ -102,6 +123,8 @@ export interface PortalMoodComponents {
    * Hito 12 receipt layout); `"after"` = below the step in a single centred column at every width.
    */
   summaryPlacement: "aside" | "after";
+  /** Page composition around the steps (Hito 21e). */
+  layout: PortalLayout;
 }
 
 /** Inputs of the dashboard home's per-Mood "day overview" (Hito 20a). */
