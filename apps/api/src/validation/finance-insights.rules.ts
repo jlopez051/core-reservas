@@ -136,8 +136,10 @@ function weekStartKey(parts: LocalParts): number {
  * The last `count` full local days before today, newest first, with their
  * weekday. Steps back from today's local NOON rather than from `now`, so a
  * DST change (23 h or 25 h day) can never skip or repeat a date.
+ * Exported for the per-resource sheet (`resource-insights.rules.ts`), which
+ * must use the exact same window as F1.
  */
-function previousLocalDays(now: Date, timeZone: string, count: number): Map<number, Weekday> {
+export function previousLocalDays(now: Date, timeZone: string, count: number): Map<number, Weekday> {
   const today = getLocalParts(now, timeZone);
   const noonToday = now.getTime() + (NOON_MINUTE_OF_DAY - today.minuteOfDay) * MS_PER_MINUTE;
   const days = new Map<number, Weekday>();

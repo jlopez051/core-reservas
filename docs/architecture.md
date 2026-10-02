@@ -724,3 +724,13 @@ Aprobado por Juan el 2026-10-02. Sin migración, dependencias ni endpoints nuevo
   gráficos compartidos con Finanzas en `components/dashboard/charts/` (`TrendBars`, `WeekHourHeatmap`; tipos en
   `types/charts.ts`). Solo tokens de tema.
 - Fuera: puntualidad (no hay hora de llegada; requiere migración).
+
+## Ficha de recursos, Fase 1 (Hito 21b, `docs/hitos/21b_ficha_recursos.md`)
+
+`/resources/[id]` muestra, por recurso, cifras de 4 semanas frente a las 4 anteriores, agenda de 7 días con huecos,
+ocupación por día, servicios prestados, clientes principales e historial. Datos de `GET /api/resources/:id/insights`
+(autenticado) y, para las tarjetas de `/resources`, `GET /api/resources/insights`. Capas: `resource-insights.repository.ts`
+→ `validation/resource-insights.rules.ts` (puro, reutiliza `computeOccupancy` de Finanzas) → `resource-insights.service.ts`
+→ controller → `resource.routes.ts` (`/insights` antes de `/:id`). Sin migración. Las piezas de maquetación
+(`components/dashboard/primitives/`) son las mismas que usa la ficha de cliente (Hito 21a §6). La Fase 2 (tipo de recurso, horario propio,
+ausencias, servicios por recurso, vínculo con `Operator` y ficha de plantilla) necesita migración.

@@ -701,3 +701,11 @@ funcional en `docs/architecture.md`, sección "CRM integrado, Fase 2A".
 - El precio de las reservas del CRM usa ahora `priceAtBooking ?? service.price`, igual que Finanzas.
 - Tests: `booking.rules.test.ts`, `public-booking-consent.rules.test.ts` y casos nuevos en `crm.rules.test.ts`,
   `crm-records.rules.test.ts` y `finance-analytics.rules.test.ts`.
+
+## `GET /api/resources/insights` y `GET /api/resources/:id/insights` (Hito 21b, `docs/hitos/21b_ficha_recursos.md`)
+
+Autenticados (`authenticate` + ambos roles), no públicos (no gate 4.4). Sin migración ni dependencias. `/insights` se
+registra antes de `/:id` en `resource.routes.ts`. Reglas puras en `validation/resource-insights.rules.ts` (tests en el
+mismo directorio); la ocupación reutiliza `computeOccupancy` restringido a un recurso, así que coincide con Finanzas.
+`previousLocalDays` se exporta ahora desde `finance-insights.rules.ts`. Un recurso de otro tenant da `404` vía
+`resourceService.getResourceById`.

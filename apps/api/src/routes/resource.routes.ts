@@ -6,6 +6,7 @@ import {
   softDeleteResource,
   updateResource,
 } from "../controllers/resource.controller";
+import { getResourceInsights, getResourceSummaries } from "../controllers/resource-insights.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
 import { validateBody } from "../middleware/validate";
@@ -27,6 +28,25 @@ resourceRouter.post(
   createResource,
 );
 resourceRouter.get("/api/resources", authenticate, authorize("TENANT_ADMIN", "TENANT_STAFF"), listResources);
+
+/**
+ * Hito 21b (resource sheet): read-only metrics, both roles (same as
+ * `GET /api/analytics/finance`). Authenticated, so not a public endpoint
+ * (root `CLAUDE.md` §4.4). `/insights` is registered before `/:id` so it is
+ * never captured as an id.
+ */
+resourceRouter.get(
+  "/api/resources/insights",
+  authenticate,
+  authorize("TENANT_ADMIN", "TENANT_STAFF"),
+  getResourceSummaries,
+);
+resourceRouter.get(
+  "/api/resources/:id/insights",
+  authenticate,
+  authorize("TENANT_ADMIN", "TENANT_STAFF"),
+  getResourceInsights,
+);
 resourceRouter.get(
   "/api/resources/:id",
   authenticate,

@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RoleGate } from "@/components/auth/role-gate";
 import { InitialsAvatar } from "@/components/dashboard/initials-avatar";
 import { apiDelete, apiGet, isApiRequestError } from "@/lib/api-client";
+import { formatCurrencyAmount, formatWholePercent } from "@/lib/finanzas-format";
+import { formatDayTimeInZone } from "@/lib/resource-format";
+import { fetchResourceSummaries } from "@/lib/resource-insights-api";
 import { cn } from "@/lib/utils";
-import type { ResourceDto } from "@/types/resource";
+import type { ResourceDto, ResourceSummariesDto, ResourceSummary } from "@/types/resource";
 import { ResourceFormDialog } from "./resource-form-dialog";
 
 /**
@@ -61,6 +65,11 @@ import { ResourceFormDialog } from "./resource-form-dialog";
  * three Moods — a `Resource` is also a lane label on the Contemporáneo
  * timeline and a name on the Artesanal board, and the initials make it
  * findable at a glance.
+ *
+ * Hito 21b: each card links to the resource sheet (`/resources/[id]`) and
+ * shows occupancy and income of the last 4 weeks plus the next booking
+ * (`GET /api/resources/insights`). If that call fails the cards still
+ * render, just without figures.
  */
 const MAX_ANIMATED_CARDS = 40;
 
@@ -71,6 +80,7 @@ export default function ResourcesPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingResource, setEditingResource] = useState<ResourceDto | null>(null);
+  const [summaries, setSummaries] = useState<ResourceSummariesDto | null>(null);
 
   // Data-fetch-on-mount effect. Deliberately does NOT call a `useCallback`
   // wrapper that itself calls `setState` synchronously as its first
@@ -93,6 +103,11 @@ export default function ResourcesPage() {
       }
     }
     void load();
+    fetchResourceSummaries()
+      .then((data) => {
+        if (!cancelled) setSummaries(data);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -189,9 +204,22 @@ export default function ResourcesPage() {
               )}
             >
               <InitialsAvatar name={resource.name} />
-              <p className="min-w-[8rem] flex-1 truncate text-sm font-medium text-ink" title={resource.name}>
-                {resource.name}
-              </p>
+              <div className="min-w-[8rem] flex-1">
+                <Link
+                  href={`/resources/${resource.id}`}
+                  className="block truncate text-sm font-medium text-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  title={resource.name}
+                >
+                  {resource.name}
+                </Link>
+                {summaries && (
+                  <ResourceCardFigures
+                    summary={summaries.resources.find((item) => item.resourceId === resource.id)}
+                    currencyCode={summaries.currencyCode}
+                    timeZone={summaries.timeZone}
+                  />
+                )}
+              </div>
               <RoleGate allow={["TENANT_ADMIN"]}>
                 <div className="flex shrink-0 gap-2">
                   <Button variant="outline" size="sm" onClick={() => openEditDialog(resource)}>
@@ -209,5 +237,26 @@ export default function ResourcesPage() {
 
       <ResourceFormDialog open={dialogOpen} onOpenChange={setDialogOpen} resource={editingResource} onSaved={upsertLocal} />
     </div>
+  );
+}
+
+/** Occupancy · income of the last 4 weeks, and the next booking (Hito 21b). */
+function ResourceCardFigures({
+  summary,
+  currencyCode,
+  timeZone,
+}: {
+  summary: ResourceSummary | undefined;
+  currencyCode: string;
+  timeZone: string;
+}) {
+  if (!summary) return null;
+  return (
+    <p className="truncate text-xs text-ink-muted tabular-nums">
+      {summary.occupancyRate === null ? "—" : formatWholePercent(summary.occupancyRate)} ocupación ·{" "}
+      {formatCurrencyAmount(summary.income, currencyCode)}
+      {" · "}
+      {summary.nextBookingAt ? `próxima ${formatDayTimeInZone(summary.nextBookingAt, timeZone)}` : "sin próximas reservas"}
+    </p>
   );
 }

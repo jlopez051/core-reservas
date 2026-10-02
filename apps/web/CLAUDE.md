@@ -818,3 +818,14 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
 - `components/dashboard/charts/`: `TrendBars` y `WeekHourHeatmap`, sacados de Finanzas sin cambio visual. La tabla
   para lectores de pantalla va dentro de un `div.sr-only` (en la propia `<table>` el `caption` ensanchaba la página
   en móvil). Las celdas vacías del mapa usan `--surface`: colócalo sobre `bg-card`.
+
+
+## `/resources/[id]` — ficha de recurso (Hito 21b, `docs/hitos/21b_ficha_recursos.md`)
+
+- `app/(dashboard)/resources/[id]/page.tsx` (carga y cifras) + `resource-sheet-sections.tsx` (agenda, huecos, ocupación por
+  día, servicios, clientes, historial). Lee `lib/resource-insights-api.ts`; tipos en `types/resource.ts` (sincronizar a mano
+  con `apps/api/src/services/resource-insights.service.ts`). Horas siempre en la zona del negocio (`lib/resource-format.ts`).
+- Usa las piezas compartidas de Hito 21a §6 (`components/dashboard/primitives/`, las mismas que el CRM, importadas
+  desde su `index.ts`). `delta` de `StatTile` es texto: `lib/resource-format.ts#rateDelta/amountDelta`.
+- `/resources` enlaza cada tarjeta a su ficha y pinta ocupación, ingresos y próxima reserva (`GET /api/resources/insights`);
+  si esa llamada falla, las tarjetas salen sin cifras. `proxy.ts` ya cubría `/resources/:path*`.
