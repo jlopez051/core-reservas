@@ -51,6 +51,10 @@ function hasContent(id: LandingSectionId, landing: LandingConfig, data: LandingD
     }
     case "faq":
       return landing.faq.length > 0;
+    case "highlights":
+      return landing.highlights.length > 0;
+    case "testimonials":
+      return landing.testimonials.length > 0;
   }
 }
 
@@ -75,6 +79,67 @@ export function getTenantWeekday(timeZone: string, now: Date = new Date()): Week
   }
   const weekday = getZonedParts(now, timeZone).weekday;
   return (WEEKDAYS as readonly string[]).includes(weekday) ? (weekday as Weekday) : null;
+}
+
+/** "HH:MM" → minutes since midnight, `null` when malformed (stored hours are validated, this is a guard). */
+function toMinutes(time: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/**
+ * Live open/closed state for the hero ("Abierto ahora · cierra a las 19:00"), on the TENANT's clock.
+ * - `open`: inside today's window; `closesAt` is today's closing time.
+ * - `closed`: `opensAt` is the next opening within 7 days (`day` is `today`, `tomorrow` or a weekday), or
+ *   `null` when the business has no hours at all.
+ * `null` for an unknown time zone: the hero then shows no status rather than a wrong one.
+ */
+export type OpenStatus =
+  | { state: "open"; closesAt: string }
+  | { state: "closed"; opensAt: { day: "today" | "tomorrow" | Weekday; time: string } | null };
+
+export function getOpenStatus(businessHours: PublicBusinessHours, timeZone: string, now: Date = new Date()): OpenStatus | null {
+  if (!isValidTimeZone(timeZone)) {
+    return null;
+  }
+  const parts = getZonedParts(now, timeZone);
+  const todayIndex = (WEEKDAYS as readonly string[]).indexOf(parts.weekday);
+  if (todayIndex < 0) {
+    return null;
+  }
+  const today = businessHours[WEEKDAYS[todayIndex]];
+  if (today) {
+    const open = toMinutes(today.open);
+    const close = toMinutes(today.close);
+    if (open !== null && close !== null && parts.minuteOfDay >= open && parts.minuteOfDay < close) {
+      return { state: "open", closesAt: today.close };
+    }
+    if (open !== null && parts.minuteOfDay < open) {
+      return { state: "closed", opensAt: { day: "today", time: today.open } };
+    }
+  }
+  for (let offset = 1; offset <= 7; offset += 1) {
+    const weekday = WEEKDAYS[(todayIndex + offset) % 7];
+    const window = businessHours[weekday];
+    if (window) {
+      return { state: "closed", opensAt: { day: offset === 1 ? "tomorrow" : weekday, time: window.open } };
+    }
+  }
+  return { state: "closed", opensAt: null };
+}
+
+/** Lookup of the tenant-written extras by entity id (descriptions per service, role/photo per resource). */
+export function indexServiceDescriptions(landing: LandingConfig): Map<string, string> {
+  return new Map(landing.serviceDescriptions.map((item) => [item.serviceId, item.text]));
+}
+
+export function indexTeamProfiles(landing: LandingConfig): Map<string, LandingConfig["teamProfiles"][number]> {
+  return new Map(landing.teamProfiles.map((item) => [item.resourceId, item]));
+}
+
+/** `tel:` href for a free-text public phone: digits and a leading `+` only. */
+export function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
 const SCHEMA_DAY: Record<Weekday, string> = {

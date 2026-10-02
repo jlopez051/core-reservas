@@ -32,6 +32,10 @@ function landingWithContact(address: string | null, email: string | null): Landi
     contact: { address, mapsUrl: null, phone: null, email, social: [] },
     faq: [],
     seo: { description: null },
+    highlights: [],
+    serviceDescriptions: [],
+    teamProfiles: [],
+    testimonials: [],
   };
 }
 

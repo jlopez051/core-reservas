@@ -29,6 +29,18 @@ export const LANDING_LIMITS = {
   faqAnswer: 600,
   seoDescription: 160,
   url: 2048,
+  // Hito 21d
+  highlights: 4,
+  highlightTitle: 60,
+  highlightText: 140,
+  serviceDescriptions: 100,
+  serviceDescription: 160,
+  teamProfiles: 100,
+  teamRole: 60,
+  testimonials: 6,
+  testimonialQuote: 300,
+  testimonialAuthor: 60,
+  entityId: 64,
 } as const;
 
 /**
@@ -76,5 +88,44 @@ export function createDefaultLandingConfig(): LandingConfig {
     contact: { address: null, mapsUrl: null, phone: null, email: null, social: [] },
     faq: [],
     seo: { description: null },
+    highlights: [],
+    serviceDescriptions: [],
+    teamProfiles: [],
+    testimonials: [],
   };
+}
+
+/**
+ * Brings a landing saved by an OLDER editor up to the current shape before it is validated (Hito 21d added
+ * sections and lists): every missing section id is inserted, visible, right after the section that precedes
+ * it in {@link LANDING_SECTION_IDS} (so "highlights" lands after "about" in a tenant's own order), and a
+ * missing new list becomes `[]`. Anything that is not a plain object is returned untouched for the schema to
+ * reject. Without this, every landing published before Hito 21d would fail validation and fall back to
+ * "unpublished".
+ */
+export function upgradeStoredLanding(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const landing = { ...(value as Record<string, unknown>) };
+  for (const key of ["highlights", "serviceDescriptions", "teamProfiles", "testimonials"] as const) {
+    if (!(key in landing)) {
+      landing[key] = [];
+    }
+  }
+  if (Array.isArray(landing.sections)) {
+    const sections: unknown[] = [...landing.sections];
+    const idOf = (section: unknown) =>
+      section !== null && typeof section === "object" ? (section as { id?: unknown }).id : undefined;
+    LANDING_SECTION_IDS.forEach((id, order) => {
+      if (sections.some((section) => idOf(section) === id)) {
+        return;
+      }
+      const previousId = LANDING_SECTION_IDS[order - 1];
+      const previousIndex = previousId === undefined ? -1 : sections.findIndex((section) => idOf(section) === previousId);
+      sections.splice(previousIndex + 1, 0, { id, visible: true });
+    });
+    landing.sections = sections;
+  }
+  return landing;
 }

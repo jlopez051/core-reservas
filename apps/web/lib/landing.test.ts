@@ -2,7 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LANDING_SECTION_IDS, type LandingConfig } from "@core-reservas/types";
 import type { PublicTenantDto } from "@/types/public";
-import { bookingHref, buildLocalBusinessJsonLd, getRenderableSections, getTenantWeekday, getWeeklyHours } from "./landing";
+import {
+  bookingHref,
+  buildLocalBusinessJsonLd,
+  getOpenStatus,
+  getRenderableSections,
+  getTenantWeekday,
+  getWeeklyHours,
+  telHref,
+} from "./landing";
 
 function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
   return {
@@ -14,6 +22,10 @@ function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
     contact: { address: null, mapsUrl: null, phone: null, email: null, social: [] },
     faq: [],
     seo: { description: null },
+    highlights: [],
+    serviceDescriptions: [],
+    teamProfiles: [],
+    testimonials: [],
     ...overrides,
   };
 }
@@ -87,4 +99,55 @@ test("buildLocalBusinessJsonLd only carries published data and cannot break out 
   assert.equal(parsed.image, "https://example.com/cover.jpg");
   assert.equal((parsed.openingHoursSpecification as unknown[]).length, 1);
   assert.ok(!("email" in parsed));
+});
+
+// 2026-10-02 is a Friday. Europe/Madrid is UTC+2 in October.
+const WEEK_HOURS = {
+  mon: { open: "09:00", close: "19:00" },
+  fri: { open: "09:00", close: "19:00" },
+  sat: { open: "10:00", close: "14:00" },
+  sun: null,
+};
+
+test("getOpenStatus: open inside today's window, on the tenant's clock", () => {
+  assert.deepEqual(getOpenStatus(WEEK_HOURS, "Europe/Madrid", new Date("2026-10-02T10:00:00Z")), { state: "open", closesAt: "19:00" });
+});
+
+test("getOpenStatus: before opening today, after closing, and on a closed day", () => {
+  assert.deepEqual(getOpenStatus(WEEK_HOURS, "Europe/Madrid", new Date("2026-10-02T05:00:00Z")), {
+    state: "closed",
+    opensAt: { day: "today", time: "09:00" },
+  });
+  // Friday 19:00 local exactly: closed (the window is half-open), opens Saturday = tomorrow.
+  assert.deepEqual(getOpenStatus(WEEK_HOURS, "Europe/Madrid", new Date("2026-10-02T17:00:00Z")), {
+    state: "closed",
+    opensAt: { day: "tomorrow", time: "10:00" },
+  });
+  // Sunday (closed): Monday is tomorrow.
+  assert.deepEqual(getOpenStatus(WEEK_HOURS, "Europe/Madrid", new Date("2026-10-04T10:00:00Z")), {
+    state: "closed",
+    opensAt: { day: "tomorrow", time: "09:00" },
+  });
+  // Saturday after closing → Sunday closed → Monday by name.
+  assert.deepEqual(getOpenStatus(WEEK_HOURS, "Europe/Madrid", new Date("2026-10-03T15:00:00Z")), {
+    state: "closed",
+    opensAt: { day: "mon", time: "09:00" },
+  });
+});
+
+test("getOpenStatus: no hours at all, and an unknown time zone", () => {
+  assert.deepEqual(getOpenStatus({}, "Europe/Madrid", new Date("2026-10-02T10:00:00Z")), { state: "closed", opensAt: null });
+  assert.equal(getOpenStatus(WEEK_HOURS, "Mars/Olympus", new Date("2026-10-02T10:00:00Z")), null);
+});
+
+test("getRenderableSections shows highlights and testimonials only with content", () => {
+  const data = { services: [], resources: [] };
+  assert.equal(getRenderableSections(landing(), data).includes("highlights"), false);
+  const full = landing({ highlights: [{ title: "Sin esperas", text: null }], testimonials: [{ quote: "Bien", author: "Ana" }] });
+  const ids = getRenderableSections(full, data);
+  assert.ok(ids.includes("highlights") && ids.includes("testimonials"));
+});
+
+test("telHref keeps only digits and the plus sign", () => {
+  assert.equal(telHref("+34 960 00-00 00"), "tel:+34960000000");
 });

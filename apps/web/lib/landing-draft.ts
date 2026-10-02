@@ -30,6 +30,14 @@ export const LANDING_DRAFT_LIMITS = {
   faqAnswer: 600,
   seoDescription: 160,
   url: 2048,
+  highlights: 4,
+  highlightTitle: 60,
+  highlightText: 140,
+  serviceDescription: 160,
+  teamRole: 60,
+  testimonials: 6,
+  testimonialQuote: 300,
+  testimonialAuthor: 60,
 } as const;
 
 export interface LandingDraft {
@@ -47,6 +55,12 @@ export interface LandingDraft {
   social: Array<{ network: LandingSocialNetwork; url: string }>;
   faq: Array<{ question: string; answer: string }>;
   seoDescription: string;
+  highlights: Array<{ title: string; text: string }>;
+  /** By `Service.id`. Keeps entries of services the editor does not list (inactive ones) so a save never drops them. */
+  serviceDescriptions: Record<string, string>;
+  /** By `Resource.id`, same rule as {@link serviceDescriptions}. */
+  teamProfiles: Record<string, { role: string; photoUrl: string }>;
+  testimonials: Array<{ quote: string; author: string }>;
 }
 
 export function toDraft(config: LandingConfig): LandingDraft {
@@ -65,6 +79,12 @@ export function toDraft(config: LandingConfig): LandingDraft {
     social: config.contact.social.map((link) => ({ ...link })),
     faq: config.faq.map((item) => ({ ...item })),
     seoDescription: config.seo.description ?? "",
+    highlights: config.highlights.map((item) => ({ title: item.title, text: item.text ?? "" })),
+    serviceDescriptions: Object.fromEntries(config.serviceDescriptions.map((item) => [item.serviceId, item.text])),
+    teamProfiles: Object.fromEntries(
+      config.teamProfiles.map((item) => [item.resourceId, { role: item.role ?? "", photoUrl: item.photoUrl ?? "" }]),
+    ),
+    testimonials: config.testimonials.map((item) => ({ ...item })),
   };
 }
 
@@ -99,6 +119,18 @@ export function fromDraft(draft: LandingDraft): LandingConfig {
       .filter((item) => item.question.trim() || item.answer.trim())
       .map((item) => ({ question: item.question.trim(), answer: item.answer.trim() })),
     seo: { description: textOrNull(draft.seoDescription) },
+    highlights: draft.highlights
+      .filter((item) => item.title.trim() || item.text.trim())
+      .map((item) => ({ title: item.title.trim(), text: textOrNull(item.text) })),
+    serviceDescriptions: Object.entries(draft.serviceDescriptions)
+      .filter(([, text]) => text.trim())
+      .map(([serviceId, text]) => ({ serviceId, text: text.trim() })),
+    teamProfiles: Object.entries(draft.teamProfiles)
+      .filter(([, profile]) => profile.role.trim() || profile.photoUrl.trim())
+      .map(([resourceId, profile]) => ({ resourceId, role: textOrNull(profile.role), photoUrl: textOrNull(profile.photoUrl) })),
+    testimonials: draft.testimonials
+      .filter((item) => item.quote.trim() || item.author.trim())
+      .map((item) => ({ quote: item.quote.trim(), author: item.author.trim() })),
   };
 }
 
@@ -130,8 +162,10 @@ export function looksLikeHttpsUrl(value: string): boolean {
 export const SECTION_LABELS: Record<LandingSectionId, string> = {
   services: "Servicios",
   about: "Sobre nosotros",
+  highlights: "Por qué elegirnos",
   team: "Equipo",
   gallery: "Galería",
+  testimonials: "Opiniones de clientes",
   hours: "Horario",
   contact: "Ubicación y contacto",
   faq: "Preguntas frecuentes",
@@ -158,6 +192,13 @@ const LIST_LABELS: Record<string, string> = {
   "contact.social.url": "Enlace de la red {n}",
   "faq.question": "Pregunta {n}",
   "faq.answer": "Respuesta {n}",
+  "highlights.title": "Punto fuerte {n}",
+  "highlights.text": "Detalle del punto fuerte {n}",
+  "testimonials.quote": "Opinión {n}",
+  "testimonials.author": "Autor de la opinión {n}",
+  "serviceDescriptions.text": "Descripción de un servicio",
+  "teamProfiles.role": "Cargo de una persona del equipo",
+  "teamProfiles.photoUrl": "Foto de una persona del equipo",
 };
 
 /**
@@ -170,7 +211,7 @@ export function describeLandingSaveError(message: string): string {
   const body = message.replace(/^Invalid request body:\s*/, "");
   for (const part of body.split(";")) {
     const path = part.split(":")[0]?.trim() ?? "";
-    const list = path.match(/^(gallery|faq|contact\.social)\.(\d+)\.(\w+)$/);
+    const list = path.match(/^(gallery|faq|contact\.social|highlights|testimonials|serviceDescriptions|teamProfiles)\.(\d+)\.(\w+)$/);
     if (list) {
       const template = LIST_LABELS[`${list[1]}.${list[3]}`];
       if (template) labels.add(template.replace("{n}", String(Number(list[2]) + 1)));

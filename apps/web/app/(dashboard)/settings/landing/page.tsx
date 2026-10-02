@@ -133,6 +133,8 @@ export default function LandingEditorPage() {
   );
 
   const previewLanding = useMemo(() => (draft ? fromDraft(draft) : null), [draft]);
+  const activeServices = useMemo(() => (services ?? []).filter((service) => service.isActive), [services]);
+  const activeResources = useMemo(() => (resources ?? []).filter((resource) => resource.isActive), [resources]);
 
   if (!isAdmin) {
     return (
@@ -315,6 +317,93 @@ export default function LandingEditorPage() {
               />
             </Card>
 
+            <Card title="Por qué elegirnos">
+              <p className="text-xs text-ink-muted">
+                Hasta {LIMITS.highlights} puntos cortos que te diferencian, por ejemplo «Sin esperas» o «Precios cerrados».
+              </p>
+              {draft.highlights.map((item, index) => (
+                <RowShell
+                  key={index}
+                  onRemove={() => update({ highlights: draft.highlights.filter((_, i) => i !== index) })}
+                  removeLabel={`Quitar punto fuerte ${index + 1}`}
+                >
+                  <TextField
+                    id={`landing-highlight-title-${index}`}
+                    label={`Punto fuerte ${index + 1}`}
+                    value={item.title}
+                    max={LIMITS.highlightTitle}
+                    onChange={(title) => update({ highlights: replaceAt(draft.highlights, index, { ...item, title }) })}
+                  />
+                  <TextField
+                    id={`landing-highlight-text-${index}`}
+                    label="Detalle (opcional)"
+                    value={item.text}
+                    max={LIMITS.highlightText}
+                    onChange={(text) => update({ highlights: replaceAt(draft.highlights, index, { ...item, text }) })}
+                  />
+                </RowShell>
+              ))}
+              {draft.highlights.length < LIMITS.highlights ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => update({ highlights: [...draft.highlights, { title: "", text: "" }] })}>
+                  Añadir punto fuerte
+                </Button>
+              ) : null}
+            </Card>
+
+            <Card title="Servicios">
+              <p className="text-xs text-ink-muted">
+                El nombre, la duración y el precio salen de Servicios. Aquí añades una frase que explique cada uno (opcional).
+              </p>
+              {activeServices.length === 0 ? (
+                <p className="text-sm text-ink-muted">No hay servicios activos.</p>
+              ) : (
+                activeServices.map((service) => (
+                  <TextField
+                    key={service.id}
+                    id={`landing-service-desc-${service.id}`}
+                    label={service.name}
+                    value={draft.serviceDescriptions[service.id] ?? ""}
+                    max={LIMITS.serviceDescription}
+                    onChange={(text) => update({ serviceDescriptions: { ...draft.serviceDescriptions, [service.id]: text } })}
+                  />
+                ))
+              )}
+            </Card>
+
+            <Card title="Equipo">
+              <p className="text-xs text-ink-muted">
+                Las personas y salas activas de Recursos. Añade su cargo y una foto (URL https) si quieres; sin foto se muestran sus
+                iniciales.
+              </p>
+              {activeResources.length === 0 ? (
+                <p className="text-sm text-ink-muted">No hay recursos activos.</p>
+              ) : (
+                activeResources.map((resource) => {
+                  const profile = draft.teamProfiles[resource.id] ?? { role: "", photoUrl: "" };
+                  return (
+                    <fieldset key={resource.id} className="space-y-2 rounded-md border border-border p-3">
+                      <legend className="px-1 text-sm font-medium text-ink">{resource.name}</legend>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <TextField
+                          id={`landing-team-role-${resource.id}`}
+                          label="Cargo"
+                          value={profile.role}
+                          max={LIMITS.teamRole}
+                          onChange={(role) => update({ teamProfiles: { ...draft.teamProfiles, [resource.id]: { ...profile, role } } })}
+                        />
+                        <UrlField
+                          id={`landing-team-photo-${resource.id}`}
+                          label="Foto (URL https)"
+                          value={profile.photoUrl}
+                          onChange={(photoUrl) => update({ teamProfiles: { ...draft.teamProfiles, [resource.id]: { ...profile, photoUrl } } })}
+                        />
+                      </div>
+                    </fieldset>
+                  );
+                })
+              )}
+            </Card>
+
             <Card title="Galería">
               <p className="text-xs text-ink-muted">
                 Hasta {LIMITS.galleryItems} imágenes. La descripción la leen los lectores de pantalla. Con la página
@@ -345,6 +434,41 @@ export default function LandingEditorPage() {
               {draft.gallery.length < LIMITS.galleryItems ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => update({ gallery: [...draft.gallery, { url: "", alt: "" }] })}>
                   Añadir imagen
+                </Button>
+              ) : null}
+            </Card>
+
+            <Card title="Opiniones de clientes">
+              <p className="text-xs text-ink-muted">
+                Publica solo opiniones reales y con permiso de quien las escribió. Pon solo el nombre de pila, nunca el apellido ni
+                el teléfono. Hasta {LIMITS.testimonials}.
+              </p>
+              {draft.testimonials.map((item, index) => (
+                <RowShell
+                  key={index}
+                  onRemove={() => update({ testimonials: draft.testimonials.filter((_, i) => i !== index) })}
+                  removeLabel={`Quitar opinión ${index + 1}`}
+                >
+                  <TextField
+                    id={`landing-testimonial-quote-${index}`}
+                    label={`Opinión ${index + 1}`}
+                    multiline
+                    value={item.quote}
+                    max={LIMITS.testimonialQuote}
+                    onChange={(quote) => update({ testimonials: replaceAt(draft.testimonials, index, { ...item, quote }) })}
+                  />
+                  <TextField
+                    id={`landing-testimonial-author-${index}`}
+                    label="Nombre de pila"
+                    value={item.author}
+                    max={LIMITS.testimonialAuthor}
+                    onChange={(author) => update({ testimonials: replaceAt(draft.testimonials, index, { ...item, author }) })}
+                  />
+                </RowShell>
+              ))}
+              {draft.testimonials.length < LIMITS.testimonials ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => update({ testimonials: [...draft.testimonials, { quote: "", author: "" }] })}>
+                  Añadir opinión
                 </Button>
               ) : null}
             </Card>
@@ -470,18 +594,23 @@ export default function LandingEditorPage() {
 
           <section aria-label="Vista previa" className="xl:sticky xl:top-4">
             <p className="mb-2 text-sm font-medium text-ink">Vista previa</p>
-            <div className="max-h-[80vh] overflow-auto rounded-lg border border-border" inert>
-              <LandingPage
-                tenant={previewTenant}
-                landing={previewLanding}
-                data={{
-                  services: services
-                    ? services.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: s.price }))
-                    : null,
-                  resources: resources ? resources.filter((r) => r.isActive).map((r) => ({ id: r.id, name: r.name })) : null,
-                }}
-                preview
-              />
+            {/* `inert` goes on the INNER wrapper: on the scroll container itself it also swallowed wheel and touch
+                scrolling, so only the top of the page was ever visible. The container stays focusable so the
+                preview scrolls with the keyboard too. */}
+            <div tabIndex={0} aria-label="Vista previa desplazable" className="max-h-[80vh] overflow-auto rounded-lg border border-border">
+              <div inert>
+                <LandingPage
+                  tenant={previewTenant}
+                  landing={previewLanding}
+                  data={{
+                    services: services
+                      ? services.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: s.price }))
+                      : null,
+                    resources: resources ? resources.filter((r) => r.isActive).map((r) => ({ id: r.id, name: r.name })) : null,
+                  }}
+                  preview
+                />
+              </div>
             </div>
           </section>
         </div>

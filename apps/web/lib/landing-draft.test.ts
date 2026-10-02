@@ -12,6 +12,10 @@ const base: LandingConfig = {
   contact: { address: "Calle 1", mapsUrl: null, phone: null, email: "a@b.com", social: [{ network: "web", url: "https://x.com" }] },
   faq: [{ question: "¿P?", answer: "R" }],
   seo: { description: null },
+  highlights: [{ title: "Sin esperas", text: null }],
+  serviceDescriptions: [{ serviceId: "s-1", text: "Sesión estándar" }],
+  teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg" }],
+  testimonials: [{ quote: "Muy bien", author: "Ana" }],
 };
 
 test("toDraft/fromDraft round-trips a valid config", () => {
@@ -66,4 +70,25 @@ test("describeLandingSaveError names the editor's fields in Spanish", () => {
   assert.match(text, /Respuesta 1/);
   assert.ok(!text.includes("must be"));
   assert.match(describeLandingSaveError("something else"), /No se han podido guardar/);
+});
+
+test("fromDraft keeps descriptions and profiles of entities the editor does not list, and drops blank ones", () => {
+  const draft = toDraft(base);
+  draft.serviceDescriptions["s-2"] = "  ";
+  draft.teamProfiles["r-2"] = { role: " ", photoUrl: "" };
+  draft.teamProfiles["r-3"] = { role: "Recepción", photoUrl: "" };
+  draft.highlights.push({ title: "", text: "" });
+  draft.testimonials.push({ quote: " ", author: "" });
+  const config = fromDraft(draft);
+  assert.deepEqual(config.serviceDescriptions, [{ serviceId: "s-1", text: "Sesión estándar" }]);
+  assert.deepEqual(config.teamProfiles.map((item) => item.resourceId), ["r-1", "r-3"]);
+  assert.equal(config.teamProfiles[1]?.photoUrl, null);
+  assert.equal(config.highlights.length, 1);
+  assert.equal(config.testimonials.length, 1);
+});
+
+test("describeLandingSaveError names the new lists", () => {
+  const text = describeLandingSaveError("Invalid request body: testimonials.1.author: Too small; teamProfiles.0.photoUrl: must be https");
+  assert.match(text, /Autor de la opinión 2/);
+  assert.match(text, /Foto de una persona del equipo/);
 });

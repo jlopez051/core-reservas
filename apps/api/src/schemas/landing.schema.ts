@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { LANDING_SECTION_IDS, LANDING_SOCIAL_NETWORKS, type LandingConfig } from "@core-reservas/types";
-import { createDefaultLandingConfig, isHttpsUrl, isValidLandingSections, LANDING_LIMITS } from "../validation/landing.rules";
+import {
+  createDefaultLandingConfig,
+  isHttpsUrl,
+  isValidLandingSections,
+  LANDING_LIMITS,
+  upgradeStoredLanding,
+} from "../validation/landing.rules";
 
 /**
  * Request DTO schema for `PATCH /api/tenants/:id/landing` (Hito 20d). Also used
@@ -29,7 +35,15 @@ function requiredText(max: number) {
   return z.string().trim().min(1).max(max);
 }
 
-export const landingConfigSchema = z
+/** Ids of `Service`/`Resource` rows: opaque strings, bounded (never trusted to exist; rendering joins by id). */
+const entityId = z.string().trim().min(1).max(LANDING_LIMITS.entityId);
+
+/** Same list keyed by an entity id: duplicates are rejected so the editor and the page agree on one entry. */
+function uniqueBy<T>(key: (item: T) => string) {
+  return (items: T[]) => new Set(items.map(key)).size === items.length;
+}
+
+const landingObjectSchema = z
   .object({
     enabled: z.boolean(),
     sections: z
@@ -78,8 +92,51 @@ export const landingConfigSchema = z
       )
       .max(LANDING_LIMITS.faqItems),
     seo: z.object({ description: optionalText(LANDING_LIMITS.seoDescription) }).strict(),
+    highlights: z
+      .array(
+        z
+          .object({
+            title: requiredText(LANDING_LIMITS.highlightTitle),
+            text: optionalText(LANDING_LIMITS.highlightText),
+          })
+          .strict(),
+      )
+      .max(LANDING_LIMITS.highlights),
+    serviceDescriptions: z
+      .array(z.object({ serviceId: entityId, text: requiredText(LANDING_LIMITS.serviceDescription) }).strict())
+      .max(LANDING_LIMITS.serviceDescriptions)
+      .refine(uniqueBy((item: { serviceId: string }) => item.serviceId), "one description per service"),
+    teamProfiles: z
+      .array(
+        z
+          .object({
+            resourceId: entityId,
+            role: optionalText(LANDING_LIMITS.teamRole),
+            photoUrl: httpsUrl.nullable(),
+          })
+          .strict(),
+      )
+      .max(LANDING_LIMITS.teamProfiles)
+      .refine(uniqueBy((item: { resourceId: string }) => item.resourceId), "one profile per resource"),
+    testimonials: z
+      .array(
+        z
+          .object({
+            quote: requiredText(LANDING_LIMITS.testimonialQuote),
+            author: requiredText(LANDING_LIMITS.testimonialAuthor),
+          })
+          .strict(),
+      )
+      .max(LANDING_LIMITS.testimonials),
   })
   .strict();
+
+/**
+ * `landingObjectSchema` behind {@link upgradeStoredLanding}: a body (or a stored row) in the pre-Hito 21d
+ * shape, without the new sections and lists, is upgraded first instead of rejected, so published landings
+ * keep working and a stale editor tab can still save.
+ */
+export const landingConfigSchema = z.preprocess(upgradeStoredLanding, landingObjectSchema);
 
 export type LandingConfigInput = z.infer<typeof landingConfigSchema>;
 

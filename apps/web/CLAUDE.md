@@ -753,6 +753,17 @@ etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonth
   reordenar + guardar + reflejo en la página pública, despublicar. **No verificado:** API real con Postgres, Safari/Firefox,
   lector de pantalla, móvil real.
 
+## Landing, rediseño (Hito 21d, `docs/hitos/21d_landing_rediseno.md`)
+
+- Contenido nuevo en `LandingConfig`: `highlights`, `serviceDescriptions` (por `Service.id`), `teamProfiles` (por
+  `Resource.id`) y `testimonials`; secciones `highlights` y `testimonials`. El borrador del editor guarda
+  descripciones y perfiles como mapas por id y conserva los de entidades inactivas al guardar.
+- Composición por Mood en `components/public/landing/mood-layout.ts` (`hero`, `services`, `testimonials` eligen
+  variante; el resto son clases). Contenedor de la landing: `LANDING_CONTAINER` (1120 px), más ancho que el del flujo.
+- Estado «Abierto ahora» con `lib/landing.ts#getOpenStatus` (reloj del negocio; `null` con zona inválida). La página
+  es dinámica, así que se calcula en cada petición.
+- Vista previa del editor: `inert` va en un envoltorio interior, nunca en el contenedor con scroll (lo bloquea).
+
 ## `/clients` y `/clients/[id]` — CRM (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
 
 - `/clients` lee `GET /api/crm/users` (no `/api/users`): chips de segmento con recuento, búsqueda con debounce de

@@ -94,3 +94,61 @@ describe("readLandingConfig", () => {
     assert.deepEqual(readLandingConfig({ landing: { ...validLanding(), enabled: "yes" } }), fallback);
   });
 });
+
+describe("landingConfigSchema — Hito 21d content", () => {
+  function withNewContent(): LandingConfig {
+    return {
+      ...validLanding(),
+      highlights: [{ title: "Sin esperas", text: null }],
+      serviceDescriptions: [{ serviceId: "s-1", text: "La sesión estándar." }],
+      teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg" }],
+      testimonials: [{ quote: "Muy puntuales.", author: "Carmen" }],
+    };
+  }
+
+  it("accepts highlights, service descriptions, team profiles and testimonials", () => {
+    const parsed = landingConfigSchema.parse(withNewContent());
+    assert.equal(parsed.teamProfiles[0]?.role, "Fundadora");
+    assert.equal(parsed.testimonials.length, 1);
+  });
+
+  it("rejects a non-https team photo and two entries for the same service or resource", () => {
+    const input = withNewContent();
+    const bad = [
+      { ...input, teamProfiles: [{ resourceId: "r-1", role: null, photoUrl: "http://example.com/r.jpg" }] },
+      { ...input, serviceDescriptions: [{ serviceId: "s-1", text: "a" }, { serviceId: "s-1", text: "b" }] },
+      { ...input, teamProfiles: [{ resourceId: "r-1", role: null, photoUrl: null }, { resourceId: "r-1", role: "x", photoUrl: null }] },
+    ];
+    for (const value of bad) {
+      assert.equal(landingConfigSchema.safeParse(value).success, false);
+    }
+  });
+
+  it("rejects more testimonials than the limit and an empty quote", () => {
+    const input = withNewContent();
+    const many = Array.from({ length: LANDING_LIMITS.testimonials + 1 }, () => ({ quote: "x", author: "y" }));
+    assert.equal(landingConfigSchema.safeParse({ ...input, testimonials: many }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...input, testimonials: [{ quote: " ", author: "y" }] }).success, false);
+  });
+
+  it("keeps a landing saved before Hito 21d published, with the new sections slotted into its own order", () => {
+    const legacy = {
+      enabled: true,
+      sections: ["about", "services", "team", "gallery", "hours", "contact", "faq"].map((id) => ({ id, visible: true })),
+      hero: { headline: "Titular", subheadline: null },
+      about: { text: "Texto", imageUrl: null },
+      gallery: [],
+      contact: { address: null, mapsUrl: null, phone: null, email: null, social: [] },
+      faq: [],
+      seo: { description: null },
+    };
+    const landing = readLandingConfig({ landing: legacy });
+    assert.equal(landing.enabled, true);
+    assert.deepEqual(
+      landing.sections.map((section) => section.id),
+      ["about", "highlights", "services", "team", "gallery", "testimonials", "hours", "contact", "faq"],
+    );
+    assert.deepEqual(landing.highlights, []);
+    assert.deepEqual(landing.testimonials, []);
+  });
+});

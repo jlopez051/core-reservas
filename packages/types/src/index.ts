@@ -75,7 +75,17 @@ export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 /** The reorderable sections between the fixed hero (always first) and the
  * fixed footer (always last). Order of {@link LandingConfig.sections} is the
  * render order. */
-export const LANDING_SECTION_IDS = ["services", "about", "team", "gallery", "hours", "contact", "faq"] as const;
+export const LANDING_SECTION_IDS = [
+  "services",
+  "about",
+  "highlights",
+  "team",
+  "gallery",
+  "testimonials",
+  "hours",
+  "contact",
+  "faq",
+] as const;
 
 export type LandingSectionId = (typeof LANDING_SECTION_IDS)[number];
 
@@ -110,6 +120,14 @@ export interface LandingConfig {
   };
   faq: Array<{ question: string; answer: string }>;
   seo: { description: string | null };
+  /** Hito 21d: short selling points ("Sin esperas", ...), rendered as their own section. */
+  highlights: Array<{ title: string; text: string | null }>;
+  /** Hito 21d: one-line description per `Service` (by id; ids no longer active are ignored when rendering). */
+  serviceDescriptions: Array<{ serviceId: string; text: string }>;
+  /** Hito 21d: role and portrait per `Resource` (by id; the `Resource` model has neither field). */
+  teamProfiles: Array<{ resourceId: string; role: string | null; photoUrl: string | null }>;
+  /** Hito 21d: customer quotes the tenant enters and answers for (never generated). */
+  testimonials: Array<{ quote: string; author: string }>;
 }
 
 /**

@@ -642,6 +642,12 @@ gate 4.4 aprobado por Juan (2026-10-01) para ampliar el DTO público existente.
   que pone el layout del portal (Hito 20a); el flujo usa el registro `getPortalMood` y `useBookingFunnel`.
 - **Editor:** `/settings/landing` (solo admin), vista previa en vivo con el componente real de la landing.
 
+## Landing por negocio, rediseño (Hito 21d, `docs/hitos/21d_landing_rediseno.md`)
+
+`LandingConfig` gana `highlights`, `serviceDescriptions`, `teamProfiles` y `testimonials` (sin migración; las landings
+anteriores se actualizan al leerlas con `upgradeStoredLanding` y siguen publicadas). La página añade navegación,
+estado en vivo, franja de datos y bloque final, con composición propia por Mood y solo tokens de Hito 21a.
+
 ## CRM integrado, Fase 1: ficha, KPIs, segmentos, listado, notas, etiquetas y CSV (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
 
 Sin dependencias ni endpoints públicos. Una migración aditiva (`20261001230000_crm_notes_tags`, gate 4.1 aprobada
