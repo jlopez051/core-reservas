@@ -1,3 +1,4 @@
+import type { FinanceProducts } from "./product";
 /**
  * Hand-picked DTOs mirroring `GET /api/analytics/finance`'s JSON shape
  * (`apps/api/src/services/finance-analytics.service.ts#FinanceAnalyticsDto`
@@ -181,4 +182,6 @@ export interface FinanceAnalyticsDto {
     tenantActivity: FinanceTenantActivityChurn;
   };
   insights: FinanceInsights;
+  /** Hito 23a: product sales, kept apart from the booking metrics. */
+  products: FinanceProducts;
 }

@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { Service } from "@prisma/client";
 import type { ApiSuccessResponse } from "@core-reservas/types";
 import { serviceService } from "../services/service.service";
+import { serviceInsightsService, type ServiceInsightsDto } from "../services/service-insights.service";
 import type { CreateServiceInput, UpdateServiceInput } from "../schemas/service.schema";
 import { ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
@@ -68,4 +69,11 @@ function getIdParam(req: Request): string {
     throw new ValidationError("A single, non-empty 'id' path parameter is required.");
   }
   return id;
+}
+
+/** GET /api/services/:id/insights (Hito 23a) — 404 if the id belongs to another tenant. */
+export async function getServiceInsights(req: Request, res: Response<ApiSuccessResponse<ServiceInsightsDto>>): Promise<void> {
+  const { tenantId } = getAuth(req);
+  const data = await serviceInsightsService.getServiceInsights(tenantId, getIdParam(req));
+  res.status(200).json({ success: true, data });
 }

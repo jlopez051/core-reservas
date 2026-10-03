@@ -17,6 +17,9 @@ export interface EntityHeaderProps {
   name: string;
   /** Monogram shown instead of a photo (e.g. `getInitials(name)`). */
   initials: string;
+  /** Hito 23a: optional https photo (service, product). The monogram stays
+   * behind it and shows if the image fails to load. */
+  imageUrl?: string | null;
   /** Secondary facts, rendered as one line separated by middots. */
   meta: string[];
   /** Badges next to the name (segment, "Poco fiable"…). */

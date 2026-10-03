@@ -791,3 +791,15 @@ ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público 
   comprobado en tests; `lib/tenant-theme.ts#buildThemedRootStyle` la aplica en el contenedor `[data-mood]` y re-evalúa el
   color de marca contra ese fondo. **Regla:** un token neutro nuevo que deba seguir al fondo se añade también a
   `buildSurfacePalette`.
+
+## Ficha de servicio y productos (Hito 23a)
+
+- `/services/[id]`: cifras de 4 semanas frente a las 4 anteriores, tendencia de ingresos, quién lo presta, mejores
+  clientes, próximas reservas (14 días) e historial. Los servicios ganan descripción y foto por enlace https.
+- `/products` y `/products/[id]`: catálogo con foto por enlace, "Registrar venta" (ambos roles; cliente y reserva
+  opcionales), historial con "Anular" (admin). Modelo `Product` + `ProductSale` (precio unitario congelado, anulación sin
+  borrado).
+- Finanzas: celda "Productos" (ingresos, unidades, ticket, peso sobre el total, más vendidos), selector
+  Reservas/Productos/Todo en la evolución de ingresos y ventas en el CSV. La previsión del mes solo cuenta reservas.
+- Piezas compartidas: `components/dashboard/charts/revenue-trend-section.tsx`, `EntityHeader.imageUrl` y las secciones
+  de agenda/historial de la ficha de recurso, ahora genéricas.

@@ -282,8 +282,8 @@ describe("buildBookingsCsv (F10)", () => {
     );
     assert.ok(csv.startsWith("﻿"));
     const lines = csv.slice(1).trimEnd().split("\r\n");
-    assert.equal(lines[0], "Fecha;Hora;Servicio;Recurso;Estado;Importe;Moneda");
-    assert.equal(lines[1], "2026-10-01;00:30;Sesión;Sala 1;Completada;12,50;EUR");
+    assert.equal(lines[0], "Fecha;Hora;Tipo;Concepto;Recurso;Estado;Cantidad;Importe;Moneda");
+    assert.equal(lines[1], "2026-10-01;00:30;Reserva;Sesión;Sala 1;Completada;1;12,50;EUR");
     assert.equal(lines.length, 2);
   });
 
@@ -303,7 +303,27 @@ describe("buildBookingsCsv (F10)", () => {
       "EUR",
     );
     const row = csv.slice(1).split("\r\n")[1];
-    assert.equal(row, "2026-10-05;10:00;\"'=HYPERLINK(\"\"x\"\")\";\"Sala; norte\";Pendiente;10,00;EUR");
+    assert.equal(row, "2026-10-05;10:00;Reserva;\"'=HYPERLINK(\"\"x\"\")\";\"Sala; norte\";Pendiente;1;10,00;EUR");
+  });
+
+  it("adds product sales (Hito 23a) in time order, voided ones marked", () => {
+    const csv = buildBookingsCsv(
+      [{ startTime: new Date("2026-10-05T08:00:00Z"), serviceName: "Sesión", resourceName: "Sala 1", status: "COMPLETED", price: 40 }],
+      range,
+      "Europe/Madrid",
+      "EUR",
+      [
+        { soldAt: new Date("2026-10-05T09:15:00Z"), productName: "Crema", quantity: 2, amount: 31, voided: false },
+        { soldAt: new Date("2026-10-04T09:00:00Z"), productName: "-Champú", quantity: 1, amount: 9.9, voided: true },
+        { soldAt: new Date("2026-11-04T09:00:00Z"), productName: "Fuera", quantity: 1, amount: 1, voided: false },
+      ],
+    );
+    const lines = csv.slice(1).trimEnd().split("\r\n");
+    assert.deepEqual(lines.slice(1), [
+      "2026-10-04;11:00;Producto;'-Champú;;Anulada;1;9,90;EUR",
+      "2026-10-05;10:00;Reserva;Sesión;Sala 1;Completada;1;40,00;EUR",
+      "2026-10-05;11:15;Producto;Crema;;Vendido;2;31,00;EUR",
+    ]);
   });
 });
 

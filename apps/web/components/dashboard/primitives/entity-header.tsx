@@ -1,3 +1,4 @@
+import { LandingImage } from "@/components/public/landing/landing-image";
 import type { EntityHeaderProps } from "@/types/ui-primitives";
 
 /**
@@ -5,15 +6,18 @@ import type { EntityHeaderProps } from "@/types/ui-primitives";
  * §6: monogram, name, status badges, one meta line and actions. The
  * monogram is neutral (`bg-muted`), so the brand color stays for accents.
  */
-export function EntityHeader({ name, initials, meta, status, actions, children }: EntityHeaderProps) {
+export function EntityHeader({ name, initials, meta, status, actions, children, imageUrl }: EntityHeaderProps) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
       <div className="flex min-w-0 items-center gap-4">
         <span
           aria-hidden="true"
-          className="mood-heading flex size-14 shrink-0 items-center justify-center rounded-full bg-muted text-lg text-ink"
+          className={`mood-heading relative flex shrink-0 items-center justify-center overflow-hidden bg-muted text-lg text-ink ${
+            imageUrl ? "size-20 rounded-lg" : "size-14 rounded-full"
+          }`}
         >
           {initials}
+          {imageUrl && <LandingImage src={imageUrl} alt="" eager className="absolute inset-0 size-full object-cover" />}
         </span>
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

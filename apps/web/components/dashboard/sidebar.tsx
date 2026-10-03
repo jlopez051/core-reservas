@@ -83,6 +83,8 @@ const NAV_ITEMS = [
   { href: "/clients", label: "Clientes", adminOnly: false, group: "dia" },
   { href: "/resources", label: "Recursos", adminOnly: false, group: "catalogo" },
   { href: "/services", label: "Servicios", adminOnly: false, group: "catalogo" },
+  // Hito 23a: products the business sells.
+  { href: "/products", label: "Productos", adminOnly: false, group: "catalogo" },
   { href: "/finanzas", label: "Finanzas", adminOnly: false, group: "negocio" },
   { href: "/team", label: "Equipo", adminOnly: true, group: "negocio" },
   // Hito 20d: landing editor. Admin-only like `/team`: its API is `TENANT_ADMIN` only.

@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   createService,
   getServiceById,
+  getServiceInsights,
   listServices,
   softDeleteService,
   updateService,
@@ -27,6 +28,16 @@ serviceRouter.post(
   createService,
 );
 serviceRouter.get("/api/services", authenticate, authorize("TENANT_ADMIN", "TENANT_STAFF"), listServices);
+/**
+ * Hito 23a (service sheet): read-only metrics, both roles. Authenticated, so
+ * not a public endpoint (root `CLAUDE.md` §4.4).
+ */
+serviceRouter.get(
+  "/api/services/:id/insights",
+  authenticate,
+  authorize("TENANT_ADMIN", "TENANT_STAFF"),
+  getServiceInsights,
+);
 serviceRouter.get(
   "/api/services/:id",
   authenticate,

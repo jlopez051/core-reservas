@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { isNonBlankName, isNonNegativePrice, isPositiveIntegerDuration } from "../validation/service.rules";
+import { optionalDescription, optionalImageUrl } from "./product.schema";
+
+/** Hito 23a: max length of `Service.description`. */
+export const SERVICE_DESCRIPTION_MAX = 2000;
 
 /**
  * Request DTO schemas for `/api/services`. These validate the *shape* of
@@ -22,6 +26,9 @@ export const createServiceSchema = z.object({
     .number()
     .refine(isPositiveIntegerDuration, "durationMin must be a positive integer (minutes)"),
   price: z.number().refine(isNonNegativePrice, "price must be >= 0"),
+  /** Hito 23a: shown on the service sheet. */
+  description: optionalDescription(SERVICE_DESCRIPTION_MAX).optional(),
+  imageUrl: optionalImageUrl.optional(),
 });
 
 export const updateServiceSchema = createServiceSchema.partial();

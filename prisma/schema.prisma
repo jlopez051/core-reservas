@@ -51,6 +51,8 @@ model Tenant {
   tags               Tag[]
   userCommunications UserCommunication[]
   resourceTimeOffs   ResourceTimeOff[]
+  products           Product[]
+  productSales       ProductSale[]
 }
 
 model User {
@@ -78,6 +80,7 @@ model User {
   notes          UserNote[]
   tags           UserTag[]
   communications UserCommunication[]
+  productSales   ProductSale[]
 
   @@unique([tenantId, phoneNumber])
   @@index([tenantId])
@@ -154,6 +157,12 @@ model Service {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
 
+  /// Hito 23a (gate 4.1 approved by the founder on 2026-10-03): optional
+  /// description and photo URL shown on the service sheet, same treatment as
+  /// `Product`. Nullable and additive.
+  description String?
+  imageUrl    String?
+
   bookings  Booking[]
   resources ResourceService[]
 
@@ -191,6 +200,8 @@ model Booking {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  productSales ProductSale[]
+
   @@index([tenantId])
   @@index([resourceId, startTime])
   /// Hito 20 (CRM, gate 4.1 approved): customer profile/history lookups.
@@ -225,7 +236,8 @@ model Operator {
   resourceId  String?   @unique
   resource    Resource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
 
-  userNotes UserNote[]
+  userNotes    UserNote[]
+  productSales ProductSale[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -315,4 +327,55 @@ enum CommunicationStatus {
   SENT
   FAILED
   SKIPPED_NO_EMAIL
+}
+
+/// Something the business sells besides its services (Hito 23a, gate 4.1
+/// approved by the founder on 2026-10-03). Soft-deleted like `Service`
+/// (`isActive = false`), never removed: its sales keep pointing at it.
+model Product {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  name        String
+  description String?
+  price       Decimal
+  /// External photo URL, same convention as `Tenant.logoUrl` (no uploads).
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sales ProductSale[]
+
+  @@index([tenantId])
+}
+
+/// One sale of a product (Hito 23a). `unitPrice` is the product's price when
+/// it was sold and never changes. A mistaken sale is voided (`voidedAt`),
+/// never deleted, so Finanzas and the export stay traceable.
+model ProductSale {
+  id         String    @id @default(uuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitPrice  Decimal
+  soldAt     DateTime
+  /// Optional customer (CRM).
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// Optional booking the sale happened in.
+  bookingId  String?
+  booking    Booking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  /// Operator who recorded it.
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  voidedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, soldAt])
+  @@index([productId])
+  @@index([userId])
+  @@index([bookingId])
 }

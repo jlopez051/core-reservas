@@ -9,6 +9,7 @@ import { isApiRequestError } from "@/lib/api-client";
 import { financeExportUrl, saveMonthlyRevenueGoal } from "@/lib/finanzas-api";
 import {
   GOAL_PACE_LABELS,
+  combineRevenueTrends,
   WEEKDAY_LONG_LABELS,
   WEEKDAY_SHORT_LABELS,
   formatCurrencyAmount,
@@ -70,7 +71,9 @@ export function MonthForecastCell({
     <Cell className="md:col-span-2">
       <CellLabel>Previsión de {formatMonthLong(forecast.month)}</CellLabel>
       <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">{money(forecast.forecast)}</p>
-      <Muted>Cierre estimado del mes si se mantiene el ritmo habitual de reservas.</Muted>
+      <Muted>
+        Cierre estimado del mes si se mantiene el ritmo habitual de reservas. No incluye ventas de productos.
+      </Muted>
 
       <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <div>
@@ -301,10 +304,33 @@ export function OccupancyCell({ occupancy, currencyCode }: { occupancy: FinanceO
 // --- F3: revenue trend -----------------------------------------------------------------
 
 type TrendGranularity = "months" | "weeks";
+/** Hito 23a: which income the chart shows. */
+type TrendSource = "bookings" | "products" | "all";
+const TREND_SOURCE_LABELS: Record<TrendSource, string> = { bookings: "Reservas", products: "Productos", all: "Todo" };
 
-export function RevenueTrendCell({ trend, currencyCode }: { trend: FinanceRevenueTrend; currencyCode: string }) {
+export function RevenueTrendCell({
+  trend: bookingTrend,
+  productTrend,
+  currencyCode,
+}: {
+  trend: FinanceRevenueTrend;
+  /** Hito 23a: product income on the same buckets; the source toggle only shows when there is any. */
+  productTrend?: FinanceRevenueTrend;
+  currencyCode: string;
+}) {
   const [granularity, setGranularity] = useState<TrendGranularity>("months");
+  const [source, setSource] = useState<TrendSource>("bookings");
   const money = (amount: number) => formatCurrencyAmount(amount, currencyCode);
+  const hasProducts = productTrend !== undefined && productTrend.months.some((point) => point.amount > 0);
+  const effectiveSource: TrendSource = hasProducts ? source : "bookings";
+  const trend =
+    effectiveSource === "bookings" || !productTrend
+      ? bookingTrend
+      : effectiveSource === "products"
+        ? productTrend
+        : combineRevenueTrends(bookingTrend, productTrend);
+  const countHeader =
+    effectiveSource === "bookings" ? "Reservas" : effectiveSource === "products" ? "Ventas" : "Reservas y ventas";
 
   const bars: TrendBarDatum[] =
     granularity === "months"
@@ -341,33 +367,64 @@ export function RevenueTrendCell({ trend, currencyCode }: { trend: FinanceRevenu
             </span>
           </p>
         </div>
-        <div role="group" aria-label="Agrupar por" className="flex rounded-md border border-border p-0.5 text-xs">
-          {(["months", "weeks"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={granularity === option}
-              onClick={() => setGranularity(option)}
-              className={cn(
-                "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1",
-                granularity === option ? "bg-muted font-medium text-ink" : "text-ink-muted",
-              )}
-            >
-              {option === "months" ? "Meses" : "Semanas"}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-2">
+          {hasProducts && (
+            <div role="group" aria-label="Qué ingresos" className="flex rounded-md border border-border p-0.5 text-xs">
+              {(["bookings", "products", "all"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={effectiveSource === option}
+                  onClick={() => setSource(option)}
+                  className={cn(
+                    "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1",
+                    effectiveSource === option ? "bg-muted font-medium text-ink" : "text-ink-muted",
+                  )}
+                >
+                  {TREND_SOURCE_LABELS[option]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="group" aria-label="Agrupar por" className="flex rounded-md border border-border p-0.5 text-xs">
+            {(["months", "weeks"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={granularity === option}
+                onClick={() => setGranularity(option)}
+                className={cn(
+                  "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1",
+                  granularity === option ? "bg-muted font-medium text-ink" : "text-ink-muted",
+                )}
+              >
+                {option === "months" ? "Meses" : "Semanas"}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <TrendBars
         bars={bars}
         formatAmount={money}
-        caption={`Ingresos de reservas completadas por ${granularity === "months" ? "mes" : "semana"}`}
+        caption={`Ingresos de ${
+          effectiveSource === "bookings"
+            ? "reservas completadas"
+            : effectiveSource === "products"
+              ? "productos"
+              : "reservas y productos"
+        } por ${granularity === "months" ? "mes" : "semana"}`}
+        countHeader={countHeader}
         thinLabels={granularity === "weeks"}
       />
       <Muted className="mt-3">
-        Reservas completadas, al precio actual de cada servicio. El periodo en curso aparece más claro porque aún no
-        ha terminado.
+        {effectiveSource === "products"
+          ? "Ventas de productos registradas, sin las anuladas."
+          : effectiveSource === "all"
+            ? "Reservas completadas más ventas de productos no anuladas."
+            : "Reservas completadas, al precio actual de cada servicio."}{" "}
+        El periodo en curso aparece más claro porque aún no ha terminado.
       </Muted>
     </Cell>
   );
@@ -402,8 +459,8 @@ export function ExportCell({ generatedAt }: { generatedAt: string }) {
     <Cell className="md:col-span-2">
       <CellLabel>Exportar para la gestoría</CellLabel>
       <p className="mt-2 text-sm text-ink-muted">
-        Descarga las reservas del periodo en CSV (fecha, servicio, recurso, estado e importe). No incluye datos de
-        clientes.
+        Descarga las reservas y las ventas de productos del periodo en CSV (fecha, tipo, concepto, recurso, estado,
+        cantidad e importe). No incluye datos de clientes.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-xs text-ink-muted">

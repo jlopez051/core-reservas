@@ -26,6 +26,12 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="7.5" cy="8" r="1.3" />
     </>
   ),
+  "/products": (
+    <>
+      <path d="M5 8h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 8z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+    </>
+  ),
   "/finanzas": <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   "/team": (
     <>

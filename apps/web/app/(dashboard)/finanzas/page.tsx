@@ -11,6 +11,7 @@ import {
   TenantActivityCell,
 } from "./finanzas-cards";
 import { DemandHeatmapCell, ExportCell, MonthForecastCell, OccupancyCell, RevenueTrendCell } from "./finanzas-insights";
+import { ProductsCell } from "./finanzas-products";
 
 /**
  * `/finanzas` (Hito 17b, `docs/hitos/16d_finanzas_analytics_spec.md`) — the
@@ -84,7 +85,7 @@ export default function FinanzasPage() {
       <div>
         <h1 className="text-lg font-semibold text-ink">Finanzas</h1>
         <p className="text-sm text-ink-muted">
-          Analítica de tu propio negocio: previsión, ocupación, ingresos, servicios y clientes.
+          Analítica de tu propio negocio: previsión, ocupación, ingresos, servicios, productos y clientes.
         </p>
       </div>
 
@@ -104,8 +105,13 @@ export default function FinanzasPage() {
             onGoalSaved={handleGoalSaved}
           />
           <OccupancyCell occupancy={data.insights.occupancy} currencyCode={data.currencyCode} />
-          <RevenueTrendCell trend={data.insights.revenueTrend} currencyCode={data.currencyCode} />
+          <RevenueTrendCell
+            trend={data.insights.revenueTrend}
+            productTrend={data.products.revenueTrend}
+            currencyCode={data.currencyCode}
+          />
           <DemandHeatmapCell heatmap={data.insights.demandHeatmap} />
+          <ProductsCell products={data.products} currencyCode={data.currencyCode} />
           <RevenueProjectionCell projection={data.revenueProjection} currencyCode={data.currencyCode} />
           <RecurrenceCell recurrence={data.recurrence} />
           <TenantActivityCell week={data.churn.tenantActivity.week} month={data.churn.tenantActivity.month} />

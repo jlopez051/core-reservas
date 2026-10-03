@@ -1,4 +1,10 @@
-import type { FinanceChurnLevel, FinanceGoalPace, FinanceMatrixTier, FinanceWeekday } from "@/types/finance";
+import type {
+  FinanceChurnLevel,
+  FinanceGoalPace,
+  FinanceMatrixTier,
+  FinanceRevenueTrend,
+  FinanceWeekday,
+} from "@/types/finance";
 
 /**
  * Pure formatting helpers for the `/finanzas` panel (Hito 17b). Kept
@@ -179,4 +185,45 @@ export function parseGoalInput(raw: string): number | null | undefined {
   if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return undefined;
   const value = Number(normalized);
   return value > 0 ? value : undefined;
+}
+
+// --- Hito 23a: products ---------------------------------------------------------
+
+/**
+ * Bookings plus products, bucket by bucket. Both series come from the same
+ * F3 buckets (same months and weeks, same order), so they add up by index.
+ * The previous-year comparison is only kept when both sides have it.
+ */
+export function combineRevenueTrends(
+  bookings: FinanceRevenueTrend,
+  products: FinanceRevenueTrend,
+): FinanceRevenueTrend {
+  return {
+    months: bookings.months.map((point, index) => {
+      const other = products.months[index];
+      return {
+        ...point,
+        amount: Math.round((point.amount + (other?.amount ?? 0)) * 100) / 100,
+        bookingCount: point.bookingCount + (other?.bookingCount ?? 0),
+        previousYearAmount:
+          point.previousYearAmount !== null && other?.previousYearAmount != null
+            ? Math.round((point.previousYearAmount + other.previousYearAmount) * 100) / 100
+            : point.previousYearAmount,
+      };
+    }),
+    weeks: bookings.weeks.map((point, index) => {
+      const other = products.weeks[index];
+      return {
+        ...point,
+        amount: Math.round((point.amount + (other?.amount ?? 0)) * 100) / 100,
+        bookingCount: point.bookingCount + (other?.bookingCount ?? 0),
+      };
+    }),
+  };
+}
+
+/** Share of products in the total income, `null` when there is no income at all. */
+export function productsShare(productIncome: number, bookingIncome: number): number | null {
+  const total = productIncome + bookingIncome;
+  return total > 0 ? productIncome / total : null;
 }

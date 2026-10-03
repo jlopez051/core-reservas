@@ -13,7 +13,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { apiPatch, apiPost, isApiRequestError } from "@/lib/api-client";
+import { LandingImage } from "@/components/public/landing/landing-image";
+import { isHttpsImageUrl, toNullableText } from "@/lib/product-format";
 import type { ServiceDto } from "@/types/service";
+
+/** Mirrors `apps/api/src/schemas/service.schema.ts#SERVICE_DESCRIPTION_MAX`. */
+const SERVICE_DESCRIPTION_MAX = 2000;
 
 /**
  * Mirrors `apps/api/src/schemas/service.schema.ts#createServiceSchema`
@@ -43,6 +48,11 @@ const serviceFormSchema = z.object({
     .refine((value) => Number.isFinite(value) && value >= 0, {
       message: "El precio debe ser un número mayor o igual que 0.",
     }),
+  // Hito 23a: optional, shown on the service sheet.
+  description: z.string().max(SERVICE_DESCRIPTION_MAX, `Máximo ${SERVICE_DESCRIPTION_MAX} caracteres.`),
+  imageUrl: z.string().refine((value) => value.trim() === "" || isHttpsImageUrl(value.trim()), {
+    message: "Pega un enlace que empiece por https://",
+  }),
 });
 
 type ServiceFormValues = z.infer<typeof serviceFormSchema>;
@@ -64,8 +74,9 @@ export function ServiceFormDialog({
     handleValidatedSubmit,
     reset,
     setError,
+    watch,
     formState: { errors, isSubmitting },
-  } = useZodForm(serviceFormSchema, { defaultValues: { name: "", durationMin: 30, price: 0 } });
+  } = useZodForm(serviceFormSchema, { defaultValues: { name: "", durationMin: 30, price: 0, description: "", imageUrl: "" } });
 
   useEffect(() => {
     if (open) {
@@ -75,15 +86,24 @@ export function ServiceFormDialog({
         // `types/service.ts`) — parse to a number for the editable form.
         durationMin: service?.durationMin ?? 30,
         price: service ? Number(service.price) : 0,
+        description: service?.description ?? "",
+        imageUrl: service?.imageUrl ?? "",
       });
     }
   }, [open, service, reset]);
 
+  const previewUrl = watch("imageUrl").trim();
+
   async function onValid(values: ServiceFormValues) {
+    const payload = {
+      ...values,
+      description: toNullableText(values.description),
+      imageUrl: toNullableText(values.imageUrl),
+    };
     try {
       const saved = service
-        ? await apiPatch<ServiceDto>(`/api/services/${service.id}`, values)
-        : await apiPost<ServiceDto>("/api/services", values);
+        ? await apiPatch<ServiceDto>(`/api/services/${service.id}`, payload)
+        : await apiPost<ServiceDto>("/api/services", payload);
       onSaved(saved);
       onOpenChange(false);
     } catch (err) {
@@ -150,6 +170,33 @@ export function ServiceFormDialog({
               )}
             </div>
           </div>
+
+          <div className="space-y-1">
+            <label htmlFor="service-description" className="text-sm font-medium text-ink">
+              Descripción (opcional)
+            </label>
+            <textarea id="service-description" rows={3} className={inputClassName} {...register("description")} />
+            {errors.description && (
+              <p role="alert" className="text-xs text-status-cancelled">
+                {errors.description.message}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="service-image" className="text-sm font-medium text-ink">
+              Foto (enlace https, opcional)
+            </label>
+            <input id="service-image" type="url" inputMode="url" placeholder="https://…" className={inputClassName} {...register("imageUrl")} />
+            {errors.imageUrl && (
+              <p role="alert" className="text-xs text-status-cancelled">
+                {errors.imageUrl.message}
+              </p>
+            )}
+          </div>
+          {previewUrl !== "" && isHttpsImageUrl(previewUrl) && (
+            <LandingImage key={previewUrl} src={previewUrl} alt="Vista previa de la foto" className="h-32 w-full rounded-md object-cover" />
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

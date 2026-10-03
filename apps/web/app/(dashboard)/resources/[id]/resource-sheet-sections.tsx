@@ -52,21 +52,39 @@ function Bar({ fraction }: { fraction: number }) {
 /** Rows shown before "Ver todas" in "Próximas reservas". */
 const UPCOMING_COLLAPSED_ROWS = 8;
 
-export function ResourceUpcoming({
+/**
+ * What the agenda and history lists need from a booking. Shared by the
+ * resource sheet (detail = service) and the service sheet (Hito 23a,
+ * detail = resource).
+ */
+export type BookingAgendaRow = Pick<
+  ResourceAgendaEntry,
+  "bookingId" | "userId" | "customerName" | "status" | "startTime" | "endTime" | "price"
+>;
+
+const serviceDetail = (entry: BookingAgendaRow) => (entry as ResourceAgendaEntry).serviceName;
+
+export function ResourceUpcoming<T extends BookingAgendaRow = ResourceAgendaEntry>({
   entries,
   timeZone,
   currencyCode,
+  days = 7,
+  detail = serviceDetail,
 }: {
-  entries: ResourceAgendaEntry[];
+  entries: T[];
   timeZone: string;
   currencyCode: string;
+  /** Days covered, for the labels. */
+  days?: number;
+  /** Second line next to the customer (the service, or the resource). */
+  detail?: (entry: T) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? entries : entries.slice(0, UPCOMING_COLLAPSED_ROWS);
   return (
-    <Section title="Próximas reservas" action={<span className="text-xs text-ink-muted">7 días</span>}>
+    <Section title="Próximas reservas" action={<span className="text-xs text-ink-muted">{days} días</span>}>
       {entries.length === 0 ? (
-        <Empty>No hay reservas en los próximos 7 días.</Empty>
+        <Empty>{`No hay reservas en los próximos ${days} días.`}</Empty>
       ) : (
         <ul className="divide-y divide-border">
           {visible.map((entry) => (
@@ -76,7 +94,7 @@ export function ResourceUpcoming({
                   {formatDayTimeInZone(entry.startTime, timeZone)}–{formatTimeInZone(entry.endTime, timeZone)}
                 </p>
                 <p className="truncate text-ink-muted">
-                  {entry.serviceName} ·{" "}
+                  {detail(entry)} ·{" "}
                   <Link href={`/clients/${entry.userId}`} className="underline-offset-2 hover:text-ink hover:underline">
                     {entry.customerName}
                   </Link>
@@ -225,16 +243,23 @@ const HISTORY_FILTERS: { value: BookingStatus | "ALL"; label: string }[] = [
   { value: "CANCELLED", label: BOOKING_STATUS_LABELS.CANCELLED },
 ];
 
-const historyColumnHelper = createAppColumnHelper<ResourceAgendaEntry>();
+const historyColumnHelper = createAppColumnHelper<BookingAgendaRow>();
 
-export function ResourceHistory({
+export function ResourceHistory<T extends BookingAgendaRow = ResourceAgendaEntry>({
   history,
   timeZone,
   currencyCode,
+  detail = serviceDetail,
+  detailHeader = "Servicio",
+  caption = "Historial de reservas del recurso",
 }: {
-  history: ResourceInsightsDto["history"];
+  history: { entries: T[]; truncated: boolean };
   timeZone: string;
   currencyCode: string;
+  /** Second column (the service, or the resource). */
+  detail?: (entry: T) => string;
+  detailHeader?: string;
+  caption?: string;
 }) {
   const [filter, setFilter] = useState<BookingStatus | "ALL">("ALL");
   const [page, setPage] = useState(0);
@@ -256,7 +281,7 @@ export function ResourceHistory({
         header: "Fecha",
         cell: (info) => <span className="tabular-nums">{formatDayTimeInZone(info.getValue(), timeZone)}</span>,
       }),
-      historyColumnHelper.accessor("serviceName", { header: "Servicio" }),
+      historyColumnHelper.display({ id: "detail", header: detailHeader, cell: ({ row }) => detail(row.original as T) }),
       historyColumnHelper.accessor("customerName", {
         header: "Cliente",
         cell: (info) => (
@@ -274,7 +299,7 @@ export function ResourceHistory({
         cell: (info) => <span className="tabular-nums">{formatCurrencyAmount(info.getValue(), currencyCode)}</span>,
       }),
     ],
-    [timeZone, currencyCode],
+    [timeZone, currencyCode, detail, detailHeader],
   );
 
   return (
@@ -298,7 +323,7 @@ export function ResourceHistory({
           </Button>
         ))}
       </div>
-      <DataTable columns={columns} data={rows} emptyMessage="No hay reservas con este filtro." caption="Historial de reservas del recurso" />
+      <DataTable<BookingAgendaRow> columns={columns} data={rows} emptyMessage="No hay reservas con este filtro." caption={caption} />
       {pageCount > 1 && (
         <div className="flex items-center justify-end gap-2 text-sm text-ink-muted">
           <Button size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>

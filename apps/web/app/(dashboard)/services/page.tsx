@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createAppColumnHelper, DataTable } from "@/components/ui/data-table";
@@ -110,7 +111,18 @@ export default function ServicesPage() {
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor("name", { header: "Nombre" }),
+      columnHelper.accessor("name", {
+        header: "Nombre",
+        // Hito 23a: the name opens the service sheet.
+        cell: (info) => (
+          <Link
+            href={`/services/${info.row.original.id}`}
+            className="font-medium text-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {info.getValue()}
+          </Link>
+        ),
+      }),
       columnHelper.accessor("durationMin", {
         header: "Duración",
         cell: (info) => `${info.getValue()} min`,

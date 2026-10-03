@@ -1,6 +1,15 @@
 import { financeAnalyticsRepository } from "../repositories/finance-analytics.repository";
 import type { Prisma } from "@prisma/client";
 import { tenantRepository } from "../repositories/tenant.repository";
+import { productRepository } from "../repositories/product.repository";
+import {
+  computeBookingIncomeWindows,
+  computeProductKpis,
+  computeProductRanking,
+  computeProductRevenueTrend,
+  type ProductKpis,
+  type ProductRankingEntry,
+} from "../validation/product-insights.rules";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import {
   DEFAULT_RECURRENCE_WINDOW_DAYS,
@@ -59,6 +68,15 @@ export interface FinanceAnalyticsDto {
     revenueTrend: RevenueTrend;
     monthForecast: MonthForecast;
   };
+  /** Hito 23a: product sales, kept apart from bookings so every booking
+   * metric above keeps its meaning. */
+  products: {
+    kpis: ProductKpis;
+    /** `COMPLETED` booking income over the same windows, for "peso de productos". */
+    bookingIncome: { current: number; previous: number };
+    ranking: { windowDays: number; entries: ProductRankingEntry[] };
+    revenueTrend: RevenueTrend;
+  };
 }
 
 /** `GET /api/analytics/finance/export` result: file name and CSV body. */
@@ -104,11 +122,12 @@ export const financeAnalyticsService = {
       throw new NotFoundError(`Tenant '${tenantId}' not found.`);
     }
 
-    const [bookings, customers, activeServices, activeResources] = await Promise.all([
+    const [bookings, customers, activeServices, activeResources, sales] = await Promise.all([
       financeAnalyticsRepository.findBookingRecords(tenantId),
       financeAnalyticsRepository.findCustomerRecords(tenantId),
       financeAnalyticsRepository.findActiveServices(tenantId),
       financeAnalyticsRepository.findActiveResources(tenantId),
+      productRepository.findSales(tenantId),
     ]);
 
     const now = new Date();
@@ -130,6 +149,7 @@ export const financeAnalyticsService = {
         revenueTrend: computeRevenueTrend(bookings, calendar, now),
         monthForecast: computeMonthForecast(bookings, calendar, now, readMonthlyRevenueGoal(tenant.configJson)),
       },
+      products: buildProductsBlock(bookings, sales, calendar, now),
     };
   },
 
@@ -197,11 +217,34 @@ export const financeAnalyticsService = {
     const dayMs = 24 * 60 * 60 * 1000;
     const lowerBound = new Date(Date.parse(`${from}T00:00:00.000Z`) - dayMs);
     const upperBound = new Date(Date.parse(`${to}T00:00:00.000Z`) + 2 * dayMs);
-    const rows = await financeAnalyticsRepository.findExportRows(tenantId, lowerBound, upperBound);
+    const [rows, productRows] = await Promise.all([
+      financeAnalyticsRepository.findExportRows(tenantId, lowerBound, upperBound),
+      productRepository.findExportRows(tenantId, lowerBound, upperBound),
+    ]);
 
     return {
       fileName: `reservas_${from}_${to}.csv`,
-      csv: buildBookingsCsv(rows, range, tenant.timezone, tenant.currencyCode),
+      csv: buildBookingsCsv(rows, range, tenant.timezone, tenant.currencyCode, productRows),
     };
   },
 };
+
+/**
+ * Hito 23a: the "Productos" block of Finanzas. Booking income over the SAME
+ * windows as the product KPIs comes along so the panel can show the weight
+ * of products in the total without mixing the two series anywhere else.
+ */
+function buildProductsBlock(
+  bookings: Parameters<typeof computeBookingIncomeWindows>[0],
+  sales: Parameters<typeof computeProductKpis>[0],
+  calendar: TenantCalendar,
+  now: Date,
+): FinanceAnalyticsDto["products"] {
+  const kpis = computeProductKpis(sales, calendar, now);
+  return {
+    kpis,
+    bookingIncome: computeBookingIncomeWindows(bookings, calendar, now, kpis.windowDays),
+    ranking: computeProductRanking(sales, now),
+    revenueTrend: computeProductRevenueTrend(sales, calendar, now),
+  };
+}

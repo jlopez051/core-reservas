@@ -34,6 +34,7 @@ export const RESERVED_TENANT_SLUGS = [
   "login",
   "clients",
   "finanzas",
+  "products",
   "resources",
   "services",
   "settings",

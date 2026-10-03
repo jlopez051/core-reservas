@@ -775,3 +775,20 @@ fusionan con `mergeIntoConfigJson` sin tocar `mood`/`landing`. El DTO público (
   `configJson.theme`; `tenant.service.ts#updateTenantBranding` fusiona `mood` y `theme` en la misma copia de
   `configJson`. `resolveThemeFromConfigJson` (con tests) los lee; `GET /api/public/tenants/:slug` expone solo
   `siteBackground`. Mantener en sincronía con `apps/web/lib/tenant-theme.ts#parseTenantTheme`.
+
+## Ficha de servicio y productos (Hito 23a, `docs/hitos/23a_servicios_productos_propuesta.md`)
+
+Migración aditiva `20261003140000_products` (gate 4.1 aprobada por Juan el 2026-10-03; pendiente en Supabase hasta el
+próximo `migrate deploy`): tablas `Product` y `ProductSale` con RLS, y `Service.description`/`imageUrl` opcionales.
+Sin dependencias ni endpoints públicos.
+
+- `GET /api/services/:id/insights` (ambos roles): reglas puras en `validation/service-insights.rules.ts`.
+- `/api/products`: `POST`/`PATCH`/`DELETE` (soft) solo admin; `GET`, `GET /insights`, `GET /:id`, `GET /:id/insights` ambos
+  roles. `POST /api/products/:id/sales` (ambos roles, `.strict()`, el precio unitario lo pone el servidor con el precio actual
+  del producto); `POST /api/product-sales/:saleId/void` (admin, compare-and-swap, una venta anulada da `409`). Las ventas
+  nunca se borran.
+- Venta: producto activo (si no `409`), cantidad entera 1-999, `soldAt` no futuro (5 min de tolerancia), cliente y reserva
+  opcionales del mismo tenant (`404`); la reserva fija el cliente; cliente anonimizado → `409`.
+- Reglas puras en `validation/product-insights.rules.ts` (las anuladas nunca cuentan). Finanzas gana `products` (KPIs 28
+  días, ingresos de reservas en las mismas ventanas, ranking 90 días, tendencia) y el CSV gana columnas `Tipo` y
+  `Cantidad` con las ventas de productos. La previsión del mes sigue siendo solo de reservas.

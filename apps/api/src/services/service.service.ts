@@ -30,6 +30,8 @@ export const serviceService = {
       name: input.name,
       durationMin: input.durationMin,
       price: input.price,
+      description: input.description ?? null,
+      imageUrl: input.imageUrl ?? null,
     };
 
     return serviceRepository.create(data);
@@ -52,6 +54,8 @@ export const serviceService = {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.durationMin !== undefined ? { durationMin: input.durationMin } : {}),
       ...(input.price !== undefined ? { price: input.price } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
     };
 
     return serviceRepository.update(id, data);

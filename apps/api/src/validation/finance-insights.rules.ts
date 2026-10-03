@@ -427,7 +427,11 @@ export interface RevenueTrend {
  * current month included and flagged as partial) and per local week
  * (last {@link REVENUE_TREND_WEEKS}), oldest first.
  */
-export function computeRevenueTrend(bookings: FinanceBookingRecord[], calendar: TenantCalendar, now: Date): RevenueTrend {
+export function computeRevenueTrend(
+  bookings: readonly Pick<FinanceBookingRecord, "status" | "startTime" | "price">[],
+  calendar: TenantCalendar,
+  now: Date,
+): RevenueTrend {
   const timeZone = resolveTimeZone(calendar.timeZone);
   const today = getLocalParts(now, timeZone);
   const currentMonth = monthKeyOf(today.dateKey);
@@ -641,6 +645,15 @@ export interface FinanceExportRow {
   price: number;
 }
 
+/** A product sale for the same CSV (Hito 23a). `amount` = quantity × unit price. */
+export interface ProductSaleExportRow {
+  soldAt: Date;
+  productName: string;
+  quantity: number;
+  amount: number;
+  voided: boolean;
+}
+
 /** Inclusive local date range, as `yyyymmdd` keys. */
 export interface LocalDateRange {
   fromKey: number;
@@ -695,10 +708,11 @@ function csvAmount(amount: number): string {
 }
 
 /**
- * F10: bookings in an inclusive local date range as a `;`-separated CSV
- * (Spanish spreadsheet convention), sorted by start time. Deliberately has
- * NO customer column: the accountant needs amounts and dates, not personal
- * data (root `CLAUDE.md` §4, PII).
+ * F10: bookings and, since Hito 23a, product sales in an inclusive local
+ * date range as a `;`-separated CSV (Spanish spreadsheet convention), sorted
+ * by time. "Tipo" tells a booking ("Reserva") from a sale ("Producto").
+ * Deliberately has NO customer column: the accountant needs amounts and
+ * dates, not personal data (root `CLAUDE.md` §4, PII).
  *
  * @returns The CSV text, BOM included, `\r\n` line endings.
  */
@@ -707,29 +721,30 @@ export function buildBookingsCsv(
   range: LocalDateRange,
   timeZone: string,
   currencyCode: string,
+  productRows: readonly ProductSaleExportRow[] = [],
 ): string {
   const zone = resolveTimeZone(timeZone);
-  const lines = [["Fecha", "Hora", "Servicio", "Recurso", "Estado", "Importe", "Moneda"].join(CSV_SEPARATOR)];
+  const lines = [["Fecha", "Hora", "Tipo", "Concepto", "Recurso", "Estado", "Cantidad", "Importe", "Moneda"].join(CSV_SEPARATOR)];
 
-  const inRange = rows
-    .map((row) => ({ row, parts: getLocalParts(row.startTime, zone) }))
+  const entries = [
+    ...rows.map((row) => ({
+      at: row.startTime,
+      cells: ["Reserva", csvCell(row.serviceName), csvCell(row.resourceName), EXPORT_STATUS_LABELS[row.status], "1", csvAmount(row.price)],
+    })),
+    ...productRows.map((row) => ({
+      at: row.soldAt,
+      cells: ["Producto", csvCell(row.productName), "", row.voided ? "Anulada" : "Vendido", String(row.quantity), csvAmount(row.amount)],
+    })),
+  ];
+  const inRange = entries
+    .map((entry) => ({ entry, parts: getLocalParts(entry.at, zone) }))
     .filter(({ parts }) => parts.dateKey >= range.fromKey && parts.dateKey <= range.toKey)
-    .sort((a, b) => a.row.startTime.getTime() - b.row.startTime.getTime());
+    .sort((a, b) => a.entry.at.getTime() - b.entry.at.getTime());
 
-  for (const { row, parts } of inRange) {
+  for (const { entry, parts } of inRange) {
     const hour = String(Math.floor(parts.minuteOfDay / MINUTES_PER_HOUR)).padStart(2, "0");
     const minute = String(parts.minuteOfDay % MINUTES_PER_HOUR).padStart(2, "0");
-    lines.push(
-      [
-        formatDateKey(parts.dateKey),
-        `${hour}:${minute}`,
-        csvCell(row.serviceName),
-        csvCell(row.resourceName),
-        EXPORT_STATUS_LABELS[row.status],
-        csvAmount(row.price),
-        csvCell(currencyCode),
-      ].join(CSV_SEPARATOR),
-    );
+    lines.push([formatDateKey(parts.dateKey), `${hour}:${minute}`, ...entry.cells, csvCell(currencyCode)].join(CSV_SEPARATOR));
   }
 
   return `${CSV_BOM}${lines.join("\r\n")}\r\n`;

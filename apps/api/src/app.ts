@@ -4,6 +4,7 @@ import { healthRouter } from "./routes/health.routes";
 import { tenantRouter } from "./routes/tenant.routes";
 import { resourceRouter } from "./routes/resource.routes";
 import { serviceRouter } from "./routes/service.routes";
+import { productRouter } from "./routes/product.routes";
 import { userRouter } from "./routes/user.routes";
 import { bookingRouter } from "./routes/booking.routes";
 import { financeAnalyticsRouter } from "./routes/finance-analytics.routes";
@@ -102,6 +103,7 @@ export function createApp(): Express {
   app.use(tenantRouter);
   app.use(resourceRouter);
   app.use(serviceRouter);
+  app.use(productRouter);
   app.use(userRouter);
   app.use(bookingRouter);
   app.use(financeAnalyticsRouter);

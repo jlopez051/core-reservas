@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  combineRevenueTrends,
+  productsShare,
   formatCurrencyAmount,
   formatDayMonth,
   formatDaysInactive,
@@ -108,5 +110,35 @@ describe("Hito 20b formatters", () => {
     assert.equal(parseGoalInput("0"), undefined);
     assert.equal(parseGoalInput("-20"), undefined);
     assert.equal(parseGoalInput("abc"), undefined);
+  });
+});
+
+describe("Hito 23a: products in Finanzas", () => {
+  const point = (month: string, amount: number, previousYearAmount: number | null) => ({
+    month,
+    amount,
+    bookingCount: 1,
+    previousYearAmount,
+    isCurrent: false,
+  });
+
+  it("adds bookings and products bucket by bucket", () => {
+    const combined = combineRevenueTrends(
+      { months: [point("2026-09", 100, 80), point("2026-10", 50, null)], weeks: [{ weekStart: "2026-10-05", amount: 10, bookingCount: 1, isCurrent: true }] },
+      { months: [point("2026-09", 20.1, 5), point("2026-10", 0, 3)], weeks: [{ weekStart: "2026-10-05", amount: 2.5, bookingCount: 2, isCurrent: true }] },
+    );
+    assert.deepEqual(
+      combined.months.map((m) => [m.amount, m.bookingCount, m.previousYearAmount]),
+      [
+        [120.1, 2, 85],
+        [50, 2, null],
+      ],
+    );
+    assert.equal(combined.weeks[0]?.amount, 12.5);
+  });
+
+  it("computes the weight of products, or null without income", () => {
+    assert.equal(productsShare(25, 75), 0.25);
+    assert.equal(productsShare(0, 0), null);
   });
 });
