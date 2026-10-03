@@ -88,9 +88,6 @@ const settingsFormSchema = z.object({
   primaryColor: z.string().refine((value) => HEX_COLOR_PATTERN.test(value), {
     message: "El color primario debe ser un hex válido (ej. #1a2b3c).",
   }),
-  secondaryColor: z.string().refine((value) => HEX_COLOR_PATTERN.test(value), {
-    message: "El color secundario debe ser un hex válido (ej. #1a2b3c).",
-  }),
   // `z.enum` mirrors the backend's `updateTenantBrandingSchema#mood` exactly
   // (`apps/api/src/schemas/tenant.schema.ts`) — a small closed list, not an
   // open format, so no separate predicate function is needed on this side.
@@ -116,7 +113,6 @@ function toFormValues(tenant: TenantBrandingDto): SettingsFormValues {
     logoUrl: tenant.logoUrl ?? "",
     coverImageUrl: tenant.coverImageUrl ?? "",
     primaryColor: tenant.primaryColor,
-    secondaryColor: tenant.secondaryColor,
     mood: parseMood(tenant.configJson),
     dashboardBackground: theme.dashboardBackground ?? "",
     siteBackground: theme.siteBackground ?? "",
@@ -173,7 +169,6 @@ export default function SettingsPage() {
       logoUrl: "",
       coverImageUrl: "",
       primaryColor: "#000000",
-      secondaryColor: "#000000",
       mood: "contemporaneo",
       dashboardBackground: "",
       siteBackground: "",
@@ -189,7 +184,6 @@ export default function SettingsPage() {
   const watchedLogoUrl = watch("logoUrl");
   const watchedCoverImageUrl = watch("coverImageUrl");
   const watchedPrimaryColor = watch("primaryColor");
-  const watchedSecondaryColor = watch("secondaryColor");
   const watchedMood = watch("mood");
   const watchedDashboardBackground = watch("dashboardBackground");
   const watchedSiteBackground = watch("siteBackground");
@@ -214,16 +208,6 @@ export default function SettingsPage() {
     }
   }, [watchedPrimaryColor]);
 
-  const previewStyle: (CSSProperties & Record<`--${string}`, string>) | undefined = preview
-    ? {
-        "--brand-primary": preview.brandPrimary,
-        "--brand-on-primary": preview.brandOnPrimary,
-        "--primary": preview.brandPrimary,
-        "--primary-foreground": preview.brandOnPrimary,
-      }
-    : undefined;
-
-  const isValidSecondaryColor = HEX_COLOR_PATTERN.test(watchedSecondaryColor);
 
   async function onValid(values: SettingsFormValues) {
     setSaveSuccess(false);
@@ -232,7 +216,6 @@ export default function SettingsPage() {
         logoUrl: values.logoUrl.trim().length > 0 ? values.logoUrl : null,
         coverImageUrl: values.coverImageUrl.trim().length > 0 ? values.coverImageUrl : null,
         primaryColor: values.primaryColor,
-        secondaryColor: values.secondaryColor,
         mood: values.mood,
         dashboardBackground: backgroundOrNull(values.dashboardBackground),
         siteBackground: backgroundOrNull(values.siteBackground),
@@ -355,7 +338,7 @@ export default function SettingsPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="sm:max-w-xs">
               <div className="space-y-1">
                 <label htmlFor="settings-primary" className="text-sm font-medium text-ink">
                   Color primario
@@ -390,39 +373,11 @@ export default function SettingsPage() {
                     {errors.primaryColor.message}
                   </p>
                 )}
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="settings-secondary" className="text-sm font-medium text-ink">
-                  Color secundario
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Selector de color secundario"
-                    disabled={!isAdmin}
-                    className="h-9 w-9 shrink-0 cursor-pointer rounded-md border border-input bg-background disabled:cursor-not-allowed"
-                    value={isValidSecondaryColor ? watchedSecondaryColor : "#000000"}
-                    onChange={(event) =>
-                      setValue("secondaryColor", event.target.value, { shouldValidate: true, shouldDirty: true })
-                    }
-                  />
-                  <input
-                    id="settings-secondary"
-                    type="text"
-                    disabled={!isAdmin}
-                    className={inputClassName}
-                    {...register("secondaryColor")}
-                  />
-                </div>
-                {errors.secondaryColor && (
-                  <p role="alert" className="text-xs text-status-cancelled">
-                    {errors.secondaryColor.message}
-                  </p>
-                )}
-                <p className="text-xs text-ink-muted">
-                  Aún no se usa en ningún elemento visual de la app — se guarda para uso futuro.
-                </p>
+                {/* The button and badge sample moved out (Juan, 2026-10-03): the Mood cards already show the brand
+                    colour. Only the contrast adjustment, which those cards cannot explain, stays here. */}
+                {preview?.adjusted && !errors.primaryColor ? (
+                  <p className="text-xs text-ink-muted">Se oscurece o aclara un poco para que se lea bien sobre el fondo.</p>
+                ) : null}
               </div>
             </div>
           </div>
@@ -449,31 +404,6 @@ export default function SettingsPage() {
             disabled={!isAdmin}
             errors={{ dashboard: errors.dashboardBackground?.message, site: errors.siteBackground?.message }}
           />
-
-          <div className="rounded-lg border border-border bg-card p-4">
-            <p className="mb-3 text-sm font-medium text-ink">
-              Vista previa {!isAdmin && <span className="text-ink-muted">(valores actuales)</span>}
-            </p>
-            {preview ? (
-              <>
-                <div className="flex flex-wrap items-center gap-3" style={previewStyle}>
-                  <Button type="button" variant="default" size="sm">
-                    Botón de ejemplo
-                  </Button>
-                  <span className="rounded-full bg-brand-primary px-2 py-0.5 text-xs font-medium text-brand-on-primary">
-                    Insignia de ejemplo
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-ink-muted">
-                  {preview.adjusted
-                    ? `El color se ajusta automáticamente para cumplir el contraste mínimo WCAG (contraste final: ${preview.contrastVsSurface.toFixed(2)}:1).`
-                    : `Contraste contra el fondo: ${preview.contrastVsSurface.toFixed(2)}:1 (cumple el mínimo WCAG de 3:1).`}
-                </p>
-              </>
-            ) : (
-              <p className="text-xs text-ink-muted">Introduce un color primario válido para ver la vista previa.</p>
-            )}
-          </div>
 
           {saveSuccess && (
             <p role="status" className="tactile-success text-sm text-status-confirmed-foreground">

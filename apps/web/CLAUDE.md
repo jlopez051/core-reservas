@@ -910,3 +910,6 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   comprobado en tests; `lib/tenant-theme.ts#buildThemedRootStyle` la aplica en el contenedor `[data-mood]` y re-evalúa el
   color de marca contra ese fondo. **Regla:** un token neutro nuevo que deba seguir al fondo se añade también a
   `buildSurfacePalette`.
+- Ajustes (2026-10-03): sin «Color secundario» (no se usaba; la columna `Tenant.secondaryColor` sigue en la base de datos y
+  el `PATCH` ya no la envía) ni la vista previa de botón e insignia (las tarjetas de Mood ya muestran el color). Bajo el
+  color primario solo queda el aviso cuando el contraste obliga a ajustarlo.
