@@ -132,6 +132,11 @@ export function getOpenStatus(businessHours: PublicBusinessHours, timeZone: stri
   return { state: "closed", opensAt: null };
 }
 
+/** Up to three photos of the business for the collage hero (Hito 24b): the cover first, then the gallery. */
+export function collageImages(tenant: Pick<PublicTenantDto, "coverImageUrl">, landing: Pick<LandingConfig, "gallery">): string[] {
+  return [tenant.coverImageUrl, ...landing.gallery.map((image) => image.url)].filter((url): url is string => Boolean(url)).slice(0, 3);
+}
+
 /** Lookup of the tenant-written extras by entity id (descriptions per service, role/photo per resource). */
 export function indexServiceDescriptions(landing: LandingConfig): Map<string, string> {
   return new Map(landing.serviceDescriptions.map((item) => [item.serviceId, item.text]));

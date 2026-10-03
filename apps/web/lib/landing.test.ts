@@ -19,6 +19,7 @@ import {
   whatsappHref,
   customSectionTitle,
   buildDetailJsonLd,
+  collageImages,
 } from "./landing";
 
 function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
@@ -36,6 +37,7 @@ function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
     teamProfiles: [],
     testimonials: [],
     wording: { bookLabel: null, sectionTitles: [] },
+    design: { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] },
     ...overrides,
   };
 }
@@ -233,4 +235,14 @@ test("buildDetailJsonLd describes the page's subject and adds breadcrumbs only w
   assert.equal(person[0]?.["@type"], "Person");
   assert.equal(person[0]?.jobTitle, "Fundadora");
   assert.equal(person[1]?.["@type"], "BreadcrumbList");
+});
+
+test("collageImages takes the cover then the gallery, at most three (Hito 24b)", () => {
+  const gallery = ["a", "b", "c"].map((name) => ({ url: `https://example.com/${name}.jpg`, alt: name }));
+  assert.deepEqual(collageImages({ coverImageUrl: "https://example.com/cover.jpg" }, { gallery }), [
+    "https://example.com/cover.jpg",
+    "https://example.com/a.jpg",
+    "https://example.com/b.jpg",
+  ]);
+  assert.deepEqual(collageImages({ coverImageUrl: null }, { gallery: [] }), []);
 });

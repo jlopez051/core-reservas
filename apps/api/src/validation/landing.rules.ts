@@ -98,7 +98,13 @@ export function createDefaultLandingConfig(): LandingConfig {
     teamProfiles: [],
     testimonials: [],
     wording: { bookLabel: null, sectionTitles: [] },
+    design: createDefaultLandingDesign(),
   };
+}
+
+/** Hito 24b: every design choice on "what the Mood does", i.e. the page as it looked before. */
+export function createDefaultLandingDesign(): LandingConfig["design"] {
+  return { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] };
 }
 
 /**

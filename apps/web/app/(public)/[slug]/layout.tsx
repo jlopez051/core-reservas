@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { moodFontClassName } from "@/app/fonts/mood-fonts";
+import { fontPairRoot } from "@/app/fonts/pair-fonts";
 import { getPublicTenant } from "@/lib/public-api";
 import { PORTAL_PAGE_HEX } from "@/lib/public-theme";
 import { buildThemedRootStyle } from "@/lib/tenant-theme";
@@ -60,6 +61,7 @@ export default async function PublicPortalLayout({
   // Hito 21f: with a site background the derived palette replaces the Mood's neutral tokens and the brand colour
   // is checked against the funnel page (`--muted`); without one, the brand is checked against the light portal
   // page as before (Hito 12 M5) and the scheme stays light.
+  const fonts = fontPairRoot(tenant.landing?.design.fontPair ?? "mood");
   const { style: brandStyle } = buildThemedRootStyle(tenant.primaryColor, tenant.siteBackground, PORTAL_PAGE_HEX, "muted");
 
   // Direction 1 "Recibo" (Hito 12 M5): the page background is `--muted`, the top bar/receipt/cards are `--surface`.
@@ -69,7 +71,12 @@ export default async function PublicPortalLayout({
       {/* Hito 20a: `data-mood` on the portal's own root (never `<html>`, same isolation as the dashboard shell),
           plus ONLY the active Mood's font variable, so a visitor never downloads another Mood's family.
           Hito 20d: the landing (`/{slug}`) and the funnel (`/{slug}/reservar`) both render under it. */}
-      <div data-mood={tenant.mood} style={brandStyle} className={`${moodFontClassName(tenant.mood)} min-h-svh bg-muted`}>
+      {/* Hito 24b: a published landing's font pair overrides the Mood's fonts on every public page of the business. */}
+      <div
+        data-mood={tenant.mood}
+        style={{ ...brandStyle, ...fonts.style }}
+        className={`${moodFontClassName(tenant.mood)} ${fonts.className} min-h-svh bg-muted`}
+      >
         {children}
       </div>
     </PublicTenantProvider>

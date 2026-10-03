@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { LANDING_SOCIAL_NETWORKS, type LandingConfig, type LandingSocialNetwork } from "@core-reservas/types";
+import {
+  LANDING_FONT_PAIRS,
+  LANDING_HERO_VARIANTS,
+  LANDING_SERVICES_LAYOUTS,
+  LANDING_SOCIAL_NETWORKS,
+  LANDING_TEAM_LAYOUTS,
+  type LandingConfig,
+  type LandingFontPair,
+  type LandingHeroVariant,
+  type LandingSectionTone,
+  type LandingServicesLayout,
+  type LandingSocialNetwork,
+  type LandingTeamLayout,
+} from "@core-reservas/types";
+import { allPairFontsClassName, fontPairSampleStyle, fontPairRoot } from "@/app/fonts/pair-fonts";
 import { Button } from "@/components/ui/button";
 import { LandingPage } from "@/components/public/landing/landing-page";
 import { useCan } from "@/hooks/use-can";
@@ -63,6 +77,39 @@ type PreviewTenant = ComponentProps<typeof LandingPage>["tenant"];
 
 const inputClassName =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+
+/** Hito 24b: the closed design choices, in plain words (no font or layout jargon). */
+const FONT_PAIR_LABELS: Record<LandingFontPair, string> = {
+  mood: "La del estilo",
+  clasica: "Clásica",
+  calida: "Cálida",
+  moderna: "Moderna",
+  solida: "Sólida",
+  contraste: "Contraste",
+};
+const HERO_LABELS: Record<LandingHeroVariant, string> = {
+  mood: "La del estilo",
+  split: "Texto y foto, lado a lado",
+  masthead: "Nombre centrado y foto debajo",
+  cover: "Foto a pantalla completa con el texto encima",
+  collage: "Texto y tres fotos (portada y galería)",
+};
+const SERVICES_LAYOUT_LABELS: Record<LandingServicesLayout, string> = {
+  mood: "La del estilo",
+  table: "Lista con el precio a la derecha",
+  menu: "Carta en dos columnas",
+  cards: "Tarjetas con foto",
+};
+const TEAM_LAYOUT_LABELS: Record<LandingTeamLayout, string> = {
+  mood: "La del estilo",
+  portraits: "Retratos grandes",
+  row: "Fila compacta con nombre y cargo",
+};
+const TONE_LABELS: Record<LandingSectionTone, string> = {
+  plain: "Fondo normal",
+  tint: "Fondo con tu color, suave",
+  inverse: "Fondo oscuro de tu color",
+};
 
 const SOCIAL_LABELS: Record<LandingSocialNetwork, string> = {
   instagram: "Instagram",
@@ -162,6 +209,7 @@ export default function LandingEditorPage() {
   );
 
   const previewLanding = useMemo(() => (draft ? fromDraft(draft) : null), [draft]);
+  const previewFonts = fontPairRoot(draft?.design.fontPair ?? "mood");
   const activeServices = useMemo(() => (services ?? []).filter((service) => service.isActive), [services]);
   const activeResources = useMemo(() => (resources ?? []).filter((resource) => resource.isActive), [resources]);
 
@@ -283,6 +331,25 @@ export default function LandingEditorPage() {
                         {SECTION_LABELS[section.id]}
                         {required ? <span className="text-xs text-ink-muted">(siempre visible)</span> : null}
                       </label>
+                      <select
+                        aria-label={`Fondo de ${SECTION_LABELS[section.id]}`}
+                        className="rounded-md border border-input bg-background px-2 py-1 text-xs text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        value={draft.design.sectionTones[section.id] ?? "plain"}
+                        onChange={(event) =>
+                          update({
+                            design: {
+                              ...draft.design,
+                              sectionTones: { ...draft.design.sectionTones, [section.id]: event.target.value as LandingSectionTone },
+                            },
+                          })
+                        }
+                      >
+                        {(Object.keys(TONE_LABELS) as LandingSectionTone[]).map((tone) => (
+                          <option key={tone} value={tone}>
+                            {TONE_LABELS[tone]}
+                          </option>
+                        ))}
+                      </select>
                       <Button
                         type="button"
                         variant="outline"
@@ -307,6 +374,68 @@ export default function LandingEditorPage() {
                   );
                 })}
               </ol>
+            </Card>
+
+            <Card title="Diseño">
+              <p className="text-xs text-ink-muted">
+                Combinaciones cerradas que funcionan en móvil y con tu color. Los colores y el estilo general salen de Ajustes.
+              </p>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-ink">Letra</legend>
+                <div className={cn("grid gap-2 sm:grid-cols-3", allPairFontsClassName)}>
+                  {LANDING_FONT_PAIRS.map((pair) => (
+                    <label
+                      key={pair}
+                      className={cn(
+                        "flex cursor-pointer flex-col gap-1 rounded-md border p-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                        draft.design.fontPair === pair ? "border-ink" : "border-border",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="landing-font-pair"
+                        className="sr-only"
+                        checked={draft.design.fontPair === pair}
+                        onChange={() => update({ design: { ...draft.design, fontPair: pair } })}
+                      />
+                      <span aria-hidden="true" className="truncate text-lg text-ink" style={fontPairSampleStyle(pair)}>
+                        {previewTenant.name}
+                      </span>
+                      <span className="text-ink-muted">{FONT_PAIR_LABELS[pair]}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <ChoiceField
+                id="landing-design-hero"
+                label="Primera pantalla"
+                value={draft.design.hero}
+                options={LANDING_HERO_VARIANTS}
+                labels={HERO_LABELS}
+                onChange={(hero) => update({ design: { ...draft.design, hero } })}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ChoiceField
+                  id="landing-design-services"
+                  label="Servicios"
+                  value={draft.design.servicesLayout}
+                  options={LANDING_SERVICES_LAYOUTS}
+                  labels={SERVICES_LAYOUT_LABELS}
+                  onChange={(servicesLayout) => update({ design: { ...draft.design, servicesLayout } })}
+                />
+                <ChoiceField
+                  id="landing-design-team"
+                  label="Equipo"
+                  value={draft.design.teamLayout}
+                  options={LANDING_TEAM_LAYOUTS}
+                  labels={TEAM_LAYOUT_LABELS}
+                  onChange={(teamLayout) => update({ design: { ...draft.design, teamLayout } })}
+                />
+              </div>
+              <p className="text-xs text-ink-muted">
+                «Foto a pantalla completa» usa la portada de Ajustes; sin portada, una banda de tu color. «Texto y tres fotos» necesita al
+                menos dos entre portada y galería.
+              </p>
             </Card>
 
             <Card title="Cabecera">
@@ -675,7 +804,13 @@ export default function LandingEditorPage() {
                 scrolling, so only the top of the page was ever visible. The container stays focusable so the
                 preview scrolls with the keyboard too. */}
             <div tabIndex={0} aria-label="Vista previa desplazable" className="max-h-[80vh] overflow-auto rounded-lg border border-border">
-              <div inert style={previewStyle} className="bg-background text-foreground">
+              <div
+                inert
+                // The pair's variables must be re-read here: the body font is resolved on the dashboard's
+                // `[data-mood]` root, so overriding the variable alone would not change it.
+                style={{ ...previewStyle, ...previewFonts.style, fontFamily: "var(--font-mood-body)" }}
+                className={cn("bg-background text-foreground", previewFonts.className)}
+              >
                 <LandingPage
                   tenant={previewTenant}
                   landing={previewLanding}
@@ -782,6 +917,45 @@ function TextField({
       <p id={counterId} className="text-right text-xs text-ink-muted">
         {value.length}/{max}
       </p>
+    </div>
+  );
+}
+
+function ChoiceField<T extends string>({
+  id,
+  label,
+  value,
+  options,
+  labels,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: T;
+  options: readonly T[];
+  labels: Record<T, string>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      <select
+        id={id}
+        className={inputClassName}
+        value={value}
+        onChange={(event) => {
+          const next = options.find((option) => option === event.target.value);
+          if (next) onChange(next);
+        }}
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {labels[option]}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

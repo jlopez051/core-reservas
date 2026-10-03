@@ -925,3 +925,10 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   `app/layout.tsx`; no volver a ponerlo en `app/favicon.ico` o saldrá también en las webs de los negocios.
 - Canónicas, `metadataBase` y migas usan `lib/site-url.ts` (`PORTAL_BASE_URL`); sin esa variable se omiten.
 
+
+## Web del negocio, Fase 1b diseño (Hito 24b, `docs/hitos/24b_web_negocio_fase1b_diseno.md`)
+
+- `LandingConfig.design` (pareja tipográfica, primera pantalla, servicios, equipo, fondo por sección). Componer siempre
+  con `resolveLandingLayout(mood, design)`, nunca con `LANDING_MOOD_LAYOUTS[mood]` directo en la landing o sus fichas.
+- Centrar según `layout.align === "center"`, no según el tipo de cabecera.
+- Una pareja nueva se añade en `app/fonts/pair-fonts.ts` (variables `--font-mood-*`) y en `LANDING_FONT_PAIRS`.

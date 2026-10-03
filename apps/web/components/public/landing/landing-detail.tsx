@@ -29,7 +29,7 @@ import {
   ServicesSection,
   TeamSection,
 } from "./landing-sections";
-import { LANDING_CONTAINER, LANDING_MOOD_LAYOUTS, type LandingMoodLayout } from "./mood-layout";
+import { LANDING_CONTAINER, resolveLandingLayout, type LandingMoodLayout } from "./mood-layout";
 
 /**
  * Public detail pages of the landing (Hito 23b): one service (`/{slug}/servicios/{id}`) and one member of
@@ -52,7 +52,7 @@ interface DetailProps {
 
 export function ServiceDetailPage({ service, ...props }: DetailProps & { service: PublicServiceDto }) {
   const { tenant, landing, services, resources } = props;
-  const layout = LANDING_MOOD_LAYOUTS[tenant.mood];
+  const layout = resolveLandingLayout(tenant.mood, landing.design);
   const descriptions = indexServiceDescriptions(landing);
   const profiles = indexTeamProfiles(landing);
   const providers = providersOf(service.id, resources);
@@ -113,7 +113,7 @@ export function ServiceDetailPage({ service, ...props }: DetailProps & { service
 
 export function TeamMemberDetailPage({ resource, ...props }: DetailProps & { resource: PublicResourceDto }) {
   const { tenant, landing, services, resources, now = new Date() } = props;
-  const layout = LANDING_MOOD_LAYOUTS[tenant.mood];
+  const layout = resolveLandingLayout(tenant.mood, landing.design);
   const descriptions = indexServiceDescriptions(landing);
   const profiles = indexTeamProfiles(landing);
   const profile = profiles.get(resource.id);
@@ -171,7 +171,7 @@ export function TeamMemberDetailPage({ resource, ...props }: DetailProps & { res
 
 export function ProductDetailPage({ product, ...props }: DetailProps & { product: PublicProductDto }) {
   const { tenant, landing, products } = props;
-  const layout = LANDING_MOOD_LAYOUTS[tenant.mood];
+  const layout = resolveLandingLayout(tenant.mood, landing.design);
   const others = (products ?? []).filter((item) => item.id !== product.id);
 
   return (
@@ -239,7 +239,7 @@ function DetailHeader({
   portrait?: ReactNode;
   cta: ReactNode;
 }) {
-  const centered = layout.hero === "masthead" && !portrait;
+  const centered = layout.align === "center" && !portrait;
   return (
     <div className={LANDING_CONTAINER}>
       <div className={cn("pt-6", centered && "text-center")}>

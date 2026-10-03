@@ -456,6 +456,8 @@
   font-family: var(--font-mood-heading, var(--font-app-sans));
   font-weight: var(--font-mood-heading-weight, 600);
   letter-spacing: var(--font-mood-heading-tracking, -0.01em);
+  /* Hito 24b: wide titles of the "sólida" font pair (`app/fonts/pair-fonts.ts`). */
+  font-stretch: var(--font-mood-heading-stretch, normal);
   text-transform: var(--font-mood-heading-transform, none);
 }
 

@@ -201,3 +201,32 @@ describe("landingConfigSchema — Hito 24a wording and WhatsApp", () => {
     assert.equal(landingConfigSchema.parse(withNumber(" ")).contact.whatsapp, null);
   });
 });
+
+describe("landingConfigSchema — Hito 24b design", () => {
+  it("keeps a landing stored before Hito 24b valid, with the Mood's own design", () => {
+    const { design: _design, ...stored } = validLanding();
+    assert.deepEqual(landingConfigSchema.parse(stored).design, {
+      fontPair: "mood",
+      hero: "mood",
+      servicesLayout: "mood",
+      teamLayout: "mood",
+      sectionTones: [],
+    });
+  });
+
+  it("accepts closed choices and rejects unknown values or two tones for one section", () => {
+    const input = validLanding();
+    const design = { fontPair: "clasica", hero: "cover", servicesLayout: "cards", teamLayout: "row", sectionTones: [{ id: "about", tone: "inverse" }] };
+    assert.equal(landingConfigSchema.safeParse({ ...input, design }).success, true);
+    const bad = [
+      { ...design, fontPair: "comic-sans" },
+      { ...design, hero: "video" },
+      { ...design, sectionTones: [{ id: "about", tone: "red" }] },
+      { ...design, sectionTones: [{ id: "faq", tone: "tint" }, { id: "faq", tone: "plain" }] },
+      { ...design, fontSize: 40 },
+    ];
+    for (const value of bad) {
+      assert.equal(landingConfigSchema.safeParse({ ...input, design: value }).success, false);
+    }
+  });
+});

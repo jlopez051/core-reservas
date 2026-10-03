@@ -80,7 +80,7 @@ export function LandingNav({
  */
 export function LandingFooter({ tenant, landing, layout }: { tenant: PublicTenantDto; landing: LandingConfig; layout: LandingMoodLayout }) {
   const { address, mapsUrl, phone, whatsapp, email, social } = landing.contact;
-  const centered = layout.hero === "masthead";
+  const centered = layout.align === "center";
   const linkClass = cn("text-ink underline underline-offset-4", FOCUS_OUTLINE);
   const hasContact = Boolean(phone || whatsapp || email);
 

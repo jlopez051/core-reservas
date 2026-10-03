@@ -1,7 +1,17 @@
 import { z } from "zod";
-import { LANDING_SECTION_IDS, LANDING_SOCIAL_NETWORKS, type LandingConfig } from "@core-reservas/types";
+import {
+  LANDING_FONT_PAIRS,
+  LANDING_HERO_VARIANTS,
+  LANDING_SECTION_IDS,
+  LANDING_SECTION_TONES,
+  LANDING_SERVICES_LAYOUTS,
+  LANDING_SOCIAL_NETWORKS,
+  LANDING_TEAM_LAYOUTS,
+  type LandingConfig,
+} from "@core-reservas/types";
 import {
   createDefaultLandingConfig,
+  createDefaultLandingDesign,
   isHttpsUrl,
   isInternationalPhone,
   isValidLandingSections,
@@ -146,6 +156,20 @@ const landingObjectSchema = z
       })
       .strict()
       .default({ bookLabel: null, sectionTitles: [] }),
+    // Hito 24b. Closed choices only (no free sizes or colours); `.default(...)`: older landings keep their look.
+    design: z
+      .object({
+        fontPair: z.enum(LANDING_FONT_PAIRS),
+        hero: z.enum(LANDING_HERO_VARIANTS),
+        servicesLayout: z.enum(LANDING_SERVICES_LAYOUTS),
+        teamLayout: z.enum(LANDING_TEAM_LAYOUTS),
+        sectionTones: z
+          .array(z.object({ id: z.enum(LANDING_SECTION_IDS), tone: z.enum(LANDING_SECTION_TONES) }).strict())
+          .max(LANDING_SECTION_IDS.length)
+          .refine(uniqueBy((item: { id: string }) => item.id), "one tone per section"),
+      })
+      .strict()
+      .default(createDefaultLandingDesign),
   })
   .strict();
 

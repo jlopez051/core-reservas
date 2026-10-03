@@ -1,12 +1,12 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { copy, type PortalCopyKey } from "@/lib/public-copy";
 import { formatServicePrice } from "@/lib/public-format";
 import { bookingHref, getWeeklyHours, productHref, serviceDescriptionOf, serviceHref, teamMemberHref, telHref, whatsappHref } from "@/lib/landing";
-import type { LandingConfig, PublicBusinessHours, PublicProductDto, PublicResourceDto, PublicServiceDto, Weekday } from "@/types/public";
+import type { LandingConfig, LandingSectionTone, PublicBusinessHours, PublicProductDto, PublicResourceDto, PublicServiceDto, Weekday } from "@/types/public";
 import { LandingImage } from "./landing-image";
 import { LANDING_CONTAINER, type LandingMoodLayout } from "./mood-layout";
 
@@ -30,11 +30,26 @@ export function sectionAnchor(id: string): string {
   return `seccion-${id}`;
 }
 
+/** Hito 24b: background of a section (`LandingDesign.sectionTones`); `toneStyle` is the inverse band's palette. */
+export interface SectionToneProps {
+  tone?: LandingSectionTone;
+  toneStyle?: CSSProperties;
+}
+
+const TONE_CLASS: Record<LandingSectionTone, string> = {
+  plain: "",
+  tint: "bg-[color-mix(in_oklab,var(--brand-primary)_7%,var(--surface))]",
+  // The inline palette redefines `--surface`/`--ink`/... for the band, so every child keeps its own tokens.
+  inverse: "bg-surface text-ink",
+};
+
 export function SectionShell({
   id,
   title,
   note,
   layout,
+  tone = "plain",
+  toneStyle,
   children,
 }: {
   id: string;
@@ -42,10 +57,16 @@ export function SectionShell({
   note?: ReactNode;
   layout: LandingMoodLayout;
   children: ReactNode;
-}) {
+} & SectionToneProps) {
   const headingId = `landing-${id}-title`;
   return (
-    <section id={sectionAnchor(id)} aria-labelledby={headingId} className={cn("scroll-mt-20", layout.section)}>
+    <section
+      id={sectionAnchor(id)}
+      aria-labelledby={headingId}
+      data-tone={tone}
+      style={tone === "inverse" ? toneStyle : undefined}
+      className={cn("scroll-mt-20", layout.section, TONE_CLASS[tone])}
+    >
       <div className={LANDING_CONTAINER}>
         <div className={layout.inner}>
           <div className={layout.sectionHead}>
@@ -88,6 +109,8 @@ function ServiceNameLink({ slug, service }: { slug: string; service: PublicServi
 }
 
 export function ServicesSection({
+  tone,
+  toneStyle,
   slug,
   services,
   descriptions,
@@ -102,9 +125,9 @@ export function ServicesSection({
   services: PublicServiceDto[] | null;
   descriptions: Map<string, string>;
   layout: LandingMoodLayout;
-}) {
+} & SectionToneProps) {
   return (
-    <SectionShell id={id} title={title} note={copy("step1.payNote")} layout={layout}>
+    <SectionShell id={id} title={title} note={copy("step1.payNote")} layout={layout} tone={tone} toneStyle={toneStyle}>
       {services === null ? (
         <p className="text-sm text-ink-muted">
           {copy("landing.services.loadError")}{" "}
@@ -112,6 +135,41 @@ export function ServicesSection({
             {copy("landing.cta.book")}
           </Link>
         </p>
+      ) : layout.services === "cards" ? (
+        // Centred Moods: a short list stays centred under the heading instead of hugging the left edge.
+        <ul className={cn("gap-5", layout.align === "center" ? "flex flex-wrap justify-center" : "grid sm:grid-cols-2 lg:grid-cols-3")}>
+          {services.map((service) => {
+            const description = serviceDescriptionOf(service, descriptions);
+            return (
+              <li
+                key={service.id}
+                className={cn(
+                  "flex flex-col overflow-hidden rounded-[var(--radius)] border border-border bg-card",
+                  layout.align === "center" && "w-full sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)]",
+                )}
+              >
+                <div className={cn("relative aspect-[4/3] overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))]")}>
+                  <div aria-hidden="true" className="mood-pattern absolute inset-0" />
+                  {service.imageUrl ? <LandingImage src={service.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+                </div>
+                <div className="flex flex-1 flex-col p-5">
+                  <h3 className="mood-heading text-xl leading-snug text-ink">
+                    <ServiceNameLink slug={slug} service={service} />
+                  </h3>
+                  {description ? <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{description}</p> : null}
+                  <div className="mt-auto flex items-center justify-between gap-4 pt-5">
+                    <p className="text-sm text-ink-muted">
+                      <span className="mood-figure">{copy("service.durationMin", { durationMin: service.durationMin })}</span>
+                      {" · "}
+                      <ServicePrice service={service} className="text-base" />
+                    </p>
+                    <ServiceBookLink slug={slug} service={service} className={BOOK_LINK_SMALL_CLASS} />
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       ) : layout.services === "table" ? (
         <ul className="border-t border-ink">
           {services.map((service) => (
@@ -182,6 +240,8 @@ export function ProductMedia({ product, className, eager = false }: { product: P
  * page; the whole card is the link target (`::after`), the name its accessible label.
  */
 export function ProductsSection({
+  tone,
+  toneStyle,
   slug,
   products,
   layout,
@@ -193,9 +253,9 @@ export function ProductsSection({
   layout: LandingMoodLayout;
   id?: string;
   title?: string;
-}) {
+} & SectionToneProps) {
   return (
-    <SectionShell id={id} title={title} note={copy("landing.products.note")} layout={layout}>
+    <SectionShell id={id} title={title} note={copy("landing.products.note")} layout={layout} tone={tone} toneStyle={toneStyle}>
       <ul className="grid grid-cols-2 gap-x-5 gap-y-8 lg:grid-cols-4">
         {products.map((product) => (
           <li key={product.id} className="group relative flex flex-col">
@@ -215,6 +275,8 @@ export function ProductsSection({
 }
 
 export function AboutSection({
+  tone,
+  toneStyle,
   about,
   layout,
   title = copy("landing.about.title"),
@@ -222,9 +284,9 @@ export function AboutSection({
   about: NonNullable<LandingConfig["about"]>;
   layout: LandingMoodLayout;
   title?: string;
-}) {
+} & SectionToneProps) {
   return (
-    <SectionShell id="about" title={title} layout={layout}>
+    <SectionShell id="about" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
       {about.imageUrl ? (
         <div className={layout.about}>
           <div className={cn("overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))]", layout.aboutImage, layout.imageRadius)}>
@@ -233,7 +295,7 @@ export function AboutSection({
           <p className={cn("whitespace-pre-line text-ink", layout.aboutText)}>{about.text}</p>
         </div>
       ) : (
-        <p className={cn("max-w-[62ch] whitespace-pre-line text-ink", layout.aboutText, layout.hero === "masthead" && "mx-auto text-center")}>
+        <p className={cn("max-w-[62ch] whitespace-pre-line text-ink", layout.aboutText, layout.align === "center" && "mx-auto text-center")}>
           {about.text}
         </p>
       )}
@@ -242,6 +304,8 @@ export function AboutSection({
 }
 
 export function HighlightsSection({
+  tone,
+  toneStyle,
   highlights,
   layout,
   title = copy("landing.highlights.title"),
@@ -249,9 +313,9 @@ export function HighlightsSection({
   highlights: LandingConfig["highlights"];
   layout: LandingMoodLayout;
   title?: string;
-}) {
+} & SectionToneProps) {
   return (
-    <SectionShell id="highlights" title={title} layout={layout}>
+    <SectionShell id="highlights" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
       <ul className={layout.highlights}>
         {highlights.map((item, index) => (
           <li key={index} className={layout.highlightItem}>
@@ -269,6 +333,8 @@ export function TeamSection({
   resources,
   profiles,
   layout,
+  tone,
+  toneStyle,
   id = "team",
   title = copy("landing.team.title"),
 }: {
@@ -279,9 +345,12 @@ export function TeamSection({
   resources: Pick<PublicResourceDto, "id" | "name">[];
   profiles: Map<string, LandingConfig["teamProfiles"][number]>;
   layout: LandingMoodLayout;
-}) {
+} & SectionToneProps) {
   return (
-    <SectionShell id={id} title={title} layout={layout}>
+    <SectionShell id={id} title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
+      {layout.teamStyle === "row" ? (
+        <TeamRow slug={slug} resources={resources} profiles={profiles} centered={layout.align === "center"} />
+      ) : (
       <ul className={layout.team}>
         {resources.map((resource) => {
           const profile = profiles.get(resource.id);
@@ -314,7 +383,47 @@ export function TeamSection({
           );
         })}
       </ul>
+      )}
     </SectionShell>
+  );
+}
+
+/** Hito 24b: the team as a compact row (small portrait, name, role), for businesses that are not about faces. */
+function TeamRow({
+  slug,
+  resources,
+  profiles,
+  centered,
+}: {
+  slug: string;
+  resources: Pick<PublicResourceDto, "id" | "name">[];
+  profiles: Map<string, LandingConfig["teamProfiles"][number]>;
+  centered: boolean;
+}) {
+  return (
+    <ul className={cn("flex flex-wrap gap-x-10 gap-y-6", centered && "justify-center")}>
+      {resources.map((resource) => {
+        const profile = profiles.get(resource.id);
+        return (
+          <li key={resource.id} className="group relative flex min-w-0 items-center gap-3">
+            <div className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--brand-primary)_14%,var(--card))]">
+              <span aria-hidden="true" className="mood-heading text-base text-ink">
+                {initialsOf(resource.name)}
+              </span>
+              {profile?.photoUrl ? <LandingImage src={profile.photoUrl} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+            </div>
+            <div className="min-w-0 text-left">
+              <h3 className="text-base font-semibold text-ink">
+                <Link href={teamMemberHref(slug, resource.id)} className={cn("after:absolute after:inset-0 group-hover:underline underline-offset-4", FOCUS_OUTLINE)}>
+                  {resource.name}
+                </Link>
+              </h3>
+              {profile?.role ? <p className="text-sm text-ink-muted">{profile.role}</p> : null}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -329,6 +438,8 @@ export function initialsOf(name: string): string {
 }
 
 export function GallerySection({
+  tone,
+  toneStyle,
   gallery,
   layout,
   title = copy("landing.gallery.title"),
@@ -336,11 +447,11 @@ export function GallerySection({
   gallery: LandingConfig["gallery"];
   layout: LandingMoodLayout;
   title?: string;
-}) {
+} & SectionToneProps) {
   // 3+ photos: a mosaic with the first one twice as big; 1-2 photos: plain columns.
   const mosaic = gallery.length >= 3;
   return (
-    <SectionShell id="gallery" title={title} layout={layout}>
+    <SectionShell id="gallery" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
       <ul
         className={cn(
           "grid gap-2.5",
@@ -365,6 +476,8 @@ export function GallerySection({
 }
 
 export function TestimonialsSection({
+  tone,
+  toneStyle,
   testimonials,
   layout,
   title = copy("landing.testimonials.title"),
@@ -372,11 +485,11 @@ export function TestimonialsSection({
   testimonials: LandingConfig["testimonials"];
   layout: LandingMoodLayout;
   title?: string;
-}) {
+} & SectionToneProps) {
   if (layout.testimonials === "pull") {
     const [first, ...rest] = testimonials;
     return (
-      <SectionShell id="testimonials" title={title} layout={layout}>
+      <SectionShell id="testimonials" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
         {first ? (
           <figure className="mx-auto max-w-3xl text-center">
             <blockquote className="mood-heading text-3xl leading-snug text-ink lg:text-4xl">“{first.quote}”</blockquote>
@@ -399,7 +512,7 @@ export function TestimonialsSection({
     );
   }
   return (
-    <SectionShell id="testimonials" title={title} layout={layout}>
+    <SectionShell id="testimonials" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
       <ul className="grid gap-4 md:grid-cols-3">
         {testimonials.map((item, index) => (
           <li key={index}>
@@ -429,6 +542,8 @@ const WEEKDAY_COPY: Record<Weekday, PortalCopyKey> = {
 };
 
 export function HoursSection({
+  tone,
+  toneStyle,
   businessHours,
   today,
   layout,
@@ -438,11 +553,11 @@ export function HoursSection({
   today: Weekday | null;
   layout: LandingMoodLayout;
   title?: string;
-}) {
+} & SectionToneProps) {
   const rows = getWeeklyHours(businessHours);
   return (
-    <SectionShell id="hours" title={title} layout={layout}>
-      <dl className={cn("w-full max-w-md", layout.hero === "masthead" && "mx-auto")}>
+    <SectionShell id="hours" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
+      <dl className={cn("w-full max-w-md", layout.align === "center" && "mx-auto")}>
         {rows.map((row) => {
           const isToday = row.weekday === today;
           return (
@@ -470,6 +585,8 @@ export const SOCIAL_COPY: Record<LandingConfig["contact"]["social"][number]["net
 };
 
 export function ContactSection({
+  tone,
+  toneStyle,
   contact,
   layout,
   title = copy("landing.contact.title"),
@@ -477,10 +594,10 @@ export function ContactSection({
   contact: LandingConfig["contact"];
   layout: LandingMoodLayout;
   title?: string;
-}) {
-  const centered = layout.hero === "masthead";
+} & SectionToneProps) {
+  const centered = layout.align === "center";
   return (
-    <SectionShell id="contact" title={title} layout={layout}>
+    <SectionShell id="contact" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
       <dl className={cn("grid gap-6 text-base text-ink sm:auto-cols-fr sm:grid-flow-col", centered && "text-center")}>
         {contact.address || contact.mapsUrl ? (
           <div>
@@ -542,6 +659,8 @@ export function ContactSection({
 }
 
 export function FaqSection({
+  tone,
+  toneStyle,
   faq,
   layout,
   title = copy("landing.faq.title"),
@@ -549,10 +668,10 @@ export function FaqSection({
   faq: LandingConfig["faq"];
   layout: LandingMoodLayout;
   title?: string;
-}) {
+} & SectionToneProps) {
   return (
-    <SectionShell id="faq" title={title} layout={layout}>
-      <div className={cn(layout.hero === "masthead" && "mx-auto max-w-3xl", layout.hero === "split" && "border-t border-border")}>
+    <SectionShell id="faq" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
+      <div className={cn(layout.align === "center" ? "mx-auto max-w-3xl" : "border-t border-border")}>
         {faq.map((item, index) => (
           <details key={index} className={cn("group", layout.faqItem)} open={index === 0}>
             <summary className={cn("flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-ink [&::-webkit-details-marker]:hidden", FOCUS_OUTLINE)}>

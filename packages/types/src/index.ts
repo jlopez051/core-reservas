@@ -135,6 +135,37 @@ export interface LandingConfig {
   testimonials: Array<{ quote: string; author: string }>;
   /** Hito 24a: the business's own words for the page's fixed texts. Empty = the default wording. */
   wording: LandingWording;
+  /** Hito 24b: the business's own look within closed, tested choices. `"mood"` = what its Mood does. */
+  design: LandingDesign;
+}
+
+/** Hito 24b: curated title + text font pairs, independent of the Mood. `"mood"` = the Mood's own fonts. */
+export const LANDING_FONT_PAIRS = ["mood", "clasica", "calida", "moderna", "solida", "contraste"] as const;
+export type LandingFontPair = (typeof LANDING_FONT_PAIRS)[number];
+
+/** Hito 24b: composition of the first screen. `"mood"` = the Mood's own (split or masthead). */
+export const LANDING_HERO_VARIANTS = ["mood", "split", "masthead", "cover", "collage"] as const;
+export type LandingHeroVariant = (typeof LANDING_HERO_VARIANTS)[number];
+
+/** Hito 24b: how the services list is drawn. */
+export const LANDING_SERVICES_LAYOUTS = ["mood", "table", "menu", "cards"] as const;
+export type LandingServicesLayout = (typeof LANDING_SERVICES_LAYOUTS)[number];
+
+/** Hito 24b: how the team is drawn. */
+export const LANDING_TEAM_LAYOUTS = ["mood", "portraits", "row"] as const;
+export type LandingTeamLayout = (typeof LANDING_TEAM_LAYOUTS)[number];
+
+/** Hito 24b: background of a section: the page's, tinted with the brand colour, or a dark band of it. */
+export const LANDING_SECTION_TONES = ["plain", "tint", "inverse"] as const;
+export type LandingSectionTone = (typeof LANDING_SECTION_TONES)[number];
+
+export interface LandingDesign {
+  fontPair: LandingFontPair;
+  hero: LandingHeroVariant;
+  servicesLayout: LandingServicesLayout;
+  teamLayout: LandingTeamLayout;
+  /** At most one entry per section id; a section without one is `"plain"`. */
+  sectionTones: Array<{ id: LandingSectionId; tone: LandingSectionTone }>;
 }
 
 /**

@@ -1,4 +1,6 @@
 import {
+  type LandingDesign,
+  type LandingSectionTone,
   LANDING_REQUIRED_SECTION_IDS,
   LANDING_SECTION_IDS,
   type LandingConfig,
@@ -71,6 +73,8 @@ export interface LandingDraft {
   bookLabel: string;
   /** Hito 24a: own heading per section, `""` (or absent) = the default. */
   sectionTitles: Partial<Record<LandingSectionId, string>>;
+  /** Hito 24b: design choices; tones by section id (absent = `"plain"`). */
+  design: Omit<LandingDesign, "sectionTones"> & { sectionTones: Partial<Record<LandingSectionId, LandingSectionTone>> };
 }
 
 export function toDraft(config: LandingConfig): LandingDraft {
@@ -98,6 +102,13 @@ export function toDraft(config: LandingConfig): LandingDraft {
     testimonials: config.testimonials.map((item) => ({ ...item })),
     bookLabel: config.wording.bookLabel ?? "",
     sectionTitles: Object.fromEntries(config.wording.sectionTitles.map((item) => [item.id, item.title])),
+    design: {
+      fontPair: config.design.fontPair,
+      hero: config.design.hero,
+      servicesLayout: config.design.servicesLayout,
+      teamLayout: config.design.teamLayout,
+      sectionTones: Object.fromEntries(config.design.sectionTones.map((item) => [item.id, item.tone])),
+    },
   };
 }
 
@@ -151,6 +162,17 @@ export function fromDraft(draft: LandingDraft): LandingConfig {
       sectionTitles: draft.sections.flatMap((section) => {
         const title = draft.sectionTitles[section.id]?.trim() ?? "";
         return title ? [{ id: section.id, title }] : [];
+      }),
+    },
+    design: {
+      fontPair: draft.design.fontPair,
+      hero: draft.design.hero,
+      servicesLayout: draft.design.servicesLayout,
+      teamLayout: draft.design.teamLayout,
+      // In the page's section order; "plain" is the default, so it is not stored.
+      sectionTones: draft.sections.flatMap((section) => {
+        const tone = draft.design.sectionTones[section.id] ?? "plain";
+        return tone === "plain" ? [] : [{ id: section.id, tone }];
       }),
     },
   };

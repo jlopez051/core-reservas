@@ -38,6 +38,7 @@ function landingWithContact(address: string | null, email: string | null): Landi
     teamProfiles: [],
     testimonials: [],
     wording: { bookLabel: null, sectionTitles: [] },
+    design: { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] },
   };
 }
 

@@ -17,6 +17,7 @@ const base: LandingConfig = {
   teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg", bio: null }],
   testimonials: [{ quote: "Muy bien", author: "Ana" }],
   wording: { bookLabel: "Pedir cita", sectionTitles: [{ id: "services", title: "Tratamientos" }] },
+  design: { fontPair: "clasica", hero: "cover", servicesLayout: "cards", teamLayout: "row", sectionTones: [{ id: "about", tone: "inverse" }] },
 };
 
 test("toDraft/fromDraft round-trips a valid config", () => {
@@ -117,4 +118,13 @@ test("describeLandingSaveError names the wording and WhatsApp fields (Hito 24a)"
   assert.match(message, /WhatsApp/);
   assert.match(message, /Texto del botón principal/);
   assert.match(message, /Título de la sección 2/);
+});
+
+test("fromDraft stores section tones in page order and drops the default plain tone (Hito 24b)", () => {
+  const draft = toDraft(base);
+  draft.design.sectionTones = { faq: "tint", services: "inverse", team: "plain" };
+  assert.deepEqual(fromDraft(draft).design.sectionTones, [
+    { id: "services", tone: "inverse" },
+    { id: "faq", tone: "tint" },
+  ]);
 });

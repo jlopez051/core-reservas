@@ -1,3 +1,4 @@
+import type { LandingDesign } from "@core-reservas/types";
 import type { Mood } from "@/lib/mood";
 
 /**
@@ -12,8 +13,14 @@ import type { Mood } from "@/lib/mood";
  * Mood tokens; shapes from `--radius`/`--radius-corner-accent`.
  */
 export interface LandingMoodLayout {
-  hero: "split" | "masthead";
-  services: "table" | "menu";
+  /** Hito 24b: `cover` (photo full-bleed, text over it) and `collage` (text beside three photos) join the
+   * Moods' own two; a business may pick any of them (`resolveLandingLayout`). */
+  hero: "split" | "masthead" | "cover" | "collage";
+  /** Hito 24b: alignment of headings and short blocks, the Mood's own (independent of the hero chosen). */
+  align: "start" | "center";
+  services: "table" | "menu" | "cards";
+  /** Hito 24b: team as portrait cards (each Mood's own grid) or as a compact row of names. */
+  teamStyle: "portraits" | "row";
   testimonials: "cards" | "pull";
   /** Vertical rhythm of every middle section. */
   section: string;
@@ -50,7 +57,9 @@ export interface LandingMoodLayout {
 export const LANDING_MOOD_LAYOUTS: Record<Mood, LandingMoodLayout> = {
   contemporaneo: {
     hero: "split",
+    align: "start",
     services: "table",
+    teamStyle: "portraits",
     testimonials: "cards",
     section: "py-12 lg:py-16",
     inner: "",
@@ -79,7 +88,9 @@ export const LANDING_MOOD_LAYOUTS: Record<Mood, LandingMoodLayout> = {
   },
   editorial: {
     hero: "masthead",
+    align: "center",
     services: "menu",
+    teamStyle: "portraits",
     testimonials: "pull",
     section: "py-14 lg:py-24",
     inner: "mx-auto max-w-4xl",
@@ -109,3 +120,18 @@ export const LANDING_MOOD_LAYOUTS: Record<Mood, LandingMoodLayout> = {
 
 /** Width of the landing (wider than the funnel's `PAGE_CONTAINER`: the landing is a page, not a form). */
 export const LANDING_CONTAINER = "mx-auto w-full max-w-[1120px] px-4 sm:px-6";
+
+/**
+ * The Mood's composition with the business's own design choices on top (Hito 24b). Each `"mood"` keeps what
+ * the Mood does; colours, spacing and type scale always stay the Mood's, so every combination is one we test.
+ */
+export function resolveLandingLayout(mood: Mood, design: Pick<LandingDesign, "hero" | "servicesLayout" | "teamLayout">): LandingMoodLayout {
+  const base = LANDING_MOOD_LAYOUTS[mood];
+  return {
+    ...base,
+    hero: design.hero === "mood" ? base.hero : design.hero,
+    services: design.servicesLayout === "mood" ? base.services : design.servicesLayout,
+    teamStyle: design.teamLayout === "mood" ? base.teamStyle : design.teamLayout,
+  };
+}
+

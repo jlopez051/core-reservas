@@ -17,7 +17,7 @@ import type { Mood } from "@/lib/mood";
 
 import type { LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 
-export type { LandingConfig, LandingSectionId, TenantLegalInfo } from "@core-reservas/types";
+export type { LandingConfig, LandingDesign, LandingSectionId, LandingSectionTone, TenantLegalInfo } from "@core-reservas/types";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
