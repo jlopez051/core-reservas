@@ -90,7 +90,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             {mood === "editorial" ? (
               <div data-mood={mood} style={brandStyle} className={`${moodFontClassName(mood)} flex h-svh w-full flex-col`}>
                 <DashboardTopNav tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
-                <main className="flex-1 overflow-y-auto">
+                {/* `relative`: the scroll container must be the containing block of absolutely positioned
+                    descendants (`.sr-only` labels, popover anchors). Without it they are placed against the page,
+                    and the page itself grows a second scroll with blank space below the shell. */}
+                <main className="relative flex-1 overflow-y-auto">
                   <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8 sm:py-8">{children}</div>
                 </main>
               </div>
@@ -101,7 +104,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                   <DashboardTopNav tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
                 </div>
                 <DashboardSidebar tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
-                <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
+                <main className="relative min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
               </div>
             )}
           </DashboardMoodProvider>
