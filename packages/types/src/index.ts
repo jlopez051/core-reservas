@@ -174,6 +174,8 @@ export type LandingHeroSecondaryAction = (typeof LANDING_HERO_SECONDARY_ACTIONS)
 export interface LandingHeroActions {
   primary: LandingHeroPrimaryAction;
   secondary: LandingHeroSecondaryAction;
+  /** Hito 25b (F6): show "Próxima hora para reservar: ..." under the buttons, computed in the visitor's browser. */
+  showNextSlot: boolean;
 }
 
 /** Hito 24c: one-line notice above the navigation ("Cerrado del 10 al 20 de agosto"). */
@@ -227,6 +229,19 @@ export interface TenantLegalInfo {
   address: string | null;
   /** Where customers send data-protection requests. */
   contactEmail: string | null;
+}
+
+/**
+ * One period the whole business is closed (Hito 25a, F7): holidays, a refurbishment, a local festivity.
+ * Stored in `Tenant.configJson.closures`. Dates are `YYYY-MM-DD` on the business's own calendar, both
+ * inclusive. The public portal offers no slot on those days and the API rejects public requests for them;
+ * the panel may still book (same split as the opening hours).
+ */
+export interface BusinessClosure {
+  startsOn: string;
+  endsOn: string;
+  /** Optional reason shown to customers ("Vacaciones de verano"). */
+  label: string | null;
 }
 
 /**

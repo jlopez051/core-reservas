@@ -113,7 +113,7 @@ export function createDefaultLandingConfig(): LandingConfig {
 
 /** Hito 24b: every design choice on "what the Mood does", i.e. the page as it looked before. */
 export function createDefaultHeroActions(): LandingConfig["heroActions"] {
-  return { primary: "book", secondary: "services" };
+  return { primary: "book", secondary: "services", showNextSlot: false };
 }
 
 /** Hito 24c: lowercase words joined by single hyphens (`horarios-de-verano`), as in the page's URL. */

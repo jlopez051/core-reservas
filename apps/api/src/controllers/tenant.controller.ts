@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
 import type { Tenant } from "@prisma/client";
-import type { ApiSuccessResponse, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import type { ApiSuccessResponse, BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 import { tenantService } from "../services/tenant.service";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 import type { LandingConfigInput } from "../schemas/landing.schema";
 import type { TenantLegalInput } from "../schemas/legal.schema";
+import type { TenantClosuresInput } from "../schemas/closures.schema";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -132,6 +133,25 @@ export async function updateTenantLegal(req: Request, res: Response<ApiSuccessRe
   const id = getOwnTenantIdParam(req);
   const legal = await tenantService.updateLegal(id, req.body as TenantLegalInput);
   res.status(200).json({ success: true, data: legal });
+}
+
+/**
+ * GET /api/tenants/:id/closures — Hito 25a (F7). `TENANT_ADMIN` only. The periods the business is closed.
+ */
+export async function getTenantClosures(req: Request, res: Response<ApiSuccessResponse<{ closures: BusinessClosure[] }>>): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const closures = await tenantService.getClosures(id);
+  res.status(200).json({ success: true, data: { closures } });
+}
+
+/**
+ * PATCH /api/tenants/:id/closures — Hito 25a (F7). `TENANT_ADMIN` only. Body is the WHOLE list
+ * (`{ closures }`), validated and sorted by `schemas/closures.schema.ts#tenantClosuresSchema`.
+ */
+export async function updateTenantClosures(req: Request, res: Response<ApiSuccessResponse<{ closures: BusinessClosure[] }>>): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const closures = await tenantService.updateClosures(id, (req.body as TenantClosuresInput).closures);
+  res.status(200).json({ success: true, data: { closures } });
 }
 
 /** DELETE /api/tenants/:id — soft-delete (sets isActive=false, row is kept). */

@@ -47,5 +47,5 @@ export default async function PublicTenantHomePage({ params }: PageProps<"/[slug
   }
 
   const [services, resources, products] = await Promise.all([getPublicServices(slug), getPublicResources(slug), getPublicProducts(slug)]);
-  return <LandingPage tenant={tenant} landing={tenant.landing} data={{ services, resources, products }} />;
+  return <LandingPage tenant={tenant} landing={tenant.landing} data={{ services, resources, products, bookableResources: resources }} />;
 }

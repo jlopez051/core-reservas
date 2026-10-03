@@ -1,5 +1,6 @@
 "use client";
 
+import { isClosureDay } from "@/lib/closures";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ContactFormValues } from "@/components/public/step3-contact";
 import { apiGet, apiPost, isApiRequestError } from "@/lib/api-client";
@@ -165,7 +166,8 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
   // page notice that the last hour passed.
   const today = useSyncExternalStore(
     subscribeToMinuteTick,
-    () => getTodayStatus(tenant.businessHours, tenant.timezone),
+    // Hito 25a: today inside one of the business's closures reads as closed.
+    () => (isClosureDay(tenant.closures, tenant.timezone, new Date(), 0) ? "closed" : getTodayStatus(tenant.businessHours, tenant.timezone)),
     () => "open" as const,
   );
   const step1View = getStep1View({ loading: servicesLoading, failed: servicesFailed, services });

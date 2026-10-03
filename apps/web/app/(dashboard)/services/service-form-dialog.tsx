@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageUploadButton } from "@/components/dashboard/image-upload-button";
 import { useEffect } from "react";
 import { z } from "zod";
 import {
@@ -74,6 +75,7 @@ export function ServiceFormDialog({
     handleValidatedSubmit,
     reset,
     setError,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useZodForm(serviceFormSchema, { defaultValues: { name: "", durationMin: 30, price: 0, description: "", imageUrl: "" } });
@@ -185,9 +187,10 @@ export function ServiceFormDialog({
 
           <div className="space-y-1">
             <label htmlFor="service-image" className="text-sm font-medium text-ink">
-              Foto (enlace https, opcional)
+              Foto (opcional)
             </label>
             <input id="service-image" type="url" inputMode="url" placeholder="https://…" className={inputClassName} {...register("imageUrl")} />
+            <ImageUploadButton describedFor="Foto del servicio" onUploaded={(url) => setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })} />
             {errors.imageUrl && (
               <p role="alert" className="text-xs text-status-cancelled">
                 {errors.imageUrl.message}

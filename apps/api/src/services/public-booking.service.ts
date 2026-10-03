@@ -22,6 +22,8 @@ import { resolveBookingContactName } from "../validation/booking-contact-name.ru
 import { notificationService } from "./notification.service";
 import { buildBookingManageToken } from "../utils/booking-link-url";
 import type { CreatePublicBookingInput } from "../schemas/public-booking.schema";
+import { readClosures } from "../schemas/closures.schema";
+import { isClosedAt } from "../validation/closure.rules";
 
 /** Max simultaneous `PENDING` bookings a single `(tenantId, phoneNumber)`
  * pair may hold — CTO memo, "Números exactos" table. */
@@ -86,6 +88,8 @@ function fakeSuccessResult(startTime: Date): PublicBookingResult {
  *    so a request that is going to be rejected never creates a `User` and
  *    never counts against the `PENDING`/24h caps (those are computed from
  *    `Booking` rows, and none is created). Rules: `validation/business-hours.rules.ts`.
+ *    Hito 25a: same `400` for a day inside one of the business's closures
+ *    (`Tenant.configJson.closures`, `validation/closure.rules.ts`).
  * 5. Find-or-create the `User` by `(tenantId, phoneNumber)` (reuses
  *    `userRepository`, the same unique index from Hito 4).
  * 6. `PENDING` cap (409 `PENDING_LIMIT_REACHED`), then 24h creation cap
@@ -159,6 +163,14 @@ export const publicBookingService = {
       console.warn(`[public-booking] outside business hours tenantId=${tenantId} reason=${hoursCheck.reason}`);
       throw new OutsideBusinessHoursError(
         "El horario elegido queda fuera del horario de apertura del negocio. Elige otro horario.",
+      );
+    }
+    // Hito 25a (F7): a day the business closed (holidays, ...). Same error and copy as the opening hours: for
+    // the customer both mean "the business does not take that time", and the portal no longer offers it.
+    if (isClosedAt(readClosures(tenant.configJson), tenant.timezone, input.startTime)) {
+      console.warn(`[public-booking] outside business hours tenantId=${tenantId} reason=CLOSURE`);
+      throw new OutsideBusinessHoursError(
+        "El negocio está cerrado el día elegido. Elige otra fecha.",
       );
     }
 

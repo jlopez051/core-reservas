@@ -19,6 +19,7 @@ function tenant(overrides: Partial<PublicTenantDto> = {}): PublicTenantDto {
     landing: null,
     legal: emptyLegal,
     siteBackground: null,
+    closures: [],
     ...overrides,
   };
 }
@@ -40,7 +41,7 @@ function landingWithContact(address: string | null, email: string | null): Landi
     wording: { bookLabel: null, sectionTitles: [] },
     design: { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] },
     announcement: { text: null, endsOn: null },
-    heroActions: { primary: "book", secondary: "services" },
+    heroActions: { primary: "book", secondary: "services", showNextSlot: false },
     pages: [],
   };
 }

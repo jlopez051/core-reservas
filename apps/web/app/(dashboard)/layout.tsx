@@ -7,6 +7,7 @@ import { buildThemedRootStyle, parseTenantTheme } from "@/lib/tenant-theme";
 import { PendingBookingsProvider } from "@/lib/pending-bookings-context";
 import { SessionProvider } from "@/lib/session-context";
 import { TenantScheduleProvider } from "@/lib/tenant-schedule-context";
+import { parseClosures } from "@/lib/closures";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import { DashboardTopNav } from "@/components/dashboard/top-nav";
 import { DashboardMoodProvider } from "@/lib/dashboard-mood-context";
@@ -74,7 +75,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <PendingBookingsProvider>
         {/* Hito 9 (fix calendar range): the Calendario sizes its time grid from
             `Tenant.businessHours`, read off the same response as the branding. */}
-        <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
+        <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone, closures: parseClosures(tenant.configJson) } : null}>
           {/* Hito 20a: the Mood also picks the navigation and page frame - a grouped side bar
               (Contemporáneo) or a top bar over one reading column (Editorial). The brand `style` and `data-mood`
               stay on the same element. */}

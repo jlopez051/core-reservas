@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageUploadButton } from "@/components/dashboard/image-upload-button";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -16,6 +17,7 @@ import type { TenantBrandingDto } from "@/types/tenant";
 import { parseTenantTheme } from "@/lib/tenant-theme";
 import { BackgroundSection } from "./background-section";
 import { LegalSettingsSection } from "./legal-section";
+import { ClosuresSettingsSection } from "./closures-section";
 
 /**
  * `/settings` (Hito 7, Tanda 3, Fase 6 frontend — "Ajustes de Negocio").
@@ -267,7 +269,7 @@ export default function SettingsPage() {
           <div className="space-y-4 rounded-lg border border-border bg-card p-4">
             <div className="space-y-1">
               <label htmlFor="settings-logo" className="text-sm font-medium text-ink">
-                Logo (URL)
+                Logo
               </label>
               <input
                 id="settings-logo"
@@ -277,6 +279,12 @@ export default function SettingsPage() {
                 className={inputClassName}
                 {...register("logoUrl")}
               />
+              {isAdmin ? (
+                <ImageUploadButton
+                  describedFor="Logo"
+                  onUploaded={(url) => setValue("logoUrl", url, { shouldValidate: true, shouldDirty: true })}
+                />
+              ) : null}
               {errors.logoUrl && (
                 <p role="alert" className="text-xs text-status-cancelled">
                   {errors.logoUrl.message}
@@ -302,7 +310,7 @@ export default function SettingsPage() {
 
             <div className="space-y-1">
               <label htmlFor="settings-cover" className="text-sm font-medium text-ink">
-                Imagen de portada (URL)
+                Imagen de portada
               </label>
               <input
                 id="settings-cover"
@@ -312,6 +320,12 @@ export default function SettingsPage() {
                 className={inputClassName}
                 {...register("coverImageUrl")}
               />
+              {isAdmin ? (
+                <ImageUploadButton
+                  describedFor="Imagen de portada"
+                  onUploaded={(url) => setValue("coverImageUrl", url, { shouldValidate: true, shouldDirty: true })}
+                />
+              ) : null}
               {errors.coverImageUrl && (
                 <p role="alert" className="text-xs text-status-cancelled">
                   {errors.coverImageUrl.message}
@@ -421,6 +435,7 @@ export default function SettingsPage() {
         </form>
       )}
 
+      {isAdmin && !isLoading && !loadError ? <ClosuresSettingsSection tenantId={tenantId} /> : null}
       {isAdmin && !isLoading && !loadError ? <LegalSettingsSection tenantId={tenantId} slug={tenant?.slug ?? null} /> : null}
     </div>
   );

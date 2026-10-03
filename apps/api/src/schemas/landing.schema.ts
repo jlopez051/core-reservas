@@ -184,7 +184,12 @@ const landingObjectSchema = z
       .strict()
       .default({ text: null, endsOn: null }),
     heroActions: z
-      .object({ primary: z.enum(LANDING_HERO_PRIMARY_ACTIONS), secondary: z.enum(LANDING_HERO_SECONDARY_ACTIONS) })
+      .object({
+        primary: z.enum(LANDING_HERO_PRIMARY_ACTIONS),
+        secondary: z.enum(LANDING_HERO_SECONDARY_ACTIONS),
+        // Hito 25b: off unless the business turns it on (landings saved before it keep their hero as it was).
+        showNextSlot: z.boolean().default(false),
+      })
       .strict()
       .default(createDefaultHeroActions),
     pages: z

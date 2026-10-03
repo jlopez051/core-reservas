@@ -35,27 +35,27 @@ test("activeAnnouncement shows the notice through its last day, in the business'
 });
 
 test("resolveHeroActions builds both buttons and falls back when a number is missing", () => {
-  const both = resolveHeroActions("lumbre", { contact, wording, heroActions: { primary: "whatsapp", secondary: "book" } }, "Lumbre", "seccion-services");
+  const both = resolveHeroActions("lumbre", { contact, wording, heroActions: { primary: "whatsapp", secondary: "book", showNextSlot: false } }, "Lumbre", "seccion-services");
   assert.equal(both.primary.href, "https://wa.me/34600123456");
   assert.equal(both.primary.external, true);
   assert.equal(both.secondary?.href, "/lumbre/reservar");
   assert.equal(both.secondary?.label, "Pedir cita");
 
-  const call = resolveHeroActions("lumbre", { contact, wording, heroActions: { primary: "book", secondary: "call" } }, "Lumbre", "x");
+  const call = resolveHeroActions("lumbre", { contact, wording, heroActions: { primary: "book", secondary: "call", showNextSlot: false } }, "Lumbre", "x");
   assert.equal(call.secondary?.href, "tel:+34960000000");
 
   const noNumbers = { ...contact, phone: null, whatsapp: null };
-  const fallback = resolveHeroActions("lumbre", { contact: noNumbers, wording, heroActions: { primary: "whatsapp", secondary: "call" } }, "L", "x");
+  const fallback = resolveHeroActions("lumbre", { contact: noNumbers, wording, heroActions: { primary: "whatsapp", secondary: "call", showNextSlot: false } }, "L", "x");
   assert.equal(fallback.primary.kind, "book");
   assert.equal(fallback.secondary, null);
 
-  const repeated = resolveHeroActions("lumbre", { contact: noNumbers, wording, heroActions: { primary: "whatsapp", secondary: "book" } }, "L", "x");
+  const repeated = resolveHeroActions("lumbre", { contact: noNumbers, wording, heroActions: { primary: "whatsapp", secondary: "book", showNextSlot: false } }, "L", "x");
   assert.equal(repeated.primary.kind, "book");
   assert.equal(repeated.secondary, null);
 
-  const services = resolveHeroActions("lumbre", { contact, wording, heroActions: { primary: "book", secondary: "services" } }, "L", "seccion-services");
+  const services = resolveHeroActions("lumbre", { contact, wording, heroActions: { primary: "book", secondary: "services", showNextSlot: false } }, "L", "seccion-services");
   assert.equal(services.secondary?.href, "#seccion-services");
-  assert.equal(resolveHeroActions("l", { contact, wording, heroActions: { primary: "book", secondary: "none" } }, "L", "x").secondary, null);
+  assert.equal(resolveHeroActions("l", { contact, wording, heroActions: { primary: "book", secondary: "none", showNextSlot: false } }, "L", "x").secondary, null);
 });
 
 test("parsePageBody splits paragraphs, subheadings and lists without reading markup", () => {

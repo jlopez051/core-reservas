@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { apiPost, isApiRequestError } from "@/lib/api-client";
 import { assessBusinessHours, describeOutsideHours, type BusinessHoursAssessment } from "@/lib/business-hours-check";
+import { closureAtInstant } from "@/lib/closures";
+import type { BusinessClosure } from "@core-reservas/types";
 import { useTenantSchedule } from "@/lib/tenant-schedule-context";
 import type { BookingDto } from "@/types/booking";
 import type { ResourceDto } from "@/types/resource";
@@ -68,7 +70,18 @@ type BookingFormValues = z.infer<typeof bookingFormSchema>;
  * the tenant's opening hours (Hito 9 fix, `09h`). */
 interface PendingOutsideHoursCreate {
   values: BookingFormValues;
-  assessment: Extract<BusinessHoursAssessment, { status: "outside" }>;
+  /** Hito 25a: the day is inside one of the business's closures (checked first; the hours are not described then). */
+  closure: BusinessClosure | null;
+  assessment: Extract<BusinessHoursAssessment, { status: "outside" }> | null;
+}
+
+const CLOSURE_DATE = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** "del 24 de diciembre al 26 de diciembre, Vacaciones" / "el 24 de diciembre". */
+function describeClosure(closure: BusinessClosure): string {
+  const format = (date: string) => CLOSURE_DATE.format(new Date(`${date}T00:00:00Z`));
+  const dates = closure.startsOn === closure.endsOn ? `el ${format(closure.startsOn)}` : `del ${format(closure.startsOn)} al ${format(closure.endsOn)}`;
+  return closure.label ? `${dates}, ${closure.label}` : dates;
 }
 
 /** `yyyy-MM-ddTHH:mm` — the exact string shape `<input type="datetime-local">`
@@ -161,6 +174,11 @@ export function BookingFormDialog({
   /** Validated submit: warns first when the interval is outside opening hours. */
   async function onValid(values: BookingFormValues) {
     if (schedule) {
+      const closure = closureAtInstant(schedule.closures, schedule.timezone, new Date(values.startTime));
+      if (closure) {
+        setPendingOutsideHours({ values, closure, assessment: null });
+        return;
+      }
       const assessment = assessBusinessHours(
         schedule.businessHours,
         schedule.timezone,
@@ -168,7 +186,7 @@ export function BookingFormDialog({
         new Date(values.endTime),
       );
       if (assessment.status === "outside") {
-        setPendingOutsideHours({ values, assessment });
+        setPendingOutsideHours({ values, closure: null, assessment });
         return;
       }
     }
@@ -363,10 +381,21 @@ export function BookingFormDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>Esta reserva queda fuera del horario del negocio</DialogTitle>
+            <DialogTitle>
+              {pendingOutsideHours?.closure ? "Ese día el negocio está cerrado" : "Esta reserva queda fuera del horario del negocio"}
+            </DialogTitle>
             <DialogDescription>
-              {pendingOutsideHours ? describeOutsideHours(pendingOutsideHours.assessment) : null} Las horas son las del
-              negocio{schedule ? ` (zona horaria ${schedule.timezone})` : ""}. Puedes crearla igualmente.
+              {pendingOutsideHours?.closure ? (
+                <>
+                  Está dentro de un cierre que tienes en Ajustes ({describeClosure(pendingOutsideHours.closure)}). Tu página de
+                  reservas no ofrece ese día. Puedes crearla igualmente.
+                </>
+              ) : (
+                <>
+                  {pendingOutsideHours?.assessment ? describeOutsideHours(pendingOutsideHours.assessment) : null} Las horas son las
+                  del negocio{schedule ? ` (zona horaria ${schedule.timezone})` : ""}. Puedes crearla igualmente.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

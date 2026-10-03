@@ -2,12 +2,14 @@ import { Router } from "express";
 import {
   createTenant,
   getTenantById,
+  getTenantClosures,
   getTenantLanding,
   getTenantLegal,
   listTenants,
   softDeleteTenant,
   updateTenant,
   updateTenantBranding,
+  updateTenantClosures,
   updateTenantLanding,
   updateTenantLegal,
 } from "../controllers/tenant.controller";
@@ -18,6 +20,7 @@ import { validateBody } from "../middleware/validate";
 import { createTenantSchema, updateTenantBrandingSchema, updateTenantSchema } from "../schemas/tenant.schema";
 import { landingConfigSchema } from "../schemas/landing.schema";
 import { tenantLegalSchema } from "../schemas/legal.schema";
+import { tenantClosuresSchema } from "../schemas/closures.schema";
 
 /**
  * `/api/tenants` — Tenant CRUD (Hito 2), auth added in Hito 5 (see root
@@ -79,5 +82,15 @@ tenantRouter.patch(
   authorize("TENANT_ADMIN"),
   validateBody(tenantLegalSchema),
   updateTenantLegal,
+);
+// Hito 25a (F7) — the periods the business is closed. Same access rule as the landing editor; the public side
+// is `closures` in the public tenant DTO (upcoming only).
+tenantRouter.get("/api/tenants/:id/closures", authenticate, authorize("TENANT_ADMIN"), getTenantClosures);
+tenantRouter.patch(
+  "/api/tenants/:id/closures",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(tenantClosuresSchema),
+  updateTenantClosures,
 );
 tenantRouter.delete("/api/tenants/:id", platformAuth, softDeleteTenant);

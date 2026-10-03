@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
-import type { ApiSuccessResponse, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import type { ApiSuccessResponse, BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import { readClosures } from "../schemas/closures.schema";
+import { localDateIn, upcomingClosures } from "../validation/closure.rules";
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 import { readLandingConfig } from "../schemas/landing.schema";
 import { readLegalInfo } from "../schemas/legal.schema";
@@ -49,6 +51,11 @@ export interface PublicTenantDto {
   legal: TenantLegalInfo;
   /** Hito 21f: background colour of the public pages (`configJson.theme.siteBackground`); `null` = the Mood's. */
   siteBackground: string | null;
+  /**
+   * Hito 25a (F7): the periods the business is closed, ongoing or ahead only (past ones are history, not
+   * information a customer needs). The portal offers no slot on them and the landing announces the next one.
+   */
+  closures: BusinessClosure[];
 }
 
 /**
@@ -76,6 +83,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     landing: readPublishedLanding(tenant.configJson),
     legal: readLegalInfo(tenant.configJson),
     siteBackground: resolveThemeFromConfigJson(tenant.configJson).siteBackground,
+    closures: publicClosures(tenant.configJson, tenant.timezone),
   };
 
   res.status(200).json({ success: true, data: dto });
@@ -85,4 +93,10 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
 function readPublishedLanding(configJson: unknown): LandingConfig | null {
   const landing = readLandingConfig(configJson);
   return landing.enabled ? landing : null;
+}
+
+/** Upcoming closures for the public DTO; with an unknown zone, read on UTC (at most a day early or late). */
+function publicClosures(configJson: unknown, timeZone: string): BusinessClosure[] {
+  const today = localDateIn(new Date(), timeZone) ?? new Date().toISOString().slice(0, 10);
+  return upcomingClosures(readClosures(configJson), today);
 }

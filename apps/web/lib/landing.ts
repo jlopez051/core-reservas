@@ -1,5 +1,6 @@
-import { WEEKDAYS, type LandingConfig, type LandingSectionId, type PublicBusinessHours, type PublicProductDto, type PublicResourceDto, type PublicServiceDto, type PublicTenantDto, type Weekday } from "@/types/public";
+import { WEEKDAYS, type LandingConfig, type LandingSectionId, type BusinessClosure, type PublicBusinessHours, type PublicProductDto, type PublicResourceDto, type PublicServiceDto, type PublicTenantDto, type Weekday } from "@/types/public";
 import { getZonedParts, isValidTimeZone } from "@/lib/zoned-time";
+import { addDays, closureOn } from "@/lib/closures";
 
 /**
  * Pure helpers for the per-tenant landing page (Hito 20d, `docs/hitos/20d_landing_negocio_spec.md`).
@@ -23,6 +24,8 @@ export interface LandingData {
   resources: Pick<PublicResourceDto, "id" | "name">[] | null;
   /** Hito 23b. `null` = the request failed (or the editor preview has none): the section is skipped. */
   products: PublicProductDto[] | null;
+  /** Hito 25b: the full public resources (hours, services), for the hero's next free slot. Absent in the editor preview. */
+  bookableResources?: PublicResourceDto[] | null;
 }
 
 /**
@@ -95,14 +98,20 @@ function toMinutes(time: string): number | null {
  * Live open/closed state for the hero ("Abierto ahora · cierra a las 19:00"), on the TENANT's clock.
  * - `open`: inside today's window; `closesAt` is today's closing time.
  * - `closed`: `opensAt` is the next opening within 7 days (`day` is `today`, `tomorrow` or a weekday), or
- *   `null` when the business has no hours at all.
+ *   `null` when the business has no hours at all (or is closed for the whole week, Hito 25a).
+ * Days inside one of `closures` (Hito 25a) are closed.
  * `null` for an unknown time zone: the hero then shows no status rather than a wrong one.
  */
 export type OpenStatus =
   | { state: "open"; closesAt: string }
   | { state: "closed"; opensAt: { day: "today" | "tomorrow" | Weekday; time: string } | null };
 
-export function getOpenStatus(businessHours: PublicBusinessHours, timeZone: string, now: Date = new Date()): OpenStatus | null {
+export function getOpenStatus(
+  businessHours: PublicBusinessHours,
+  timeZone: string,
+  now: Date = new Date(),
+  closures: readonly BusinessClosure[] = [],
+): OpenStatus | null {
   if (!isValidTimeZone(timeZone)) {
     return null;
   }
@@ -111,7 +120,10 @@ export function getOpenStatus(businessHours: PublicBusinessHours, timeZone: stri
   if (todayIndex < 0) {
     return null;
   }
-  const today = businessHours[WEEKDAYS[todayIndex]];
+  // Hito 25a: a day inside one of the business's closures counts as closed, whatever its weekly hours say.
+  const todayDate = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+  const closedOn = (offset: number) => closureOn(closures, addDays(todayDate, offset)) !== null;
+  const today = closedOn(0) ? null : businessHours[WEEKDAYS[todayIndex]];
   if (today) {
     const open = toMinutes(today.open);
     const close = toMinutes(today.close);
@@ -125,7 +137,7 @@ export function getOpenStatus(businessHours: PublicBusinessHours, timeZone: stri
   for (let offset = 1; offset <= 7; offset += 1) {
     const weekday = WEEKDAYS[(todayIndex + offset) % 7];
     const window = businessHours[weekday];
-    if (window) {
+    if (window && !closedOn(offset)) {
       return { state: "closed", opensAt: { day: offset === 1 ? "tomorrow" : weekday, time: window.open } };
     }
   }

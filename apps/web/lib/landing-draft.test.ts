@@ -19,7 +19,7 @@ const base: LandingConfig = {
   wording: { bookLabel: "Pedir cita", sectionTitles: [{ id: "services", title: "Tratamientos" }] },
   design: { fontPair: "clasica", hero: "cover", servicesLayout: "cards", teamLayout: "row", sectionTones: [{ id: "about", tone: "inverse" }] },
   announcement: { text: "Cerrado en agosto", endsOn: "2026-08-31" },
-  heroActions: { primary: "whatsapp", secondary: "book" },
+  heroActions: { primary: "whatsapp", secondary: "book", showNextSlot: false },
   pages: [{ slug: "bonos", title: "Bonos regalo", body: "Texto", inNav: true }],
 };
 

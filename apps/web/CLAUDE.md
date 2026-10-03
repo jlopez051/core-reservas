@@ -941,3 +941,36 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   **Regla:** la imagen generada nunca descarga una URL del negocio; solo usa el DTO público.
 - La galería es `gallery-grid.tsx` (cliente, `<dialog>` nativo). Un enlace nuevo en el menú cuenta para `navFrom`
   en `landing-chrome.tsx#LandingNav`.
+
+## Cierres del negocio (Hito 25a)
+
+- `lib/closures.ts` (puro, tests en `closures.test.ts`): `closureOn`, `isClosureDay`, `closureNotice` (texto automático
+  de la barra de aviso: cierre en curso o el próximo en `CLOSURE_NOTICE_DAYS` = 21 días; cierres contiguos se anuncian
+  juntos), `parseClosures` (panel, desde `configJson`) y `closureAtInstant`.
+- Portal: `getDayOptions` marca los días cerrados, `step2-schedule.tsx` muestra el estado vacío de día cerrado sin pedir
+  disponibilidad, y el paso 1 trata hoy como cerrado. Web: `AnnouncementBar` usa el aviso propio y, si no hay, el de
+  cierres; `getOpenStatus` y «Hoy» de la franja de datos saltan los días cerrados.
+- Ajustes: tarjeta «Cierres del negocio» (`settings/closures-section.tsx`, solo admin). `CLOSURE_LIMITS` se mantiene
+  a mano igual que en la API.
+- Panel: `TenantScheduleDto.closures` (del layout); `booking-form-dialog.tsx` avisa «Ese día el negocio está cerrado»
+  antes de crear, con «Crear de todas formas».
+
+## Próxima hora para reservar en la cabecera (Hito 25b, F6 versión A)
+
+- Opción del editor (Cabecera): `landing.heroActions.showNextSlot` (por defecto `false`; las webs guardadas antes no
+  cambian). Sin endpoint nuevo: el navegador del visitante usa `GET /api/public/tenants/:slug/availability`.
+- `lib/next-slot.ts` (puro, tests en `next-slot.test.ts`): planifica hasta `NEXT_SLOT_MAX_DAYS` = 4 días con horario
+  dentro de la ventana de reserva, con hasta `NEXT_SLOT_MAX_RESOURCES` = 3 recursos y el servicio más corto de cada uno;
+  días cerrados o sin hueco teórico no cuestan petición. `components/public/landing/next-slot-line.tsx` pregunta día a
+  día, para en el primer hueco, para si todas las peticiones de un día fallan (p. ej. `429`) y guarda el resultado 10
+  min en `sessionStorage`. Coste típico: 1 petición por recurso; máximo 12.
+- Texto «Próxima hora para reservar: ...» (no «libre»: el test de honestidad del copy solo admite «libre» en las dos
+  frases firmadas). La vista previa del editor muestra una línea de ejemplo.
+- Ojo: comparte el límite por IP del endpoint de disponibilidad (120/10 min) con el paso 2 del portal. Con `TRUST_PROXY`
+  sin definir en producción ese cupo es global; ver `apps/api/CLAUDE.md`.
+
+## Subir imágenes (Hito 25c)
+
+`components/dashboard/image-upload-button.tsx` («Subir imagen», comprueba tipo y 5 MB antes de subir) +
+`lib/api-client.ts#apiUploadImage`. Montado en Ajustes (logo, portada), editor de la web (`UrlField upload`: Sobre
+nosotros, equipo, galería) y fichas de servicio y producto. Rellena el campo; se guarda con el botón de siempre.

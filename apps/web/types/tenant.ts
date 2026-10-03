@@ -1,3 +1,5 @@
+import type { BusinessClosure } from "@core-reservas/types";
+
 /**
  * Hand-picked DTO matching the JSON shape `GET /api/tenants/:id` returns
  * (mirrors `prisma/schema.prisma#Tenant`). Deliberately NOT importing
@@ -75,4 +77,6 @@ export interface TenantScheduleDto {
   /** `Tenant.timezone` (IANA name): the clock `businessHours` is expressed in.
    * Hito 9 fix (`09h`): the create-booking dialog compares against it. */
   timezone: string;
+  /** Hito 25a (F7): the business's closures (`configJson.closures`); creating a booking on one asks first. */
+  closures: BusinessClosure[];
 }

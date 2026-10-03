@@ -152,3 +152,30 @@ export class CustomerCancelNotAllowedError extends DomainError {
   readonly statusCode = 409;
   readonly code = "CANCEL_NOT_ALLOWED";
 }
+
+/**
+ * Hito 25c (F8, gate 4.3 approved by Juan on 2026-10-03): image uploads are not configured on this server
+ * (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` unset). `503`: the request is fine, the server cannot take it.
+ */
+export class UploadsNotConfiguredError extends DomainError {
+  readonly statusCode = 503;
+  readonly code = "UPLOADS_NOT_CONFIGURED";
+}
+
+/** Hito 25c: the uploaded file is not a JPEG, PNG or WebP image (checked by its bytes, not its name or header). */
+export class InvalidImageError extends DomainError {
+  readonly statusCode = 400;
+  readonly code = "INVALID_IMAGE";
+}
+
+/** Hito 25c: the uploaded file is larger than `IMAGE_UPLOAD_MAX_BYTES`. */
+export class ImageTooLargeError extends DomainError {
+  readonly statusCode = 413;
+  readonly code = "IMAGE_TOO_LARGE";
+}
+
+/** Hito 25c: the storage provider refused or did not answer. `502`: the failure is upstream, retrying may work. */
+export class StorageUnavailableError extends DomainError {
+  readonly statusCode = 502;
+  readonly code = "STORAGE_UNAVAILABLE";
+}

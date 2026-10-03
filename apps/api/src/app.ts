@@ -18,6 +18,7 @@ import { publicBookingRouter } from "./routes/public-booking.routes";
 import { publicBookingLinkRouter } from "./routes/public-booking-link.routes";
 import { publicAvailabilityRouter } from "./routes/public-availability.routes";
 import { publicProductRouter } from "./routes/public-product.routes";
+import { uploadRouter } from "./routes/upload.routes";
 import { errorHandler } from "./middleware/error-handler";
 import { parseTrustProxy } from "./config/security-config";
 
@@ -112,6 +113,8 @@ export function createApp(): Express {
   app.use(bookingRouter);
   app.use(financeAnalyticsRouter);
   app.use(crmRouter);
+  // Hito 25c: image uploads from the panel (authenticated, raw image body parsed only on that route).
+  app.use(uploadRouter);
   app.use(publicTenantRouter);
   app.use(publicResourceRouter);
   app.use(publicServiceRouter);

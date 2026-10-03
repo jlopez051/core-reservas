@@ -94,3 +94,11 @@ export function apiPut<T>(path: string, payload: unknown): Promise<T> {
 export function apiDelete<T>(path: string): Promise<T> {
   return request<T>(path, { method: "DELETE" });
 }
+
+/**
+ * Hito 25c (F8): sends one image to `POST /api/uploads/images` as its raw bytes (its own `Content-Type`, not JSON)
+ * and returns the public URL the API stored it under. Same envelope and errors as every other call.
+ */
+export function apiUploadImage(file: Blob): Promise<{ url: string }> {
+  return request<{ url: string }>("/api/uploads/images", { method: "POST", headers: { "Content-Type": file.type }, body: file });
+}

@@ -792,3 +792,30 @@ Sin dependencias ni endpoints públicos.
 - Reglas puras en `validation/product-insights.rules.ts` (las anuladas nunca cuentan). Finanzas gana `products` (KPIs 28
   días, ingresos de reservas en las mismas ventanas, ranking 90 días, tendencia) y el CSV gana columnas `Tipo` y
   `Cantidad` con las ventas de productos. La previsión del mes sigue siendo solo de reservas.
+
+## Cierres del negocio (Hito 25a, F7 de la Fase 2 de la web)
+
+Sin migración, dependencias ni endpoints públicos. Detalle en `docs/hitos/25a_cierres_negocio.md`.
+
+- `Tenant.configJson.closures`: lista de `{ startsOn, endsOn, label }` (`YYYY-MM-DD` del calendario del negocio, ambos
+  incluidos). `schemas/closures.schema.ts` (`tenantClosuresSchema` `.strict()`, máx. 24, motivo ≤ 60, ≤ 120 días por
+  cierre, se guarda ordenada; `readClosures` devuelve `[]` si lo guardado es inválido). Reglas puras en
+  `validation/closure.rules.ts` (`CLOSURE_LIMITS`, `isClosedAt`, `upcomingClosures`, `localDateIn`), con tests.
+- `GET`/`PATCH /api/tenants/:id/closures` (autenticadas, `TENANT_ADMIN`, cuerpo `{ closures }` completo).
+- `POST /api/public/tenants/:slug/bookings` rechaza un día cerrado con el mismo `400 OUTSIDE_BUSINESS_HOURS` del horario
+  (log con `reason=CLOSURE`, sin PII), justo después del chequeo de horario. `POST /api/bookings` (panel) NO lo
+  bloquea: el diálogo del panel avisa antes de crear.
+- DTO público: `closures` solo con los cierres en curso o futuros.
+
+## Subida de imágenes (Hito 25c, gate 4.3 aprobado por Juan el 2026-10-03)
+
+`POST /api/uploads/images` (admin, autenticado, no público). Detalle en `docs/hitos/25c_subida_imagenes.md`.
+- Cadena: `authenticate` → `authorize("TENANT_ADMIN")` → `middleware/upload-rate-limit.ts` (por `tenantId`, 30/10 min y
+  200/24 h) → `middleware/raw-image-body.ts` (`express.raw`, 5 MB, solo los 3 tipos; errores → 413/400) →
+  `controllers/upload.controller.ts` → `services/image-upload.service.ts`.
+- Tipo por bytes (`validation/image-upload.rules.ts`), ruta `{tenantId}/{uuid}.{ext}`, cliente REST en
+  `infrastructure/storage/supabase-storage-client.ts` (único módulo que habla con Storage; la clave solo va en cabeceras).
+- `config/storage-config.ts#parseStorageConfig`: sin `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` → `503
+  UPLOADS_NOT_CONFIGURED`; a medias o URL no https en producción → no arranca. Bucket `SUPABASE_STORAGE_BUCKET` (`landing`).
+- Errores nuevos: `UploadsNotConfiguredError` 503, `InvalidImageError` 400, `ImageTooLargeError` 413,
+  `StorageUnavailableError` 502.

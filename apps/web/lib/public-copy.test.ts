@@ -26,6 +26,10 @@ const ALLOWED_VARS = new Set([
   "pageName", // Hito 23b, detail.meta.title (the service or the person the detail page is about)
   "index", // Hito 24c, gallery.open / gallery.counter (position of the photo, from 1)
   "total", // Hito 24c, gallery.open / gallery.counter (number of photos)
+  "start", // Hito 25a, closure.notice.* (first closed day, "24 de diciembre")
+  "end", // Hito 25a, closure.notice.* (last closed day)
+  "label", // Hito 25a, closure.notice.labelled (the reason the business wrote)
+  "notice", // Hito 25a, closure.notice.labelled (the dates sentence)
 ]);
 
 test("every placeholder is a known variable and copy() fills all of them", () => {

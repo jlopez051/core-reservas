@@ -12,7 +12,8 @@ import {
   type TenantTheme,
 } from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
-import type { LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import type { BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import { readClosures } from "../schemas/closures.schema";
 import { readLandingConfig } from "../schemas/landing.schema";
 import { readLegalInfo } from "../schemas/legal.schema";
 import { isValidLandingSections } from "../validation/landing.rules";
@@ -241,16 +242,46 @@ export const tenantService = {
     });
     return readLegalInfo(updated.configJson);
   },
+
+  /**
+   * Hito 25a (F7) — the periods the business is closed (`Tenant.configJson.closures`). Missing or invalid -> none.
+   */
+  async getClosures(id: string): Promise<BusinessClosure[]> {
+    const tenant = await tenantRepository.findById(id);
+    if (!tenant) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    return readClosures(tenant.configJson);
+  },
+
+  /**
+   * Hito 25a (F7) — replaces `Tenant.configJson.closures` with `closures` (validated and sorted by
+   * `tenantClosuresSchema` at the HTTP boundary). Other `configJson` keys survive.
+   */
+  async updateClosures(id: string, closures: BusinessClosure[]): Promise<BusinessClosure[]> {
+    const current = await tenantRepository.findById(id);
+    if (!current) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    const updated = await tenantRepository.update(id, {
+      configJson: mergeIntoConfigJson(
+        current.configJson,
+        "closures",
+        closures.map((closure) => ({ ...closure })),
+      ),
+    });
+    return readClosures(updated.configJson);
+  },
 };
 
 /** Narrows `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted) to
- * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d; `legal`, Hito 22a; `theme`, Hito 21f) can be
+ * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d; `legal`, Hito 22a; `theme`, Hito 21f; `closures`, Hito 25a) can be
  * spread into a COPY without clobbering any other key. A non-object `configJson` (should never happen — the column
  * defaults to `"{}"` — but Prisma's type doesn't guarantee it) is treated
  * as empty rather than thrown away silently in a confusing way. */
 function mergeIntoConfigJson(
   configJson: Prisma.JsonValue | null,
-  key: "mood" | "landing" | "legal" | "theme",
+  key: "mood" | "landing" | "legal" | "theme" | "closures",
   value: Prisma.InputJsonValue,
 ): Prisma.InputJsonValue {
   const currentObject =

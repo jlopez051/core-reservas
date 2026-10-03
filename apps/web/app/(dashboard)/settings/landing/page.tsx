@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageUploadButton } from "@/components/dashboard/image-upload-button";
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   LANDING_FONT_PAIRS,
@@ -213,6 +214,8 @@ export default function LandingEditorPage() {
             // The preview only needs the footer link, not the legal data itself.
             legal: { legalName: null, taxId: null, address: null, contactEmail: null },
             siteBackground: parseTenantTheme(tenant.configJson).siteBackground,
+            // Closures are edited in Ajustes; the preview shows the page without their automatic notice.
+            closures: [],
           }
         : null,
     [tenant],
@@ -494,6 +497,22 @@ export default function LandingEditorPage() {
                 />
               </div>
               {heroActionHint(draft) ? <p className="text-xs text-status-cancelled">{heroActionHint(draft)}</p> : null}
+              <label className="flex items-start gap-3 text-sm text-ink">
+                <input
+                  id="landing-hero-next-slot"
+                  type="checkbox"
+                  className="mt-0.5 size-4"
+                  checked={draft.heroActions.showNextSlot}
+                  onChange={(event) => update({ heroActions: { ...draft.heroActions, showNextSlot: event.target.checked } })}
+                />
+                <span>
+                  Mostrar la próxima hora para reservar debajo de los botones
+                  <span className="block text-xs text-ink-muted">
+                    Por ejemplo «Próxima hora para reservar: mañana a las 10:00». Mira los próximos 4 días con horario; si no hay ninguna, no
+                    se muestra.
+                  </span>
+                </span>
+              </label>
             </Card>
 
             <Card title="Aviso">
@@ -559,8 +578,9 @@ export default function LandingEditorPage() {
                 onChange={(aboutText) => update({ aboutText })}
               />
               <UrlField
+                upload
                 id="landing-about-image"
-                label="Imagen (URL https, opcional)"
+                label="Imagen (opcional)"
                 value={draft.aboutImageUrl}
                 onChange={(aboutImageUrl) => update({ aboutImageUrl })}
               />
@@ -642,8 +662,9 @@ export default function LandingEditorPage() {
                           onChange={(role) => update({ teamProfiles: { ...draft.teamProfiles, [resource.id]: { ...profile, role } } })}
                         />
                         <UrlField
+                          upload
                           id={`landing-team-photo-${resource.id}`}
-                          label="Foto (URL https)"
+                          label="Foto"
                           value={profile.photoUrl}
                           onChange={(photoUrl) => update({ teamProfiles: { ...draft.teamProfiles, [resource.id]: { ...profile, photoUrl } } })}
                         />
@@ -675,8 +696,9 @@ export default function LandingEditorPage() {
                   removeLabel={`Quitar imagen ${index + 1}`}
                 >
                   <UrlField
+                    upload
                     id={`landing-gallery-url-${index}`}
-                    label={`Imagen ${index + 1} (URL https)`}
+                    label={`Imagen ${index + 1}`}
                     value={item.url}
                     onChange={(url) => update({ gallery: replaceAt(draft.gallery, index, { ...item, url }) })}
                   />
@@ -1111,7 +1133,20 @@ function ChoiceField<T extends string>({
   );
 }
 
-function UrlField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+function UrlField({
+  id,
+  label,
+  value,
+  onChange,
+  upload = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Hito 25c: an image field, with "Subir imagen" under it. */
+  upload?: boolean;
+}) {
   const invalid = value.trim().length > 0 && !looksLikeHttpsUrl(value);
   const hintId = `${id}-hint`;
   return (
@@ -1136,6 +1171,7 @@ function UrlField({ id, label, value, onChange }: { id: string; label: string; v
           Tiene que empezar por https://
         </p>
       ) : null}
+      {upload ? <ImageUploadButton describedFor={label} onUploaded={onChange} /> : null}
     </div>
   );
 }

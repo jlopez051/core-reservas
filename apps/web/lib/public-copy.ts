@@ -320,6 +320,15 @@ export const PORTAL_COPY = {
   "landing.cta.call": "Llamar",
   "landing.cta.call.aria": "Llamar a {{tenantName}}",
   "landing.announcement.label": "Aviso del negocio",
+  // Hito 25a (F7): automatic notice of the business's closures (when no own notice is active).
+  "closure.notice.ongoing": "Cerrado hasta el {{end}}.",
+  "closure.notice.range": "Cerramos del {{start}} al {{end}}.",
+  "closure.notice.day": "Cerramos el {{start}}.",
+  "closure.notice.labelled": "{{label}}. {{notice}}",
+  // Hito 25b (F6): first free slot under the hero buttons.
+  "landing.nextSlot.today": "Próxima hora para reservar: hoy a las {{time}}",
+  "landing.nextSlot.tomorrow": "Próxima hora para reservar: mañana a las {{time}}",
+  "landing.nextSlot.on": "Próxima hora para reservar: el {{weekday}} {{day}} a las {{time}}",
   "landing.footer.pages": "Más información",
   "gallery.open": "Ampliar la foto {{index}} de {{total}}",
   "gallery.dialog": "Fotos de {{tenantName}}",
@@ -495,6 +504,13 @@ export const UNSIGNED_COPY_KEYS = [
   "gallery.prev",
   "gallery.next",
   "gallery.counter",
+  "closure.notice.ongoing",
+  "closure.notice.range",
+  "closure.notice.day",
+  "closure.notice.labelled",
+  "landing.nextSlot.today",
+  "landing.nextSlot.tomorrow",
+  "landing.nextSlot.on",
 ] as const satisfies readonly PortalCopyKey[];
 
 export type CopyVars = Readonly<Record<string, string | number>>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageUploadButton } from "@/components/dashboard/image-upload-button";
 import { useEffect } from "react";
 import { z } from "zod";
 import {
@@ -59,6 +60,7 @@ export function ProductFormDialog({
     handleValidatedSubmit,
     reset,
     setError,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useZodForm(productFormSchema, {
@@ -124,7 +126,7 @@ export function ProductFormDialog({
             <textarea id="product-description" rows={3} className={inputClassName} {...register("description")} />
           </Field>
 
-          <Field id="product-image" label="Foto (enlace https, opcional)" error={errors.imageUrl?.message}>
+          <Field id="product-image" label="Foto (opcional)" error={errors.imageUrl?.message}>
             <input
               id="product-image"
               type="url"
@@ -134,6 +136,7 @@ export function ProductFormDialog({
               {...register("imageUrl")}
             />
           </Field>
+          <ImageUploadButton describedFor="Foto del producto" onUploaded={(url) => setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })} />
           {previewUrl !== "" && isHttpsImageUrl(previewUrl) && (
             <LandingImage
               key={previewUrl}

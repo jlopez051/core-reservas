@@ -2,7 +2,8 @@ import { getTodayStatus } from "@/lib/business-hours";
 import { MAX_ADVANCE_DAYS } from "@/lib/public-advance";
 import { getDayLabelParts } from "@/lib/public-format";
 import { isValidTimeZone } from "@/lib/zoned-time";
-import type { PublicBusinessHours } from "@/types/public";
+import { isClosureDay } from "@/lib/closures";
+import type { BusinessClosure, PublicBusinessHours } from "@/types/public";
 import type { DayOption } from "@/types/mood-components";
 
 /**
@@ -16,6 +17,7 @@ import type { DayOption } from "@/types/mood-components";
  * @param timeZone the tenant's IANA zone
  * @param now injectable clock (tests)
  * @param maxDays last selectable `daysAhead`, inclusive
+ * @param closures the business's closures (Hito 25a): those days are marked closed too
  * @returns the options, or `null` for an invalid `timeZone` (the picker is then omitted, same as before)
  */
 export function getDayOptions(
@@ -23,6 +25,7 @@ export function getDayOptions(
   timeZone: string,
   now: Date = new Date(),
   maxDays: number = MAX_ADVANCE_DAYS,
+  closures: readonly BusinessClosure[] = [],
 ): DayOption[] | null {
   if (!isValidTimeZone(timeZone)) {
     return null;
@@ -40,7 +43,7 @@ export function getDayOptions(
       weekday: parts.weekday,
       day: parts.day,
       month: parts.month,
-      closed: getTodayStatus(businessHours, timeZone, now, daysAhead) === "closed",
+      closed: getTodayStatus(businessHours, timeZone, now, daysAhead) === "closed" || isClosureDay(closures, timeZone, now, daysAhead),
     });
   }
   return options;

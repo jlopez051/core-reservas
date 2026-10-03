@@ -15,9 +15,10 @@ import type { Mood } from "@/lib/mood";
  * import from a dashboard-only `types/*.ts` file or vice versa.
  */
 
-import type { LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import type { BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 
 export type {
+  BusinessClosure,
   LandingAnnouncement,
   LandingConfig,
   LandingDesign,
@@ -77,6 +78,8 @@ export interface PublicTenantDto {
   landing: LandingConfig | null;
   /** Hito 22a: the business's legal identity for the data-protection notice (fields may be `null`). */
   legal: TenantLegalInfo;
+  /** Hito 25a (F7): the periods the business is closed, ongoing or ahead (`[]` when none). */
+  closures: BusinessClosure[];
 }
 
 /** `GET /api/public/tenants/:slug/resources` element shape. */

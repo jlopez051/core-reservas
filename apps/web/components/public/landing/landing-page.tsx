@@ -21,10 +21,12 @@ import {
 } from "@/lib/landing";
 import { inverseSectionStyle, sectionToneOf } from "@/lib/landing-design";
 import { resolveHeroActions, type HeroAction } from "@/lib/landing-extras";
+import { isClosureDay } from "@/lib/closures";
 import { bookLabel, sectionTitle } from "@/lib/landing-wording";
-import type { LandingConfig, LandingSectionId, PublicTenantDto, Weekday } from "@/types/public";
+import type { LandingConfig, LandingSectionId, PublicResourceDto, PublicServiceDto, PublicTenantDto, Weekday } from "@/types/public";
 import { AnnouncementBar, LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
 import { LandingImage } from "./landing-image";
+import { NextSlotLine } from "./next-slot-line";
 import {
   AboutSection,
   BOOK_LINK_CLASS,
@@ -69,7 +71,8 @@ export function LandingPage({
 }) {
   const sections = getRenderableSections(landing, data);
   const today = getTenantWeekday(tenant.timezone, now);
-  const status = getOpenStatus(tenant.businessHours, tenant.timezone, now);
+  const status = getOpenStatus(tenant.businessHours, tenant.timezone, now, tenant.closures);
+  const closedToday = isClosureDay(tenant.closures, tenant.timezone, now, 0);
   const layout = resolveLandingLayout(tenant.mood, landing.design);
   const descriptions = indexServiceDescriptions(landing);
   const profiles = indexTeamProfiles(landing);
@@ -84,8 +87,8 @@ export function LandingPage({
       <div className={cn("bg-surface", !preview && "pb-24 sm:pb-0")}>
         <AnnouncementBar tenant={tenant} landing={landing} now={now} />
         <LandingNav tenant={tenant} landing={landing} sections={sections} layout={layout} sticky={!preview} onHome />
-        <LandingHero tenant={tenant} landing={landing} status={status} layout={layout} />
-        <LandingFacts tenant={tenant} landing={landing} today={today} layout={layout} />
+        <LandingHero tenant={tenant} landing={landing} status={status} layout={layout} nextSlot={resolveNextSlot(landing, data, preview)} />
+        <LandingFacts tenant={tenant} landing={landing} today={today} closedToday={closedToday} layout={layout} />
         <main>
           {sections.map((id) => (
             <LandingSection
@@ -176,12 +179,29 @@ function CoverMedia({ tenant, className }: { tenant: PublicTenantDto; className:
  * The hero's two buttons (Hito 24c): what each does is the business's choice (`landing.heroActions`), resolved
  * with its fallbacks in `lib/landing-extras.ts#resolveHeroActions`.
  */
+/**
+ * Hito 25b: what the hero's "Próxima hora para reservar" line needs, or `null` when it is off. The editor preview has no
+ * availability to ask for, so it shows a sample line instead of searching.
+ */
+type NextSlotSource = { kind: "live"; resources: PublicResourceDto[]; services: PublicServiceDto[] } | { kind: "sample" } | null;
+
+function resolveNextSlot(landing: LandingConfig, data: LandingData, preview: boolean): NextSlotSource {
+  if (!landing.heroActions.showNextSlot) {
+    return null;
+  }
+  if (preview) {
+    return { kind: "sample" };
+  }
+  return data.services && data.bookableResources ? { kind: "live", resources: data.bookableResources, services: data.services } : null;
+}
+
 function HeroCtas({
   tenant,
   landing,
   centered = false,
   onDark = false,
   bookClassName,
+  nextSlot,
 }: {
   tenant: PublicTenantDto;
   landing: LandingConfig;
@@ -189,22 +209,38 @@ function HeroCtas({
   onDark?: boolean;
   /** Overrides the main button's colours where it would vanish (the brand-colour band). */
   bookClassName?: string;
+  nextSlot: NextSlotSource;
 }) {
   const { primary, secondary } = resolveHeroActions(tenant.slug, landing, tenant.name, sectionAnchor("services"));
   return (
-    <div className={cn("mt-8 flex flex-wrap gap-3", centered && "justify-center")}>
-      <HeroActionLink action={primary} className={cn(BOOK_LINK_CLASS, bookClassName)} />
-      {secondary ? (
-        <HeroActionLink
-          action={secondary}
-          className={cn(
-            buttonVariants({ size: "lg", variant: "outline" }),
-            "h-12 bg-transparent px-6 text-base font-semibold",
-            onDark ? "border-current text-current hover:bg-white/10 hover:text-current" : "border-border-strong text-ink",
-          )}
+    <>
+      <div className={cn("mt-8 flex flex-wrap gap-3", centered && "justify-center")}>
+        <HeroActionLink action={primary} className={cn(BOOK_LINK_CLASS, bookClassName)} />
+        {secondary ? (
+          <HeroActionLink
+            action={secondary}
+            className={cn(
+              buttonVariants({ size: "lg", variant: "outline" }),
+              "h-12 bg-transparent px-6 text-base font-semibold",
+              onDark ? "border-current text-current hover:bg-white/10 hover:text-current" : "border-border-strong text-ink",
+            )}
+          />
+        ) : null}
+      </div>
+      {nextSlot?.kind === "live" ? (
+        <NextSlotLine
+          tenant={{ slug: tenant.slug, businessHours: tenant.businessHours, timezone: tenant.timezone, closures: tenant.closures }}
+          resources={nextSlot.resources}
+          services={nextSlot.services}
+          onDark={onDark}
+          centered={centered}
         />
+      ) : nextSlot?.kind === "sample" ? (
+        <p className={cn("mt-4 text-sm font-medium", onDark ? "text-current opacity-90" : "text-ink-muted", centered && "text-center")}>
+          {copy("landing.nextSlot.tomorrow", { time: "10:00" })}
+        </p>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -233,11 +269,13 @@ function LandingHero({
   landing,
   status,
   layout,
+  nextSlot,
 }: {
   tenant: PublicTenantDto;
   landing: LandingConfig;
   status: OpenStatus | null;
   layout: LandingMoodLayout;
+  nextSlot: NextSlotSource;
 }) {
   const { headline, subheadline } = landing.hero;
   const centered = layout.align === "center";
@@ -275,6 +313,7 @@ function LandingHero({
             landing={landing}
             centered={centered}
             onDark
+            nextSlot={nextSlot}
             bookClassName={photo ? undefined : "bg-[var(--brand-on-primary)] text-[var(--brand-primary)] hover:bg-[var(--brand-on-primary)]/90"}
           />
         </div>
@@ -292,7 +331,7 @@ function LandingHero({
             <h1 className="mood-heading mt-5 text-5xl leading-[0.98] tracking-[-0.03em] break-words text-ink sm:text-6xl lg:text-7xl">{tenant.name}</h1>
             {headline ? <p className="mt-5 max-w-xl text-xl leading-snug text-ink">{headline}</p> : null}
             {subheadline ? <p className="mt-2 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-            <HeroCtas tenant={tenant} landing={landing} />
+            <HeroCtas tenant={tenant} landing={landing} nextSlot={nextSlot} />
           </div>
           <ul aria-hidden="true" className="grid h-80 grid-cols-2 grid-rows-2 gap-2.5 sm:h-[26rem] lg:h-[32rem]">
             {photos.map((url, index) => (
@@ -321,7 +360,7 @@ function LandingHero({
           <h1 className="mood-heading mx-auto max-w-4xl text-5xl leading-[1.02] break-words text-ink sm:text-7xl lg:text-8xl">{tenant.name}</h1>
           {headline ? <p className="mood-heading mx-auto mt-6 max-w-2xl text-xl leading-snug text-ink italic lg:text-2xl">{headline}</p> : null}
           {subheadline ? <p className="mx-auto mt-3 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-          <HeroCtas tenant={tenant} landing={landing} centered />
+          <HeroCtas tenant={tenant} landing={landing} centered nextSlot={nextSlot} />
           <div className="mt-5">
             <OpenStatusLine status={status} />
           </div>
@@ -340,7 +379,7 @@ function LandingHero({
           <h1 className="mood-heading mt-5 text-5xl leading-[0.98] tracking-[-0.035em] break-words text-ink sm:text-6xl lg:text-7xl">{tenant.name}</h1>
           {headline ? <p className="mt-5 max-w-xl text-xl leading-snug text-ink">{headline}</p> : null}
           {subheadline ? <p className="mt-2 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-          <HeroCtas tenant={tenant} landing={landing} />
+          <HeroCtas tenant={tenant} landing={landing} nextSlot={nextSlot} />
         </div>
         <CoverMedia tenant={tenant} className="order-1 aspect-[4/3] rounded-[calc(var(--radius)*1.4)] lg:order-2 lg:aspect-[5/4]" />
       </div>
@@ -353,14 +392,17 @@ function LandingFacts({
   tenant,
   landing,
   today,
+  closedToday,
   layout,
 }: {
   tenant: PublicTenantDto;
   landing: LandingConfig;
   today: Weekday | null;
+  /** Hito 25a: today is inside one of the business's closures. */
+  closedToday: boolean;
   layout: LandingMoodLayout;
 }) {
-  const todayWindow = today ? getWeeklyHours(tenant.businessHours).find((row) => row.weekday === today)?.window : undefined;
+  const todayWindow = today && !closedToday ? getWeeklyHours(tenant.businessHours).find((row) => row.weekday === today)?.window : undefined;
   const { address, mapsUrl, phone, whatsapp } = landing.contact;
   const linkClass = cn("font-semibold text-ink underline underline-offset-4", FOCUS_OUTLINE);
   return (

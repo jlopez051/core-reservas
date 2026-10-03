@@ -37,6 +37,8 @@ export const getPublicTenant = cache(async (slug: string): Promise<PublicTenantD
         mood: parseMood({ mood: tenant.mood }),
         landing: tenant.landing ?? null,
         siteBackground: toColor(tenant.siteBackground),
+        // Hito 25a: an older API omits it (no closures).
+        closures: Array.isArray(tenant.closures) ? tenant.closures : [],
       }
     : null;
 });

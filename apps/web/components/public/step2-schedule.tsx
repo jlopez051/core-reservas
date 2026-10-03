@@ -6,7 +6,8 @@ import { LoadError } from "@/components/public/load-error";
 import { stepHeadingClassName } from "@/components/public/portal-header";
 import { getPortalMood } from "@/components/public/moods/registry";
 import { TimeSlotGridSkeleton } from "@/components/public/time-slot-grid";
-import { diagnoseSlots, targetDateString } from "@/lib/business-hours";
+import { diagnoseSlots, targetDateString, type SlotDiagnosis } from "@/lib/business-hours";
+import { isClosureDay } from "@/lib/closures";
 import { removeBusySlots } from "@/lib/slot-availability";
 import { isValidTimeZone } from "@/lib/zoned-time";
 import { useResourceAvailability } from "@/hooks/use-resource-availability";
@@ -78,9 +79,13 @@ export function Step2Schedule({
   // Hito 21c: the grid and the day picker follow the chosen resource's own hours (the API sends them already
   // intersected with the business hours); a resource without own hours uses the business hours as before.
   const hours = bookableHours(tenant.businessHours, selectedResource);
-  const diagnosis = useMemo(
-    () => diagnoseSlots(hours, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead),
-    [hours, service, tenant.timezone, selectedDaysAhead],
+  // Hito 25a: a day inside one of the business's closures reads as a closed day (same empty state).
+  const diagnosis = useMemo<SlotDiagnosis>(
+    () =>
+      isClosureDay(tenant.closures, tenant.timezone, new Date(), selectedDaysAhead)
+        ? { kind: "closed" }
+        : diagnoseSlots(hours, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead),
+    [hours, service, tenant.closures, tenant.timezone, selectedDaysAhead],
   );
   // Hito 22a (B6): what is already taken for this resource on this day. While it loads the grid shows its
   // skeleton; if it fails the grid falls back to the bookable hours (the API still answers 409 for a taken slot).
@@ -88,7 +93,8 @@ export function Step2Schedule({
     () => (isValidTimeZone(tenant.timezone) ? targetDateString(new Date(), tenant.timezone, selectedDaysAhead) : null),
     [tenant.timezone, selectedDaysAhead],
   );
-  const availability = useResourceAvailability(tenant.slug, selectedResource?.id ?? null, targetDate);
+  // A closed day needs no availability request.
+  const availability = useResourceAvailability(tenant.slug, selectedResource?.id ?? null, diagnosis.kind === "closed" ? null : targetDate);
   const freeSlots = useMemo(() => {
     if (diagnosis.kind !== "ok") {
       return [];
@@ -104,7 +110,10 @@ export function Step2Schedule({
   // Hito 20a: the explicit list of selectable days (same `0..MAX_ADVANCE_DAYS` window the native
   // `<input type="date">` of M6 had as `min`/`max`), laid out by the Mood's `DayPicker`. `null` only for an
   // invalid `tenant.timezone` (the grid is empty then anyway), so the picker is simply omitted.
-  const days = useMemo(() => getDayOptions(hours, tenant.timezone), [hours, tenant.timezone]);
+  const days = useMemo(
+    () => getDayOptions(hours, tenant.timezone, new Date(), undefined, tenant.closures),
+    [hours, tenant.timezone, tenant.closures],
+  );
   // H5 (`09h` §6): the day about to be booked may silently differ from "today" on the customer's OWN
   // device (near midnight, different zone) - computed once per render, not on a live tick (same
   // simplicity `dayParts` above already accepts: this component only ever mounts client-side, after a

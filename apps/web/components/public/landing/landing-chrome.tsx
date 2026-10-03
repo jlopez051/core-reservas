@@ -1,3 +1,4 @@
+import { closureNotice } from "@/lib/closures";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -201,7 +202,8 @@ export function LandingFooter({ tenant, landing, layout }: { tenant: PublicTenan
  * Rendered only while active (`lib/landing-extras.ts#activeAnnouncement`, the business's own clock).
  */
 export function AnnouncementBar({ tenant, landing, now }: { tenant: PublicTenantDto; landing: LandingConfig; now?: Date }) {
-  const text = activeAnnouncement(landing, tenant.timezone, now);
+  // The business's own notice wins; otherwise the next closure announces itself (Hito 25a, D7).
+  const text = activeAnnouncement(landing, tenant.timezone, now) ?? closureNotice(tenant.closures, tenant.timezone, now);
   if (!text) {
     return null;
   }

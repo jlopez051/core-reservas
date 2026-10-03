@@ -39,7 +39,7 @@ function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
     wording: { bookLabel: null, sectionTitles: [] },
     design: { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] },
     announcement: { text: null, endsOn: null },
-    heroActions: { primary: "book", secondary: "services" },
+    heroActions: { primary: "book", secondary: "services", showNextSlot: false },
     pages: [],
     ...overrides,
   };
@@ -58,6 +58,7 @@ const tenant: PublicTenantDto = {
   mood: "editorial",
   landing: null,
   legal: { legalName: null, taxId: null, address: null, contactEmail: null },
+  closures: [],
 };
 
 test("bookingHref encodes the slug and the optional service id", () => {

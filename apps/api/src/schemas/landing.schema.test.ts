@@ -236,7 +236,7 @@ describe("landingConfigSchema — Hito 24c notice, hero buttons and own pages", 
     const { announcement: _a, heroActions: _h, pages: _p, ...stored } = validLanding();
     const parsed = landingConfigSchema.parse(stored);
     assert.deepEqual(parsed.announcement, { text: null, endsOn: null });
-    assert.deepEqual(parsed.heroActions, { primary: "book", secondary: "services" });
+    assert.deepEqual(parsed.heroActions, { primary: "book", secondary: "services", showNextSlot: false });
     assert.deepEqual(parsed.pages, []);
   });
 
@@ -253,12 +253,12 @@ describe("landingConfigSchema — Hito 24c notice, hero buttons and own pages", 
 
   it("requires the public number a contact button opens, and two different buttons", () => {
     const input = validLanding();
-    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "whatsapp", secondary: "book" } }).success, true);
+    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "whatsapp", secondary: "book", showNextSlot: false } }).success, true);
     const noNumbers = { ...input, contact: { ...input.contact, whatsapp: null, phone: null } };
-    assert.equal(landingConfigSchema.safeParse({ ...noNumbers, heroActions: { primary: "whatsapp", secondary: "book" } }).success, false);
-    assert.equal(landingConfigSchema.safeParse({ ...noNumbers, heroActions: { primary: "book", secondary: "call" } }).success, false);
-    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "book", secondary: "book" } }).success, false);
-    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "services", secondary: "none" } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...noNumbers, heroActions: { primary: "whatsapp", secondary: "book", showNextSlot: false } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...noNumbers, heroActions: { primary: "book", secondary: "call", showNextSlot: false } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "book", secondary: "book", showNextSlot: false } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "services", secondary: "none", showNextSlot: false } }).success, false);
   });
 
   it("accepts up to three pages with distinct URL-safe addresses", () => {
