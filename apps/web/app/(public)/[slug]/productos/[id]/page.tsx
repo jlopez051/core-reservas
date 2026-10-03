@@ -4,6 +4,7 @@ import { ProductDetailPage } from "@/components/public/landing/landing-detail";
 import { buildDetailJsonLd, productHref } from "@/lib/landing";
 import { copy } from "@/lib/public-copy";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { shareImageHref } from "@/lib/landing-extras";
 import { absoluteUrl } from "@/lib/site-url";
 
 /**
@@ -33,7 +34,7 @@ export async function generateMetadata({ params }: PageProps<"/[slug]/productos/
   }
   const title = copy("detail.meta.title", { pageName: page.product.name, tenantName: page.tenant.name });
   const description = page.product.description ?? undefined;
-  const image = page.product.imageUrl ?? page.tenant.coverImageUrl ?? page.tenant.logoUrl;
+  const image = page.product.imageUrl ?? page.tenant.coverImageUrl ?? absoluteUrl(shareImageHref(page.tenant.slug));
   const images = image ? [{ url: image }] : undefined;
   const canonical = absoluteUrl(productHref(page.tenant.slug, page.product.id));
   return {

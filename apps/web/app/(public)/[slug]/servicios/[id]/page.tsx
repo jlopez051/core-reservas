@@ -4,6 +4,7 @@ import { ServiceDetailPage } from "@/components/public/landing/landing-detail";
 import { buildDetailJsonLd, indexServiceDescriptions, serviceDescriptionOf, serviceHref } from "@/lib/landing";
 import { copy } from "@/lib/public-copy";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { shareImageHref } from "@/lib/landing-extras";
 import { absoluteUrl } from "@/lib/site-url";
 
 /**
@@ -33,7 +34,7 @@ export async function generateMetadata({ params }: PageProps<"/[slug]/servicios/
   }
   const title = copy("detail.meta.title", { pageName: page.service.name, tenantName: page.tenant.name });
   const description = serviceDescriptionOf(page.service, indexServiceDescriptions(page.landing)) ?? undefined;
-  const image = page.service.imageUrl ?? page.tenant.coverImageUrl ?? page.tenant.logoUrl;
+  const image = page.service.imageUrl ?? page.tenant.coverImageUrl ?? absoluteUrl(shareImageHref(page.tenant.slug));
   const images = image ? [{ url: image }] : undefined;
   const canonical = absoluteUrl(serviceHref(page.tenant.slug, page.service.id));
   return {

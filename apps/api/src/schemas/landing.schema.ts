@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   LANDING_FONT_PAIRS,
+  LANDING_HERO_PRIMARY_ACTIONS,
+  LANDING_HERO_SECONDARY_ACTIONS,
   LANDING_HERO_VARIANTS,
   LANDING_SECTION_IDS,
   LANDING_SECTION_TONES,
@@ -11,9 +13,12 @@ import {
 } from "@core-reservas/types";
 import {
   createDefaultLandingConfig,
+  createDefaultHeroActions,
   createDefaultLandingDesign,
   isHttpsUrl,
   isInternationalPhone,
+  isIsoDate,
+  isPageSlug,
   isValidLandingSections,
   LANDING_LIMITS,
   upgradeStoredLanding,
@@ -170,8 +175,49 @@ const landingObjectSchema = z
       })
       .strict()
       .default(createDefaultLandingDesign),
+    // Hito 24c. Each with `.default(...)`: older landings get no notice, the usual buttons and no own pages.
+    announcement: z
+      .object({
+        text: optionalText(LANDING_LIMITS.announcementText),
+        endsOn: z.string().trim().refine(isIsoDate, "must be a date written YYYY-MM-DD").nullable(),
+      })
+      .strict()
+      .default({ text: null, endsOn: null }),
+    heroActions: z
+      .object({ primary: z.enum(LANDING_HERO_PRIMARY_ACTIONS), secondary: z.enum(LANDING_HERO_SECONDARY_ACTIONS) })
+      .strict()
+      .default(createDefaultHeroActions),
+    pages: z
+      .array(
+        z
+          .object({
+            slug: z.string().trim().refine(isPageSlug, "must be lowercase words joined by hyphens"),
+            title: requiredText(LANDING_LIMITS.pageTitle),
+            body: requiredText(LANDING_LIMITS.pageBody),
+            inNav: z.boolean(),
+          })
+          .strict(),
+      )
+      .max(LANDING_LIMITS.pages)
+      .refine(uniqueBy((item: { slug: string }) => item.slug), "one page per address")
+      .default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((landing, ctx) => {
+    // A contact button needs the number it opens; two identical buttons side by side say nothing.
+    const { primary, secondary } = landing.heroActions;
+    for (const [key, action] of [["primary", primary], ["secondary", secondary]] as const) {
+      if (action === "whatsapp" && !landing.contact.whatsapp) {
+        ctx.addIssue({ code: "custom", path: ["heroActions", key], message: "needs contact.whatsapp" });
+      }
+      if (action === "call" && !landing.contact.phone) {
+        ctx.addIssue({ code: "custom", path: ["heroActions", key], message: "needs contact.phone" });
+      }
+    }
+    if (primary === secondary) {
+      ctx.addIssue({ code: "custom", path: ["heroActions", "secondary"], message: "must differ from the main button" });
+    }
+  });
 
 /**
  * `landingObjectSchema` behind {@link upgradeStoredLanding}: a body (or a stored row) in the pre-Hito 21d

@@ -38,6 +38,9 @@ function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
     testimonials: [],
     wording: { bookLabel: null, sectionTitles: [] },
     design: { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] },
+    announcement: { text: null, endsOn: null },
+    heroActions: { primary: "book", secondary: "services" },
+    pages: [],
     ...overrides,
   };
 }

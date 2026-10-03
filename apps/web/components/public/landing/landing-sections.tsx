@@ -7,6 +7,7 @@ import { copy, type PortalCopyKey } from "@/lib/public-copy";
 import { formatServicePrice } from "@/lib/public-format";
 import { bookingHref, getWeeklyHours, productHref, serviceDescriptionOf, serviceHref, teamMemberHref, telHref, whatsappHref } from "@/lib/landing";
 import type { LandingConfig, LandingSectionTone, PublicBusinessHours, PublicProductDto, PublicResourceDto, PublicServiceDto, Weekday } from "@/types/public";
+import { GalleryGrid } from "./gallery-grid";
 import { LandingImage } from "./landing-image";
 import { LANDING_CONTAINER, type LandingMoodLayout } from "./mood-layout";
 
@@ -442,35 +443,17 @@ export function GallerySection({
   toneStyle,
   gallery,
   layout,
+  tenantName,
   title = copy("landing.gallery.title"),
 }: {
   gallery: LandingConfig["gallery"];
   layout: LandingMoodLayout;
+  tenantName: string;
   title?: string;
 } & SectionToneProps) {
-  // 3+ photos: a mosaic with the first one twice as big; 1-2 photos: plain columns.
-  const mosaic = gallery.length >= 3;
   return (
     <SectionShell id="gallery" title={title} layout={layout} tone={tone} toneStyle={toneStyle}>
-      <ul
-        className={cn(
-          "grid gap-2.5",
-          mosaic ? "auto-rows-[140px] grid-cols-2 md:auto-rows-[200px] md:grid-cols-4" : gallery.length === 2 ? "sm:grid-cols-2" : "",
-        )}
-      >
-        {gallery.map((image, index) => (
-          <li
-            key={index}
-            className={cn(
-              "overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))]",
-              layout.imageRadius,
-              mosaic ? (index === 0 ? "col-span-2 row-span-2" : "") : "aspect-[4/3]",
-            )}
-          >
-            <LandingImage src={image.url} alt={image.alt} className="h-full w-full object-cover" />
-          </li>
-        ))}
-      </ul>
+      <GalleryGrid gallery={gallery} imageRadius={layout.imageRadius} tenantName={tenantName} />
     </SectionShell>
   );
 }

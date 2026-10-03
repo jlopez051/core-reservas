@@ -316,6 +316,17 @@ export const PORTAL_COPY = {
   "landing.footer.follow": "Síguenos",
   "legal.title": "Aviso legal",
   "legal.intro": "Datos de quien es titular de esta web y condiciones para usarla.",
+  // ---- Hito 24c (SIN FIRMA, see UNSIGNED_COPY_KEYS)
+  "landing.cta.call": "Llamar",
+  "landing.cta.call.aria": "Llamar a {{tenantName}}",
+  "landing.announcement.label": "Aviso del negocio",
+  "landing.footer.pages": "Más información",
+  "gallery.open": "Ampliar la foto {{index}} de {{total}}",
+  "gallery.dialog": "Fotos de {{tenantName}}",
+  "gallery.close": "Cerrar",
+  "gallery.prev": "Foto anterior",
+  "gallery.next": "Foto siguiente",
+  "gallery.counter": "{{index}} de {{total}}",
 } as const;
 
 export type PortalCopyKey = keyof typeof PORTAL_COPY;
@@ -474,6 +485,16 @@ export const UNSIGNED_COPY_KEYS = [
   "landing.footer.follow",
   "legal.title",
   "legal.intro",
+  "landing.cta.call",
+  "landing.cta.call.aria",
+  "landing.announcement.label",
+  "landing.footer.pages",
+  "gallery.open",
+  "gallery.dialog",
+  "gallery.close",
+  "gallery.prev",
+  "gallery.next",
+  "gallery.counter",
 ] as const satisfies readonly PortalCopyKey[];
 
 export type CopyVars = Readonly<Record<string, string | number>>;

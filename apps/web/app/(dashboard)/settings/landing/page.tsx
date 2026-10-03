@@ -3,12 +3,16 @@
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   LANDING_FONT_PAIRS,
+  LANDING_HERO_PRIMARY_ACTIONS,
+  LANDING_HERO_SECONDARY_ACTIONS,
   LANDING_HERO_VARIANTS,
   LANDING_SERVICES_LAYOUTS,
   LANDING_SOCIAL_NETWORKS,
   LANDING_TEAM_LAYOUTS,
   type LandingConfig,
   type LandingFontPair,
+  type LandingHeroPrimaryAction,
+  type LandingHeroSecondaryAction,
   type LandingHeroVariant,
   type LandingSectionTone,
   type LandingServicesLayout,
@@ -28,6 +32,8 @@ import {
   LANDING_DRAFT_LIMITS as LIMITS,
   looksLikeHttpsUrl,
   moveSection,
+  normalizePageSlugInput,
+  pageSlugFromTitle,
   SECTION_LABELS,
   toDraft,
   type LandingDraft,
@@ -109,6 +115,19 @@ const TONE_LABELS: Record<LandingSectionTone, string> = {
   plain: "Fondo normal",
   tint: "Fondo con tu color, suave",
   inverse: "Fondo oscuro de tu color",
+};
+
+const HERO_PRIMARY_LABELS: Record<LandingHeroPrimaryAction, string> = {
+  book: "Reservar",
+  whatsapp: "Escribir por WhatsApp",
+  call: "Llamar",
+};
+const HERO_SECONDARY_LABELS: Record<LandingHeroSecondaryAction, string> = {
+  services: "Ver servicios",
+  book: "Reservar",
+  whatsapp: "Escribir por WhatsApp",
+  call: "Llamar",
+  none: "Ninguno",
 };
 
 const SOCIAL_LABELS: Record<LandingSocialNetwork, string> = {
@@ -456,6 +475,51 @@ export default function LandingEditorPage() {
                 max={LIMITS.subheadline}
                 onChange={(subheadline) => update({ subheadline })}
               />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ChoiceField
+                  id="landing-hero-primary"
+                  label="Qué hace el botón principal"
+                  value={draft.heroActions.primary}
+                  options={LANDING_HERO_PRIMARY_ACTIONS}
+                  labels={HERO_PRIMARY_LABELS}
+                  onChange={(primary) => update({ heroActions: { ...draft.heroActions, primary } })}
+                />
+                <ChoiceField
+                  id="landing-hero-secondary"
+                  label="Segundo botón"
+                  value={draft.heroActions.secondary}
+                  options={LANDING_HERO_SECONDARY_ACTIONS}
+                  labels={HERO_SECONDARY_LABELS}
+                  onChange={(secondary) => update({ heroActions: { ...draft.heroActions, secondary } })}
+                />
+              </div>
+              {heroActionHint(draft) ? <p className="text-xs text-status-cancelled">{heroActionHint(draft)}</p> : null}
+            </Card>
+
+            <Card title="Aviso">
+              <p className="text-xs text-ink-muted">
+                Una línea encima del menú, en todas las páginas de tu web: vacaciones, cambios de horario, una promoción. Con
+                fecha de fin desaparece sola al terminar ese día.
+              </p>
+              <TextField
+                id="landing-announcement"
+                label="Texto del aviso"
+                value={draft.announcementText}
+                max={LIMITS.announcementText}
+                onChange={(announcementText) => update({ announcementText })}
+              />
+              <div className="space-y-1">
+                <label htmlFor="landing-announcement-ends" className="text-sm font-medium text-ink">
+                  Mostrar hasta (opcional)
+                </label>
+                <input
+                  id="landing-announcement-ends"
+                  type="date"
+                  className={cn(inputClassName, "sm:max-w-xs")}
+                  value={draft.announcementEndsOn}
+                  onChange={(event) => update({ announcementEndsOn: event.target.value })}
+                />
+              </div>
             </Card>
 
             <Card title="Textos de la página">
@@ -772,6 +836,75 @@ export default function LandingEditorPage() {
               ) : null}
             </Card>
 
+            <Card title="Páginas propias">
+              <p className="text-xs text-ink-muted">
+                Hasta {LIMITS.pages} páginas con texto tuyo: bonos regalo, cómo llegar, normas del centro. Salen en el pie de la web y, si
+                quieres, en el menú. En el texto, una línea en blanco separa párrafos, «## » al principio de una línea crea un
+                subtítulo y «- » un punto de una lista.
+              </p>
+              {draft.pages.map((page, index) => (
+                <RowShell
+                  key={index}
+                  onRemove={() => update({ pages: draft.pages.filter((_, i) => i !== index) })}
+                  removeLabel={`Quitar página ${index + 1}`}
+                >
+                  <TextField
+                    id={`landing-page-title-${index}`}
+                    label={`Título de la página ${index + 1}`}
+                    value={page.title}
+                    max={LIMITS.pageTitle}
+                    onChange={(title) => {
+                      // The address follows the title until the user writes their own.
+                      const followsTitle = page.slug === "" || page.slug === pageSlugFromTitle(page.title);
+                      update({ pages: replaceAt(draft.pages, index, { ...page, title, slug: followsTitle ? pageSlugFromTitle(title) : page.slug }) });
+                    }}
+                  />
+                  <div className="space-y-1">
+                    <label htmlFor={`landing-page-slug-${index}`} className="text-sm font-medium text-ink">
+                      Dirección
+                    </label>
+                    <div className="flex items-center gap-1 text-sm text-ink-muted">
+                      <span className="shrink-0">/{previewTenant.slug}/p/</span>
+                      <input
+                        id={`landing-page-slug-${index}`}
+                        className={inputClassName}
+                        maxLength={LIMITS.pageSlug}
+                        value={page.slug}
+                        onChange={(event) => update({ pages: replaceAt(draft.pages, index, { ...page, slug: normalizePageSlugInput(event.target.value) }) })}
+                      />
+                    </div>
+                  </div>
+                  <TextField
+                    id={`landing-page-body-${index}`}
+                    label="Texto"
+                    multiline
+                    rows={10}
+                    value={page.body}
+                    max={LIMITS.pageBody}
+                    onChange={(body) => update({ pages: replaceAt(draft.pages, index, { ...page, body }) })}
+                  />
+                  <label className="flex items-center gap-2 text-sm text-ink">
+                    <input
+                      type="checkbox"
+                      checked={page.inNav}
+                      onChange={(event) => update({ pages: replaceAt(draft.pages, index, { ...page, inNav: event.target.checked }) })}
+                    />
+                    Mostrar también en el menú de arriba
+                  </label>
+                </RowShell>
+              ))}
+              {draft.pages.length < LIMITS.pages ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => update({ pages: [...draft.pages, { slug: "", title: "", body: "", inNav: false }] })}
+                >
+                  Añadir página
+                </Button>
+              ) : null}
+            </Card>
+
             <Card title="Buscadores">
               <TextField
                 id="landing-seo"
@@ -843,6 +976,22 @@ export default function LandingEditorPage() {
   );
 }
 
+/** Says before saving why the hero buttons would be refused (same rules as the API). */
+function heroActionHint(draft: LandingDraft): string | null {
+  const { primary, secondary } = draft.heroActions;
+  const used = [primary, secondary];
+  if (used.includes("whatsapp") && !draft.whatsapp.trim()) {
+    return "Para el botón de WhatsApp, rellena «WhatsApp para clientes» en Ubicación y contacto.";
+  }
+  if (used.includes("call") && !draft.phone.trim()) {
+    return "Para el botón de llamar, rellena «Teléfono público» en Ubicación y contacto.";
+  }
+  if (primary === secondary) {
+    return "Los dos botones hacen lo mismo: elige otra cosa para el segundo o «Ninguno».";
+  }
+  return null;
+}
+
 function replaceAt<T>(list: readonly T[], index: number, value: T): T[] {
   return list.map((item, i) => (i === index ? value : item));
 }
@@ -874,6 +1023,7 @@ function TextField({
   max,
   onChange,
   multiline = false,
+  rows = 4,
   type = "text",
   placeholder,
 }: {
@@ -883,6 +1033,7 @@ function TextField({
   max: number;
   onChange: (value: string) => void;
   multiline?: boolean;
+  rows?: number;
   type?: "text" | "tel" | "email";
   placeholder?: string;
 }) {
@@ -895,7 +1046,7 @@ function TextField({
       {multiline ? (
         <textarea
           id={id}
-          rows={4}
+          rows={rows}
           maxLength={max}
           aria-describedby={counterId}
           className={inputClassName}

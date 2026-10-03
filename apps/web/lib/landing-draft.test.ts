@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LANDING_SECTION_IDS, type LandingConfig } from "@core-reservas/types";
-import { describeLandingSaveError, fromDraft, looksLikeHttpsUrl, moveSection, toDraft } from "./landing-draft";
+import { describeLandingSaveError, fromDraft, looksLikeHttpsUrl, moveSection, normalizePageSlugInput, pageSlugFromTitle, toDraft } from "./landing-draft";
 
 const base: LandingConfig = {
   enabled: true,
@@ -18,6 +18,9 @@ const base: LandingConfig = {
   testimonials: [{ quote: "Muy bien", author: "Ana" }],
   wording: { bookLabel: "Pedir cita", sectionTitles: [{ id: "services", title: "Tratamientos" }] },
   design: { fontPair: "clasica", hero: "cover", servicesLayout: "cards", teamLayout: "row", sectionTones: [{ id: "about", tone: "inverse" }] },
+  announcement: { text: "Cerrado en agosto", endsOn: "2026-08-31" },
+  heroActions: { primary: "whatsapp", secondary: "book" },
+  pages: [{ slug: "bonos", title: "Bonos regalo", body: "Texto", inNav: true }],
 };
 
 test("toDraft/fromDraft round-trips a valid config", () => {
@@ -127,4 +130,37 @@ test("fromDraft stores section tones in page order and drops the default plain t
     { id: "services", tone: "inverse" },
     { id: "faq", tone: "tint" },
   ]);
+});
+
+test("Hito 24c: blank notice fields become null and an untouched page row is dropped", () => {
+  const draft = toDraft(base);
+  draft.announcementText = "  ";
+  draft.announcementEndsOn = "";
+  draft.pages.push({ slug: " ", title: "", body: " ", inNav: false });
+  draft.pages[0] = { ...draft.pages[0], title: " Bonos regalo ", slug: " bonos " };
+  const config = fromDraft(draft);
+  assert.deepEqual(config.announcement, { text: null, endsOn: null });
+  assert.deepEqual(config.pages, [{ slug: "bonos", title: "Bonos regalo", body: "Texto", inNav: true }]);
+});
+
+test("pageSlugFromTitle drops accents and symbols and keeps the API's limit", () => {
+  assert.equal(pageSlugFromTitle("Bonos regalo"), "bonos-regalo");
+  assert.equal(pageSlugFromTitle("  ¿Cómo llegar? Año 2026  "), "como-llegar-ano-2026");
+  assert.equal(pageSlugFromTitle("!!!"), "");
+  const long = pageSlugFromTitle("palabra ".repeat(10));
+  assert.ok(long.length <= 40 && !long.endsWith("-"));
+});
+
+test("describeLandingSaveError names the page and the hero button fields", () => {
+  const text = describeLandingSaveError("Invalid request body: pages.1.slug: must be lowercase; heroActions.primary: needs contact.whatsapp");
+  assert.match(text, /Dirección de la página 2/);
+  assert.match(text, /Botón principal de la cabecera/);
+});
+
+test("normalizePageSlugInput keeps a trailing hyphen while typing and fromDraft trims it", () => {
+  assert.equal(normalizePageSlugInput("Bonos "), "bonos-");
+  assert.equal(normalizePageSlugInput("-Año"), "ano");
+  const draft = toDraft(base);
+  draft.pages[0] = { ...draft.pages[0], slug: "bonos-" };
+  assert.equal(fromDraft(draft).pages[0].slug, "bonos");
 });

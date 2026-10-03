@@ -1,5 +1,7 @@
 import {
   type LandingDesign,
+  type LandingHeroActions,
+  type LandingPageEntry,
   type LandingSectionTone,
   LANDING_REQUIRED_SECTION_IDS,
   LANDING_SECTION_IDS,
@@ -44,6 +46,11 @@ export const LANDING_DRAFT_LIMITS = {
   whatsapp: 30,
   bookLabel: 30,
   sectionTitle: 60,
+  announcementText: 140,
+  pages: 3,
+  pageSlug: 40,
+  pageTitle: 60,
+  pageBody: 6000,
 } as const;
 
 export interface LandingDraft {
@@ -75,6 +82,11 @@ export interface LandingDraft {
   sectionTitles: Partial<Record<LandingSectionId, string>>;
   /** Hito 24b: design choices; tones by section id (absent = `"plain"`). */
   design: Omit<LandingDesign, "sectionTones"> & { sectionTones: Partial<Record<LandingSectionId, LandingSectionTone>> };
+  /** Hito 24c: notice bar; `""` = none / no end date. */
+  announcementText: string;
+  announcementEndsOn: string;
+  heroActions: LandingHeroActions;
+  pages: LandingPageEntry[];
 }
 
 export function toDraft(config: LandingConfig): LandingDraft {
@@ -109,6 +121,10 @@ export function toDraft(config: LandingConfig): LandingDraft {
       teamLayout: config.design.teamLayout,
       sectionTones: Object.fromEntries(config.design.sectionTones.map((item) => [item.id, item.tone])),
     },
+    announcementText: config.announcement.text ?? "",
+    announcementEndsOn: config.announcement.endsOn ?? "",
+    heroActions: { ...config.heroActions },
+    pages: config.pages.map((page) => ({ ...page })),
   };
 }
 
@@ -175,7 +191,41 @@ export function fromDraft(draft: LandingDraft): LandingConfig {
         return tone === "plain" ? [] : [{ id: section.id, tone }];
       }),
     },
+    announcement: { text: textOrNull(draft.announcementText), endsOn: textOrNull(draft.announcementEndsOn) },
+    heroActions: { ...draft.heroActions },
+    pages: draft.pages
+      .filter((page) => page.title.trim() || page.body.trim() || page.slug.trim())
+      .map((page) => ({ slug: page.slug.trim().replace(/^-+|-+$/g, ""), title: page.title.trim(), body: page.body.trim(), inNav: page.inNav })),
   };
+}
+
+/**
+ * What the address field keeps while the user types: same characters as {@link pageSlugFromTitle} but a
+ * trailing hyphen survives (the next word is on its way); {@link fromDraft} trims it.
+ */
+export function normalizePageSlugInput(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, LANDING_DRAFT_LIMITS.pageSlug);
+}
+
+/**
+ * A page title → the address it gets (`Bonos regalo` → `bonos-regalo`): accents removed, lowercase, anything
+ * else becomes a single hyphen, cut to the API's limit without a trailing hyphen.
+ */
+export function pageSlugFromTitle(title: string): string {
+  return title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, LANDING_DRAFT_LIMITS.pageSlug)
+    .replace(/-+$/g, "");
 }
 
 /** Moves `id` one place up (`-1`) or down (`+1`); a move past either end is a no-op. */
@@ -231,6 +281,11 @@ const FIELD_LABELS: Record<string, string> = {
   "wording.bookLabel": "Texto del botón principal",
   "seo.description": "Descripción para buscadores",
   sections: "Orden de las secciones",
+  "announcement.text": "Texto del aviso",
+  "announcement.endsOn": "Fecha de fin del aviso",
+  "heroActions.primary": "Botón principal de la cabecera (necesita el teléfono o el WhatsApp que abre)",
+  "heroActions.secondary": "Segundo botón de la cabecera (distinto del principal y con su teléfono o WhatsApp)",
+  pages: "Páginas propias (cada una con una dirección distinta)",
 };
 
 const LIST_LABELS: Record<string, string> = {
@@ -248,6 +303,9 @@ const LIST_LABELS: Record<string, string> = {
   "teamProfiles.photoUrl": "Foto de una persona del equipo",
   "teamProfiles.bio": "Presentación de una persona del equipo",
   "wording.sectionTitles.title": "Título de la sección {n}",
+  "pages.slug": "Dirección de la página {n} (minúsculas, números y guiones)",
+  "pages.title": "Título de la página {n}",
+  "pages.body": "Texto de la página {n}",
 };
 
 /**
@@ -260,7 +318,7 @@ export function describeLandingSaveError(message: string): string {
   const body = message.replace(/^Invalid request body:\s*/, "");
   for (const part of body.split(";")) {
     const path = part.split(":")[0]?.trim() ?? "";
-    const list = path.match(/^(gallery|faq|contact\.social|highlights|testimonials|serviceDescriptions|teamProfiles|wording\.sectionTitles)\.(\d+)\.(\w+)$/);
+    const list = path.match(/^(gallery|faq|contact\.social|highlights|testimonials|serviceDescriptions|teamProfiles|wording\.sectionTitles|pages)\.(\d+)\.(\w+)$/);
     if (list) {
       const template = LIST_LABELS[`${list[1]}.${list[3]}`];
       if (template) labels.add(template.replace("{n}", String(Number(list[2]) + 1)));

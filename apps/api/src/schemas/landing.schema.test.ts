@@ -230,3 +230,51 @@ describe("landingConfigSchema — Hito 24b design", () => {
     }
   });
 });
+
+describe("landingConfigSchema — Hito 24c notice, hero buttons and own pages", () => {
+  it("keeps a landing stored before Hito 24c valid, with no notice, the usual buttons and no pages", () => {
+    const { announcement: _a, heroActions: _h, pages: _p, ...stored } = validLanding();
+    const parsed = landingConfigSchema.parse(stored);
+    assert.deepEqual(parsed.announcement, { text: null, endsOn: null });
+    assert.deepEqual(parsed.heroActions, { primary: "book", secondary: "services" });
+    assert.deepEqual(parsed.pages, []);
+  });
+
+  it("accepts a notice with a real end date and rejects an impossible one", () => {
+    const input = validLanding();
+    const ok = landingConfigSchema.parse({ ...input, announcement: { text: " Cerrado en agosto ", endsOn: "2026-08-31" } });
+    assert.deepEqual(ok.announcement, { text: "Cerrado en agosto", endsOn: "2026-08-31" });
+    for (const endsOn of ["2026-02-30", "31/08/2026", "2026-8-1"]) {
+      assert.equal(landingConfigSchema.safeParse({ ...input, announcement: { text: "Aviso", endsOn } }).success, false);
+    }
+    const tooLong = { text: "x".repeat(LANDING_LIMITS.announcementText + 1), endsOn: null };
+    assert.equal(landingConfigSchema.safeParse({ ...input, announcement: tooLong }).success, false);
+  });
+
+  it("requires the public number a contact button opens, and two different buttons", () => {
+    const input = validLanding();
+    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "whatsapp", secondary: "book" } }).success, true);
+    const noNumbers = { ...input, contact: { ...input.contact, whatsapp: null, phone: null } };
+    assert.equal(landingConfigSchema.safeParse({ ...noNumbers, heroActions: { primary: "whatsapp", secondary: "book" } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...noNumbers, heroActions: { primary: "book", secondary: "call" } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "book", secondary: "book" } }).success, false);
+    assert.equal(landingConfigSchema.safeParse({ ...input, heroActions: { primary: "services", secondary: "none" } }).success, false);
+  });
+
+  it("accepts up to three pages with distinct URL-safe addresses", () => {
+    const input = validLanding();
+    const page = { slug: "bonos-regalo", title: "Bonos regalo", body: "## Cómo funcionan\n\n- Válidos un año", inNav: true };
+    assert.equal(landingConfigSchema.safeParse({ ...input, pages: [page] }).success, true);
+    const bad = [
+      [{ ...page, slug: "Bonos Regalo" }],
+      [{ ...page, slug: "bonos--regalo" }],
+      [{ ...page, slug: "../admin" }],
+      [{ ...page, body: "  " }],
+      [page, { ...page, title: "Otra" }],
+      [page, { ...page, slug: "a" }, { ...page, slug: "b" }, { ...page, slug: "c" }],
+    ];
+    for (const pages of bad) {
+      assert.equal(landingConfigSchema.safeParse({ ...input, pages }).success, false);
+    }
+  });
+});

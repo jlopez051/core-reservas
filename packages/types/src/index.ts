@@ -137,6 +137,12 @@ export interface LandingConfig {
   wording: LandingWording;
   /** Hito 24b: the business's own look within closed, tested choices. `"mood"` = what its Mood does. */
   design: LandingDesign;
+  /** Hito 24c. */
+  announcement: LandingAnnouncement;
+  /** Hito 24c. */
+  heroActions: LandingHeroActions;
+  /** Hito 24c: up to 3 own pages. */
+  pages: LandingPageEntry[];
 }
 
 /** Hito 24b: curated title + text font pairs, independent of the Mood. `"mood"` = the Mood's own fonts. */
@@ -158,6 +164,34 @@ export type LandingTeamLayout = (typeof LANDING_TEAM_LAYOUTS)[number];
 /** Hito 24b: background of a section: the page's, tinted with the brand colour, or a dark band of it. */
 export const LANDING_SECTION_TONES = ["plain", "tint", "inverse"] as const;
 export type LandingSectionTone = (typeof LANDING_SECTION_TONES)[number];
+
+/** Hito 24c: what the hero's main and second buttons do. Contact actions need the matching public number. */
+export const LANDING_HERO_PRIMARY_ACTIONS = ["book", "whatsapp", "call"] as const;
+export type LandingHeroPrimaryAction = (typeof LANDING_HERO_PRIMARY_ACTIONS)[number];
+export const LANDING_HERO_SECONDARY_ACTIONS = ["services", "book", "whatsapp", "call", "none"] as const;
+export type LandingHeroSecondaryAction = (typeof LANDING_HERO_SECONDARY_ACTIONS)[number];
+
+export interface LandingHeroActions {
+  primary: LandingHeroPrimaryAction;
+  secondary: LandingHeroSecondaryAction;
+}
+
+/** Hito 24c: one-line notice above the navigation ("Cerrado del 10 al 20 de agosto"). */
+export interface LandingAnnouncement {
+  text: string | null;
+  /** Last day it is shown (`YYYY-MM-DD`, in the tenant's timezone). `null` = until removed. */
+  endsOn: string | null;
+}
+
+/** Hito 24c: a page of the business's own, at `/{slug}/p/{slug}`. Plain text: blank lines split paragraphs,
+ * `## ` starts a subheading and `- ` a list item. */
+export interface LandingPageEntry {
+  slug: string;
+  title: string;
+  body: string;
+  /** Also linked from the top navigation (the footer always links it). */
+  inNav: boolean;
+}
 
 export interface LandingDesign {
   fontPair: LandingFontPair;

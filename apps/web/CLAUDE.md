@@ -932,3 +932,12 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
   con `resolveLandingLayout(mood, design)`, nunca con `LANDING_MOOD_LAYOUTS[mood]` directo en la landing o sus fichas.
 - Centrar según `layout.align === "center"`, no según el tipo de cabecera.
 - Una pareja nueva se añade en `app/fonts/pair-fonts.ts` (variables `--font-mood-*`) y en `LANDING_FONT_PAIRS`.
+
+## Web del negocio, Fase 1b funcionalidad (Hito 24c, `docs/hitos/24c_web_negocio_fase1b_funcionalidad.md`)
+
+- `LandingConfig.announcement`, `heroActions` y `pages`. Lógica pura en `lib/landing-extras.ts` (aviso activo en la
+  zona del negocio, botones con sus caídas, texto de páginas a bloques, imagen al compartir, sitemap), con tests.
+- Rutas públicas nuevas: `/{slug}/p/[pagina]`, `/{slug}/imagen-compartir` (PNG, `next/og`) y `/{slug}/sitemap.xml`.
+  **Regla:** la imagen generada nunca descarga una URL del negocio; solo usa el DTO público.
+- La galería es `gallery-grid.tsx` (cliente, `<dialog>` nativo). Un enlace nuevo en el menú cuenta para `navFrom`
+  en `landing-chrome.tsx#LandingNav`.

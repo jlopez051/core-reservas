@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BookingFunnel } from "@/components/public/booking-funnel";
 import { LandingPage } from "@/components/public/landing/landing-page";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { shareImageHref } from "@/lib/landing-extras";
 import { absoluteUrl } from "@/lib/site-url";
 
 /**
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[slug]">): Promis
     return {};
   }
   const description = tenant.landing.seo.description ?? tenant.landing.hero.subheadline ?? undefined;
-  const image = tenant.coverImageUrl ?? tenant.landing.gallery[0]?.url ?? tenant.logoUrl;
+  const image = tenant.coverImageUrl ?? tenant.landing.gallery[0]?.url ?? absoluteUrl(shareImageHref(tenant.slug));
   const canonical = absoluteUrl(`/${encodeURIComponent(tenant.slug)}`);
   return {
     title: tenant.name,

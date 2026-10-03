@@ -4,6 +4,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { copy } from "@/lib/public-copy";
 import { bookingHref, telHref, whatsappHref } from "@/lib/landing";
+import { activeAnnouncement, ownPageHref } from "@/lib/landing-extras";
 import { bookLabel, navLabel } from "@/lib/landing-wording";
 import { legalNoticeHref } from "@/lib/legal-notice";
 import { privacyHref } from "@/lib/privacy-policy";
@@ -42,10 +43,15 @@ export function LandingNav({
   onHome?: boolean;
 }) {
   const links = NAV_SECTIONS.filter((id) => sections.includes(id));
+  const navPages = landing.pages.filter((page) => page.inNav);
   const home = `/${encodeURIComponent(tenant.slug)}`;
+  // Hito 24c: with own pages the menu can reach 9 links. The more links, the wider the screen it waits for;
+  // it wraps instead of pushing the page sideways if the names are long.
+  const count = links.length + navPages.length;
+  const navFrom = count > 6 ? "xl:block" : count > 5 ? "lg:block" : "md:block";
   return (
     <header className={cn(sticky && "sticky top-0 z-20", layout.nav)}>
-      <div className={cn(LANDING_CONTAINER, "flex h-16 items-center gap-6")}>
+      <div className={cn(LANDING_CONTAINER, "flex min-h-16 items-center gap-6 py-2")}>
         <Link href={home} className={cn("mr-auto flex min-w-0 items-center gap-3", FOCUS_OUTLINE)}>
           {tenant.logoUrl ? (
             <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-white p-0.5">
@@ -54,13 +60,20 @@ export function LandingNav({
           ) : null}
           <span className={cn("truncate", layout.navName)}>{tenant.name}</span>
         </Link>
-        <nav aria-label={copy("landing.nav.label")} className="hidden md:block">
-          <ul className="flex items-center gap-6">
+        <nav aria-label={copy("landing.nav.label")} className={cn("hidden min-w-0", navFrom)}>
+          <ul className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1">
             {links.map((id) => (
               <li key={id}>
                 <a href={`${onHome ? "" : home}#${sectionAnchor(id)}`} className={cn("text-sm text-ink-muted hover:text-ink", FOCUS_OUTLINE)}>
                   {navLabel(landing, id)}
                 </a>
+              </li>
+            ))}
+            {navPages.map((page) => (
+              <li key={page.slug}>
+                <Link href={ownPageHref(tenant.slug, page.slug)} className={cn("text-sm text-ink-muted hover:text-ink", FOCUS_OUTLINE)}>
+                  {page.title}
+                </Link>
               </li>
             ))}
           </ul>
@@ -158,7 +171,14 @@ export function LandingFooter({ tenant, landing, layout }: { tenant: PublicTenan
           )}
         >
           <p>{copy("landing.footer.copyright", { tenantName: tenant.name })}</p>
-          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+          <ul className={cn("flex flex-wrap gap-x-5 gap-y-2", centered && "justify-center")}>
+            {landing.pages.map((page) => (
+              <li key={page.slug}>
+                <Link href={ownPageHref(tenant.slug, page.slug)} className={cn("underline underline-offset-2 hover:text-ink", FOCUS_OUTLINE)}>
+                  {page.title}
+                </Link>
+              </li>
+            ))}
             <li>
               <Link href={privacyHref(tenant.slug)} className={cn("underline underline-offset-2 hover:text-ink", FOCUS_OUTLINE)}>
                 {copy("landing.footer.privacy")}
@@ -173,6 +193,22 @@ export function LandingFooter({ tenant, landing, layout }: { tenant: PublicTenan
         </div>
       </div>
     </footer>
+  );
+}
+
+/**
+ * Hito 24c: the business's one-line notice, above the navigation (it scrolls away; the navigation stays).
+ * Rendered only while active (`lib/landing-extras.ts#activeAnnouncement`, the business's own clock).
+ */
+export function AnnouncementBar({ tenant, landing, now }: { tenant: PublicTenantDto; landing: LandingConfig; now?: Date }) {
+  const text = activeAnnouncement(landing, tenant.timezone, now);
+  if (!text) {
+    return null;
+  }
+  return (
+    <aside aria-label={copy("landing.announcement.label")} className="bg-[var(--brand-primary)] text-[var(--brand-on-primary)]">
+      <p className={cn(LANDING_CONTAINER, "py-2.5 text-center text-sm leading-snug font-medium")}>{text}</p>
+    </aside>
   );
 }
 

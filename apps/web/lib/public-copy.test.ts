@@ -24,6 +24,8 @@ const ALLOWED_VARS = new Set([
   "controller", // Hito 22a, step3.privacy.basic (registered name or trade name of the business)
   "phone", // Hito 22a, manage.cancel.callUs (the business phone from its landing)
   "pageName", // Hito 23b, detail.meta.title (the service or the person the detail page is about)
+  "index", // Hito 24c, gallery.open / gallery.counter (position of the photo, from 1)
+  "total", // Hito 24c, gallery.open / gallery.counter (number of photos)
 ]);
 
 test("every placeholder is a known variable and copy() fills all of them", () => {

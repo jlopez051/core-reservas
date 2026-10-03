@@ -20,9 +20,10 @@ import {
   type OpenStatus,
 } from "@/lib/landing";
 import { inverseSectionStyle, sectionToneOf } from "@/lib/landing-design";
+import { resolveHeroActions, type HeroAction } from "@/lib/landing-extras";
 import { bookLabel, sectionTitle } from "@/lib/landing-wording";
 import type { LandingConfig, LandingSectionId, PublicTenantDto, Weekday } from "@/types/public";
-import { LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
+import { AnnouncementBar, LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
 import { LandingImage } from "./landing-image";
 import {
   AboutSection,
@@ -81,6 +82,7 @@ export function LandingPage({
       )}
 
       <div className={cn("bg-surface", !preview && "pb-24 sm:pb-0")}>
+        <AnnouncementBar tenant={tenant} landing={landing} now={now} />
         <LandingNav tenant={tenant} landing={landing} sections={sections} layout={layout} sticky={!preview} onHome />
         <LandingHero tenant={tenant} landing={landing} status={status} layout={layout} />
         <LandingFacts tenant={tenant} landing={landing} today={today} layout={layout} />
@@ -170,36 +172,59 @@ function CoverMedia({ tenant, className }: { tenant: PublicTenantDto; className:
   );
 }
 
+/**
+ * The hero's two buttons (Hito 24c): what each does is the business's choice (`landing.heroActions`), resolved
+ * with its fallbacks in `lib/landing-extras.ts#resolveHeroActions`.
+ */
 function HeroCtas({
-  slug,
-  label,
+  tenant,
+  landing,
   centered = false,
   onDark = false,
   bookClassName,
 }: {
-  slug: string;
-  label: string;
+  tenant: PublicTenantDto;
+  landing: LandingConfig;
   centered?: boolean;
   onDark?: boolean;
-  /** Overrides the book button's colours where it would vanish (the brand-colour band). */
+  /** Overrides the main button's colours where it would vanish (the brand-colour band). */
   bookClassName?: string;
 }) {
+  const { primary, secondary } = resolveHeroActions(tenant.slug, landing, tenant.name, sectionAnchor("services"));
   return (
     <div className={cn("mt-8 flex flex-wrap gap-3", centered && "justify-center")}>
-      <Link href={bookingHref(slug)} className={cn(BOOK_LINK_CLASS, bookClassName)}>
-        {label}
-      </Link>
-      <a
-        href={`#${sectionAnchor("services")}`}
-        className={cn(
-          buttonVariants({ size: "lg", variant: "outline" }),
-          "h-12 bg-transparent px-6 text-base font-semibold",
-          onDark ? "border-current text-current hover:bg-white/10 hover:text-current" : "border-border-strong text-ink",
-        )}
-      >
-        {copy("landing.cta.seeServices")}
-      </a>
+      <HeroActionLink action={primary} className={cn(BOOK_LINK_CLASS, bookClassName)} />
+      {secondary ? (
+        <HeroActionLink
+          action={secondary}
+          className={cn(
+            buttonVariants({ size: "lg", variant: "outline" }),
+            "h-12 bg-transparent px-6 text-base font-semibold",
+            onDark ? "border-current text-current hover:bg-white/10 hover:text-current" : "border-border-strong text-ink",
+          )}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function HeroActionLink({ action, className }: { action: HeroAction; className: string }) {
+  if (action.kind === "book") {
+    return (
+      <Link href={action.href} className={className}>
+        {action.label}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={action.href}
+      className={className}
+      aria-label={action.ariaLabel ?? undefined}
+      {...(action.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+    >
+      {action.label}
+    </a>
   );
 }
 
@@ -215,7 +240,6 @@ function LandingHero({
   layout: LandingMoodLayout;
 }) {
   const { headline, subheadline } = landing.hero;
-  const label = bookLabel(landing);
   const centered = layout.align === "center";
 
   if (layout.hero === "cover") {
@@ -247,8 +271,8 @@ function LandingHero({
           {headline ? <p className="mt-5 max-w-2xl text-xl leading-snug lg:text-2xl">{headline}</p> : null}
           {subheadline ? <p className="mt-2 max-w-xl text-base opacity-85">{subheadline}</p> : null}
           <HeroCtas
-            slug={tenant.slug}
-            label={label}
+            tenant={tenant}
+            landing={landing}
             centered={centered}
             onDark
             bookClassName={photo ? undefined : "bg-[var(--brand-on-primary)] text-[var(--brand-primary)] hover:bg-[var(--brand-on-primary)]/90"}
@@ -268,7 +292,7 @@ function LandingHero({
             <h1 className="mood-heading mt-5 text-5xl leading-[0.98] tracking-[-0.03em] break-words text-ink sm:text-6xl lg:text-7xl">{tenant.name}</h1>
             {headline ? <p className="mt-5 max-w-xl text-xl leading-snug text-ink">{headline}</p> : null}
             {subheadline ? <p className="mt-2 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-            <HeroCtas slug={tenant.slug} label={label} />
+            <HeroCtas tenant={tenant} landing={landing} />
           </div>
           <ul aria-hidden="true" className="grid h-80 grid-cols-2 grid-rows-2 gap-2.5 sm:h-[26rem] lg:h-[32rem]">
             {photos.map((url, index) => (
@@ -297,7 +321,7 @@ function LandingHero({
           <h1 className="mood-heading mx-auto max-w-4xl text-5xl leading-[1.02] break-words text-ink sm:text-7xl lg:text-8xl">{tenant.name}</h1>
           {headline ? <p className="mood-heading mx-auto mt-6 max-w-2xl text-xl leading-snug text-ink italic lg:text-2xl">{headline}</p> : null}
           {subheadline ? <p className="mx-auto mt-3 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-          <HeroCtas slug={tenant.slug} label={label} centered />
+          <HeroCtas tenant={tenant} landing={landing} centered />
           <div className="mt-5">
             <OpenStatusLine status={status} />
           </div>
@@ -316,7 +340,7 @@ function LandingHero({
           <h1 className="mood-heading mt-5 text-5xl leading-[0.98] tracking-[-0.035em] break-words text-ink sm:text-6xl lg:text-7xl">{tenant.name}</h1>
           {headline ? <p className="mt-5 max-w-xl text-xl leading-snug text-ink">{headline}</p> : null}
           {subheadline ? <p className="mt-2 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-          <HeroCtas slug={tenant.slug} label={label} />
+          <HeroCtas tenant={tenant} landing={landing} />
         </div>
         <CoverMedia tenant={tenant} className="order-1 aspect-[4/3] rounded-[calc(var(--radius)*1.4)] lg:order-2 lg:aspect-[5/4]" />
       </div>
@@ -444,7 +468,7 @@ function LandingSection({
     case "team":
       return data.resources ? <TeamSection slug={tenant.slug} resources={data.resources} profiles={profiles} layout={layout} title={title} tone={tone} toneStyle={inverseStyle} /> : null;
     case "gallery":
-      return <GallerySection gallery={landing.gallery} layout={layout} title={title} tone={tone} toneStyle={inverseStyle} />;
+      return <GallerySection gallery={landing.gallery} layout={layout} tenantName={tenant.name} title={title} tone={tone} toneStyle={inverseStyle} />;
     case "testimonials":
       return <TestimonialsSection testimonials={landing.testimonials} layout={layout} title={title} tone={tone} toneStyle={inverseStyle} />;
     case "hours":

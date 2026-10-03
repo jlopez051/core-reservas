@@ -46,6 +46,12 @@ export const LANDING_LIMITS = {
   whatsapp: 30,
   bookLabel: 30,
   sectionTitle: 60,
+  // Hito 24c
+  announcementText: 140,
+  pages: 3,
+  pageSlug: 40,
+  pageTitle: 60,
+  pageBody: 6000,
 } as const;
 
 /**
@@ -99,10 +105,31 @@ export function createDefaultLandingConfig(): LandingConfig {
     testimonials: [],
     wording: { bookLabel: null, sectionTitles: [] },
     design: createDefaultLandingDesign(),
+    announcement: { text: null, endsOn: null },
+    heroActions: createDefaultHeroActions(),
+    pages: [],
   };
 }
 
 /** Hito 24b: every design choice on "what the Mood does", i.e. the page as it looked before. */
+export function createDefaultHeroActions(): LandingConfig["heroActions"] {
+  return { primary: "book", secondary: "services" };
+}
+
+/** Hito 24c: lowercase words joined by single hyphens (`horarios-de-verano`), as in the page's URL. */
+export function isPageSlug(value: string): boolean {
+  return value.length <= LANDING_LIMITS.pageSlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+
+/** Hito 24c: a real calendar day written `YYYY-MM-DD` (`2026-02-30` is rejected). */
+export function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export function createDefaultLandingDesign(): LandingConfig["design"] {
   return { fontPair: "mood", hero: "mood", servicesLayout: "mood", teamLayout: "mood", sectionTones: [] };
 }

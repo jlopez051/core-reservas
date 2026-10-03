@@ -14,9 +14,10 @@ import {
   servicesOf,
   type LandingData,
 } from "@/lib/landing";
-import type { LandingConfig, PublicProductDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
+import { parsePageBody } from "@/lib/landing-extras";
+import type { LandingConfig, LandingPageEntry, PublicProductDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 import { bookLabel } from "@/lib/landing-wording";
-import { LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
+import { AnnouncementBar, LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
 import { LandingImage } from "./landing-image";
 import {
   BOOK_LINK_CLASS,
@@ -196,6 +197,55 @@ export function ProductDetailPage({ product, ...props }: DetailProps & { product
   );
 }
 
+/**
+ * `/{slug}/p/{page}` (Hito 24c): a page the business wrote itself (gift vouchers, how to get here, policies...).
+ * Plain text turned into blocks by `lib/landing-extras.ts#parsePageBody`; every string is rendered escaped.
+ */
+export function OwnPageDetail({ page, ...props }: DetailProps & { page: LandingPageEntry }) {
+  const { tenant, landing } = props;
+  const layout = resolveLandingLayout(tenant.mood, landing.design);
+  const centered = layout.align === "center";
+  const label = bookLabel(landing);
+  return (
+    <DetailFrame {...props} layout={layout} bookHref={bookingHref(tenant.slug)} bookLabel={label}>
+      <div className={LANDING_CONTAINER}>
+        <article className="mx-auto max-w-[68ch] pt-6 pb-16 lg:pb-24">
+          <div className={cn(centered && "text-center")}>
+            <Link href={`/${encodeURIComponent(tenant.slug)}`} className={cn("text-sm text-ink-muted underline underline-offset-4 hover:text-ink", FOCUS_OUTLINE)}>
+              {copy("detail.back", { tenantName: tenant.name })}
+            </Link>
+            <h1 className="mood-heading mt-8 text-4xl leading-[1.05] tracking-[-0.02em] break-words text-ink sm:text-5xl lg:mt-12 lg:text-6xl">{page.title}</h1>
+          </div>
+          <div className="mt-10 text-lg leading-relaxed text-ink">
+            {parsePageBody(page.body).map((block, index) =>
+              block.kind === "heading" ? (
+                <h2 key={index} className="mood-heading mt-10 mb-3 text-2xl leading-snug text-ink first:mt-0">
+                  {block.text}
+                </h2>
+              ) : block.kind === "list" ? (
+                <ul key={index} className="mt-4 list-disc space-y-1.5 pl-6 marker:text-ink-muted first:mt-0">
+                  {block.items.map((item, itemIndex) => (
+                    <li key={itemIndex}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p key={index} className="mt-4 whitespace-pre-line first:mt-0">
+                  {block.text}
+                </p>
+              ),
+            )}
+          </div>
+          <div className={cn("mt-12 flex", centered && "justify-center")}>
+            <Link href={bookingHref(tenant.slug)} className={BOOK_LINK_CLASS}>
+              {label}
+            </Link>
+          </div>
+        </article>
+      </div>
+    </DetailFrame>
+  );
+}
+
 function DetailFrame({
   tenant,
   landing,
@@ -211,6 +261,7 @@ function DetailFrame({
   return (
     <>
       <div className="bg-surface pb-24 sm:pb-0">
+        <AnnouncementBar tenant={tenant} landing={landing} />
         <LandingNav tenant={tenant} landing={landing} sections={getRenderableSections(landing, data)} layout={layout} sticky />
         <main>{children}</main>
         <LandingFooter tenant={tenant} landing={landing} layout={layout} />

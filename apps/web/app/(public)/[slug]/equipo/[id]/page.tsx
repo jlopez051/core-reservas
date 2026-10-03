@@ -4,6 +4,7 @@ import { TeamMemberDetailPage } from "@/components/public/landing/landing-detail
 import { buildDetailJsonLd, indexTeamProfiles, teamMemberHref } from "@/lib/landing";
 import { copy } from "@/lib/public-copy";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { shareImageHref } from "@/lib/landing-extras";
 import { absoluteUrl } from "@/lib/site-url";
 
 /**
@@ -34,7 +35,7 @@ export async function generateMetadata({ params }: PageProps<"/[slug]/equipo/[id
   const title = copy("detail.meta.title", { pageName: page.resource.name, tenantName: page.tenant.name });
   const profile = indexTeamProfiles(page.landing).get(page.resource.id);
   const description = profile?.bio ?? profile?.role ?? undefined;
-  const image = profile?.photoUrl ?? page.tenant.coverImageUrl ?? page.tenant.logoUrl;
+  const image = profile?.photoUrl ?? page.tenant.coverImageUrl ?? absoluteUrl(shareImageHref(page.tenant.slug));
   const images = image ? [{ url: image }] : undefined;
   const canonical = absoluteUrl(teamMemberHref(page.tenant.slug, page.resource.id));
   return {
