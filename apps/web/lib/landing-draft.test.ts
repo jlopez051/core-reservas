@@ -9,13 +9,14 @@ const base: LandingConfig = {
   hero: { headline: "Titular", subheadline: null },
   about: { text: "Texto", imageUrl: "https://example.com/a.jpg" },
   gallery: [{ url: "https://example.com/g.jpg", alt: "Interior" }],
-  contact: { address: "Calle 1", mapsUrl: null, phone: null, email: "a@b.com", social: [{ network: "web", url: "https://x.com" }] },
+  contact: { address: "Calle 1", mapsUrl: null, phone: null, whatsapp: null, email: "a@b.com", social: [{ network: "web", url: "https://x.com" }] },
   faq: [{ question: "¿P?", answer: "R" }],
   seo: { description: null },
   highlights: [{ title: "Sin esperas", text: null }],
   serviceDescriptions: [{ serviceId: "s-1", text: "Sesión estándar" }],
   teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg", bio: null }],
   testimonials: [{ quote: "Muy bien", author: "Ana" }],
+  wording: { bookLabel: "Pedir cita", sectionTitles: [{ id: "services", title: "Tratamientos" }] },
 };
 
 test("toDraft/fromDraft round-trips a valid config", () => {
@@ -91,4 +92,29 @@ test("describeLandingSaveError names the new lists", () => {
   const text = describeLandingSaveError("Invalid request body: testimonials.1.author: Too small; teamProfiles.0.photoUrl: must be https");
   assert.match(text, /Autor de la opinión 2/);
   assert.match(text, /Foto de una persona del equipo/);
+});
+
+test("fromDraft keeps the page's own wording in section order and drops blank titles (Hito 24a)", () => {
+  const draft = toDraft(base);
+  draft.sectionTitles = { faq: " Dudas ", team: "   ", services: "Tratamientos" };
+  draft.bookLabel = "  ";
+  draft.whatsapp = " +34 600 000 000 ";
+  const config = fromDraft(draft);
+  assert.deepEqual(config.wording, {
+    bookLabel: null,
+    sectionTitles: [
+      { id: "services", title: "Tratamientos" },
+      { id: "faq", title: "Dudas" },
+    ],
+  });
+  assert.equal(config.contact.whatsapp, "+34 600 000 000");
+});
+
+test("describeLandingSaveError names the wording and WhatsApp fields (Hito 24a)", () => {
+  const message = describeLandingSaveError(
+    "Invalid request body: contact.whatsapp: bad; wording.bookLabel: too long; wording.sectionTitles.1.title: too long",
+  );
+  assert.match(message, /WhatsApp/);
+  assert.match(message, /Texto del botón principal/);
+  assert.match(message, /Título de la sección 2/);
 });

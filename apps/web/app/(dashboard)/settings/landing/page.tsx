@@ -18,7 +18,9 @@ import {
   toDraft,
   type LandingDraft,
 } from "@/lib/landing-draft";
+import { defaultSectionTitle } from "@/lib/landing-wording";
 import { parseMood } from "@/lib/mood";
+import { copy } from "@/lib/public-copy";
 import { PORTAL_PAGE_HEX } from "@/lib/public-theme";
 import { buildThemedRootStyle, parseTenantTheme } from "@/lib/tenant-theme";
 import { useSession } from "@/lib/session-context";
@@ -327,6 +329,33 @@ export default function LandingEditorPage() {
               />
             </Card>
 
+            <Card title="Textos de la página">
+              <p className="text-xs text-ink-muted">
+                Escríbelos como hablas a tus clientes. Si dejas un campo vacío, se usa el texto que ves en gris.
+              </p>
+              <TextField
+                id="landing-book-label"
+                label="Botón principal"
+                value={draft.bookLabel}
+                placeholder={copy("landing.cta.book")}
+                max={LIMITS.bookLabel}
+                onChange={(bookLabel) => update({ bookLabel })}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {draft.sections.map((section) => (
+                  <TextField
+                    key={section.id}
+                    id={`landing-section-title-${section.id}`}
+                    label={`Título de ${SECTION_LABELS[section.id]}`}
+                    value={draft.sectionTitles[section.id] ?? ""}
+                    placeholder={defaultSectionTitle(section.id)}
+                    max={LIMITS.sectionTitle}
+                    onChange={(title) => update({ sectionTitles: { ...draft.sectionTitles, [section.id]: title } })}
+                  />
+                ))}
+              </div>
+            </Card>
+
             <Card title="Sobre nosotros">
               <TextField
                 id="landing-about"
@@ -521,7 +550,19 @@ export default function LandingEditorPage() {
                 <TextField id="landing-phone" label="Teléfono público" type="tel" value={draft.phone} max={LIMITS.phone} onChange={(phone) => update({ phone })} />
                 <TextField id="landing-email" label="Email público" type="email" value={draft.email} max={LIMITS.email} onChange={(email) => update({ email })} />
               </div>
-              <p className="text-xs text-ink-muted">Se publican tal cual. El número de WhatsApp del negocio nunca se muestra.</p>
+              <TextField
+                id="landing-whatsapp"
+                label="WhatsApp para clientes (con prefijo de país)"
+                type="tel"
+                value={draft.whatsapp}
+                placeholder="+34 600 123 456"
+                max={LIMITS.whatsapp}
+                onChange={(whatsapp) => update({ whatsapp })}
+              />
+              <p className="text-xs text-ink-muted">
+                Se publican tal cual. Con WhatsApp, la página muestra «Escribir por WhatsApp» y un botón junto a «Reservar» en el
+                móvil. El número que usa el sistema para enviar mensajes no se publica nunca.
+              </p>
               {draft.social.map((link, index) => (
                 <RowShell
                   key={index}
@@ -699,6 +740,7 @@ function TextField({
   onChange,
   multiline = false,
   type = "text",
+  placeholder,
 }: {
   id: string;
   label: string;
@@ -707,6 +749,7 @@ function TextField({
   onChange: (value: string) => void;
   multiline?: boolean;
   type?: "text" | "tel" | "email";
+  placeholder?: string;
 }) {
   const counterId = `${id}-count`;
   return (
@@ -728,6 +771,7 @@ function TextField({
         <input
           id={id}
           type={type}
+          placeholder={placeholder}
           maxLength={max}
           aria-describedby={counterId}
           className={inputClassName}

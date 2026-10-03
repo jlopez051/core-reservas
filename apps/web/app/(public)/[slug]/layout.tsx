@@ -7,6 +7,8 @@ import { PORTAL_PAGE_HEX } from "@/lib/public-theme";
 import { buildThemedRootStyle } from "@/lib/tenant-theme";
 import { PublicTenantProvider } from "@/lib/public-tenant-context";
 import { copy } from "@/lib/public-copy";
+import { getSiteOrigin } from "@/lib/site-url";
+import { tenantIconDataUri } from "@/lib/tenant-icon";
 
 /**
  * Server Component root of the public booking portal (Hito 8, Fase 3 —
@@ -31,8 +33,13 @@ import { copy } from "@/lib/public-copy";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const tenant = await getPublicTenant(slug);
+  const origin = getSiteOrigin();
   return {
     title: tenant ? copy("meta.title", { tenantName: tenant.name }) : "Reserva no encontrada",
+    // Hito 24a: absolute URLs (Open Graph images, canonical links) resolve against the portal's real origin.
+    ...(origin ? { metadataBase: new URL(origin) } : {}),
+    // Hito 24a: the business's own tab icon (its logo, else its initial on its colour), never the platform's.
+    ...(tenant ? { icons: { icon: tenant.logoUrl ?? tenantIconDataUri(tenant.name, tenant.primaryColor) } } : {}),
   };
 }
 

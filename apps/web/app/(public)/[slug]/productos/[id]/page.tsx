@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetailPage } from "@/components/public/landing/landing-detail";
+import { buildDetailJsonLd, productHref } from "@/lib/landing";
 import { copy } from "@/lib/public-copy";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { absoluteUrl } from "@/lib/site-url";
 
 /**
  * `/{slug}/productos/{id}` (Hito 23b): public page of one active product (photo, description, price), linked
@@ -31,8 +33,15 @@ export async function generateMetadata({ params }: PageProps<"/[slug]/productos/
   }
   const title = copy("detail.meta.title", { pageName: page.product.name, tenantName: page.tenant.name });
   const description = page.product.description ?? undefined;
-  const images = page.product.imageUrl ? [{ url: page.product.imageUrl }] : undefined;
-  return { title, description, openGraph: { title, description, type: "website", ...(images ? { images } : {}) } };
+  const image = page.product.imageUrl ?? page.tenant.coverImageUrl ?? page.tenant.logoUrl;
+  const images = image ? [{ url: image }] : undefined;
+  const canonical = absoluteUrl(productHref(page.tenant.slug, page.product.id));
+  return {
+    title,
+    description,
+    ...(canonical ? { alternates: { canonical } } : {}),
+    openGraph: { title, description, type: "website", ...(images ? { images } : {}) },
+  };
 }
 
 export default async function PublicProductPage({ params }: PageProps<"/[slug]/productos/[id]">) {
@@ -41,5 +50,17 @@ export default async function PublicProductPage({ params }: PageProps<"/[slug]/p
   if (!page) {
     notFound();
   }
-  return <ProductDetailPage {...page} />;
+  const pageUrl = absoluteUrl(productHref(page.tenant.slug, page.product.id));
+  const homeUrl = absoluteUrl(`/${encodeURIComponent(page.tenant.slug)}`);
+  const jsonLd = buildDetailJsonLd(
+    page.tenant,
+    { kind: "product", name: page.product.name, description: page.product.description, imageUrl: page.product.imageUrl },
+    pageUrl && homeUrl ? { homeUrl, pageUrl } : null,
+  );
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <ProductDetailPage {...page} />
+    </>
+  );
 }

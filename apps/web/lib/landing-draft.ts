@@ -39,6 +39,9 @@ export const LANDING_DRAFT_LIMITS = {
   testimonials: 6,
   testimonialQuote: 300,
   testimonialAuthor: 60,
+  whatsapp: 30,
+  bookLabel: 30,
+  sectionTitle: 60,
 } as const;
 
 export interface LandingDraft {
@@ -52,6 +55,8 @@ export interface LandingDraft {
   address: string;
   mapsUrl: string;
   phone: string;
+  /** Hito 24a: public WhatsApp number, international format. */
+  whatsapp: string;
   email: string;
   social: Array<{ network: LandingSocialNetwork; url: string }>;
   faq: Array<{ question: string; answer: string }>;
@@ -62,6 +67,10 @@ export interface LandingDraft {
   /** By `Resource.id`, same rule as {@link serviceDescriptions}. */
   teamProfiles: Record<string, { role: string; photoUrl: string; bio: string }>;
   testimonials: Array<{ quote: string; author: string }>;
+  /** Hito 24a: main button text, `""` = the default. */
+  bookLabel: string;
+  /** Hito 24a: own heading per section, `""` (or absent) = the default. */
+  sectionTitles: Partial<Record<LandingSectionId, string>>;
 }
 
 export function toDraft(config: LandingConfig): LandingDraft {
@@ -76,6 +85,7 @@ export function toDraft(config: LandingConfig): LandingDraft {
     address: config.contact.address ?? "",
     mapsUrl: config.contact.mapsUrl ?? "",
     phone: config.contact.phone ?? "",
+    whatsapp: config.contact.whatsapp ?? "",
     email: config.contact.email ?? "",
     social: config.contact.social.map((link) => ({ ...link })),
     faq: config.faq.map((item) => ({ ...item })),
@@ -86,6 +96,8 @@ export function toDraft(config: LandingConfig): LandingDraft {
       config.teamProfiles.map((item) => [item.resourceId, { role: item.role ?? "", photoUrl: item.photoUrl ?? "", bio: item.bio ?? "" }]),
     ),
     testimonials: config.testimonials.map((item) => ({ ...item })),
+    bookLabel: config.wording.bookLabel ?? "",
+    sectionTitles: Object.fromEntries(config.wording.sectionTitles.map((item) => [item.id, item.title])),
   };
 }
 
@@ -113,6 +125,7 @@ export function fromDraft(draft: LandingDraft): LandingConfig {
       address: textOrNull(draft.address),
       mapsUrl: textOrNull(draft.mapsUrl),
       phone: textOrNull(draft.phone),
+      whatsapp: textOrNull(draft.whatsapp),
       email: textOrNull(draft.email),
       social: draft.social.filter((link) => link.url.trim()).map((link) => ({ network: link.network, url: link.url.trim() })),
     },
@@ -132,6 +145,14 @@ export function fromDraft(draft: LandingDraft): LandingConfig {
     testimonials: draft.testimonials
       .filter((item) => item.quote.trim() || item.author.trim())
       .map((item) => ({ quote: item.quote.trim(), author: item.author.trim() })),
+    wording: {
+      bookLabel: textOrNull(draft.bookLabel),
+      // In the page's section order, blank titles dropped (blank = keep the default heading).
+      sectionTitles: draft.sections.flatMap((section) => {
+        const title = draft.sectionTitles[section.id]?.trim() ?? "";
+        return title ? [{ id: section.id, title }] : [];
+      }),
+    },
   };
 }
 
@@ -184,6 +205,8 @@ const FIELD_LABELS: Record<string, string> = {
   "contact.mapsUrl": "Enlace de mapa",
   "contact.phone": "Teléfono público",
   "contact.email": "Email público",
+  "contact.whatsapp": "WhatsApp (con prefijo de país, p. ej. +34)",
+  "wording.bookLabel": "Texto del botón principal",
   "seo.description": "Descripción para buscadores",
   sections: "Orden de las secciones",
 };
@@ -202,6 +225,7 @@ const LIST_LABELS: Record<string, string> = {
   "teamProfiles.role": "Cargo de una persona del equipo",
   "teamProfiles.photoUrl": "Foto de una persona del equipo",
   "teamProfiles.bio": "Presentación de una persona del equipo",
+  "wording.sectionTitles.title": "Título de la sección {n}",
 };
 
 /**
@@ -214,7 +238,7 @@ export function describeLandingSaveError(message: string): string {
   const body = message.replace(/^Invalid request body:\s*/, "");
   for (const part of body.split(";")) {
     const path = part.split(":")[0]?.trim() ?? "";
-    const list = path.match(/^(gallery|faq|contact\.social|highlights|testimonials|serviceDescriptions|teamProfiles)\.(\d+)\.(\w+)$/);
+    const list = path.match(/^(gallery|faq|contact\.social|highlights|testimonials|serviceDescriptions|teamProfiles|wording\.sectionTitles)\.(\d+)\.(\w+)$/);
     if (list) {
       const template = LIST_LABELS[`${list[1]}.${list[3]}`];
       if (template) labels.add(template.replace("{n}", String(Number(list[2]) + 1)));

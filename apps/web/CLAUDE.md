@@ -913,3 +913,15 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
 - Ajustes (2026-10-03): sin «Color secundario» (no se usaba; la columna `Tenant.secondaryColor` sigue en la base de datos y
   el `PATCH` ya no la envía) ni la vista previa de botón e insignia (las tarjetas de Mood ya muestran el color). Bajo el
   color primario solo queda el aviso cuando el contraste obliga a ajustarlo.
+
+## Web del negocio, Fase 1a (Hito 24a, `docs/hitos/24a_web_negocio_fase1a.md`)
+
+- Textos propios en `LandingConfig.wording` (botón principal y título por sección). **Regla:** cualquier texto general
+  de la landing que el negocio pueda renombrar se resuelve en `lib/landing-wording.ts` (`sectionTitle`, `navLabel`,
+  `bookLabel`), nunca con `copy("landing.x.title")` suelto en un componente.
+- WhatsApp público en `contact.whatsapp` (`lib/landing.ts#whatsappHref`); nunca `Tenant.whatsappNumber`.
+- Pie completo y `/{slug}/aviso-legal` (`lib/legal-notice.ts`, plantilla pendiente de revisión legal).
+- Favicon por negocio (`lib/tenant-icon.ts`). El de la plataforma vive en `public/favicon.ico` y se declara en
+  `app/layout.tsx`; no volver a ponerlo en `app/favicon.ico` o saldrá también en las webs de los negocios.
+- Canónicas, `metadataBase` y migas usan `lib/site-url.ts` (`PORTAL_BASE_URL`); sin esa variable se omiten.
+

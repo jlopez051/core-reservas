@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TeamMemberDetailPage } from "@/components/public/landing/landing-detail";
-import { indexTeamProfiles } from "@/lib/landing";
+import { buildDetailJsonLd, indexTeamProfiles, teamMemberHref } from "@/lib/landing";
 import { copy } from "@/lib/public-copy";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { absoluteUrl } from "@/lib/site-url";
 
 /**
  * `/{slug}/equipo/{id}` (Hito 23b): public page of one active resource (role, photo and bio from the landing
@@ -33,8 +34,15 @@ export async function generateMetadata({ params }: PageProps<"/[slug]/equipo/[id
   const title = copy("detail.meta.title", { pageName: page.resource.name, tenantName: page.tenant.name });
   const profile = indexTeamProfiles(page.landing).get(page.resource.id);
   const description = profile?.bio ?? profile?.role ?? undefined;
-  const images = profile?.photoUrl ? [{ url: profile.photoUrl }] : undefined;
-  return { title, description, openGraph: { title, description, type: "profile", ...(images ? { images } : {}) } };
+  const image = profile?.photoUrl ?? page.tenant.coverImageUrl ?? page.tenant.logoUrl;
+  const images = image ? [{ url: image }] : undefined;
+  const canonical = absoluteUrl(teamMemberHref(page.tenant.slug, page.resource.id));
+  return {
+    title,
+    description,
+    ...(canonical ? { alternates: { canonical } } : {}),
+    openGraph: { title, description, type: "profile", ...(images ? { images } : {}) },
+  };
 }
 
 export default async function PublicTeamMemberPage({ params }: PageProps<"/[slug]/equipo/[id]">) {
@@ -43,5 +51,15 @@ export default async function PublicTeamMemberPage({ params }: PageProps<"/[slug
   if (!page) {
     notFound();
   }
-  return <TeamMemberDetailPage {...page} />;
+  const profile = indexTeamProfiles(page.landing).get(page.resource.id);
+  const path = teamMemberHref(page.tenant.slug, page.resource.id);
+  const pageUrl = absoluteUrl(path);
+  const homeUrl = absoluteUrl(`/${encodeURIComponent(page.tenant.slug)}`);
+  const jsonLd = buildDetailJsonLd(page.tenant, { kind: "person", name: page.resource.name, role: profile?.role ?? null, bio: profile?.bio ?? null, imageUrl: profile?.photoUrl ?? null }, pageUrl && homeUrl ? { homeUrl, pageUrl } : null);
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <TeamMemberDetailPage {...page} />
+    </>
+  );
 }

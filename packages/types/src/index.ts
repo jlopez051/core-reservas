@@ -116,6 +116,9 @@ export interface LandingConfig {
     mapsUrl: string | null;
     /** The business's PUBLIC contact phone, chosen by the tenant. Never `Tenant.whatsappNumber`. */
     phone: string | null;
+    /** Hito 24a: the number customers can message on WhatsApp (`wa.me` link), in international format
+     * (`+34 600 123 456`). Chosen by the tenant; never `Tenant.whatsappNumber` (the bot's number). */
+    whatsapp: string | null;
     email: string | null;
     social: Array<{ network: LandingSocialNetwork; url: string }>;
   };
@@ -130,6 +133,19 @@ export interface LandingConfig {
   teamProfiles: Array<{ resourceId: string; role: string | null; photoUrl: string | null; bio: string | null }>;
   /** Hito 21d: customer quotes the tenant enters and answers for (never generated). */
   testimonials: Array<{ quote: string; author: string }>;
+  /** Hito 24a: the business's own words for the page's fixed texts. Empty = the default wording. */
+  wording: LandingWording;
+}
+
+/**
+ * Hito 24a: texts of the landing the tenant may rename, so two businesses do not read the same
+ * "Servicios" / "Reservar". Each entry is optional; a section without one keeps its default title.
+ */
+export interface LandingWording {
+  /** Main call to action of the page ("Pedir cita"), `null` = the default. */
+  bookLabel: string | null;
+  /** At most one title per section id. */
+  sectionTitles: Array<{ id: LandingSectionId; title: string }>;
 }
 
 /**

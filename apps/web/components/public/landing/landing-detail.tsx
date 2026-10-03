@@ -15,6 +15,7 @@ import {
   type LandingData,
 } from "@/lib/landing";
 import type { LandingConfig, PublicProductDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
+import { bookLabel } from "@/lib/landing-wording";
 import { LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
 import { LandingImage } from "./landing-image";
 import {
@@ -122,7 +123,7 @@ export function TeamMemberDetailPage({ resource, ...props }: DetailProps & { res
   const bookHref = bookingHref(tenant.slug, offered.length === 1 ? offered[0]?.id : undefined);
 
   return (
-    <DetailFrame {...props} layout={layout} bookHref={bookHref} bookLabel={copy("landing.cta.book")}>
+    <DetailFrame {...props} layout={layout} bookHref={bookHref} bookLabel={bookLabel(landing)}>
       <DetailHeader
         tenant={tenant}
         layout={layout}
@@ -146,7 +147,7 @@ export function TeamMemberDetailPage({ resource, ...props }: DetailProps & { res
         }
         cta={
           <Link href={bookHref} className={BOOK_LINK_CLASS}>
-            {copy("landing.cta.book")}
+            {bookLabel(landing)}
           </Link>
         }
       />
@@ -169,12 +170,12 @@ export function TeamMemberDetailPage({ resource, ...props }: DetailProps & { res
 }
 
 export function ProductDetailPage({ product, ...props }: DetailProps & { product: PublicProductDto }) {
-  const { tenant, products } = props;
+  const { tenant, landing, products } = props;
   const layout = LANDING_MOOD_LAYOUTS[tenant.mood];
   const others = (products ?? []).filter((item) => item.id !== product.id);
 
   return (
-    <DetailFrame {...props} layout={layout} bookHref={bookingHref(tenant.slug)} bookLabel={copy("landing.cta.book")}>
+    <DetailFrame {...props} layout={layout} bookHref={bookingHref(tenant.slug)} bookLabel={bookLabel(landing)}>
       <DetailHeader
         tenant={tenant}
         layout={layout}
@@ -203,18 +204,18 @@ function DetailFrame({
   products,
   layout,
   bookHref,
-  bookLabel,
+  bookLabel: label,
   children,
 }: DetailProps & { layout: LandingMoodLayout; bookHref: string; bookLabel: string; children: ReactNode }) {
   const data: LandingData = { services, resources, products };
   return (
     <>
       <div className="bg-surface pb-24 sm:pb-0">
-        <LandingNav tenant={tenant} sections={getRenderableSections(landing, data)} layout={layout} sticky />
+        <LandingNav tenant={tenant} landing={landing} sections={getRenderableSections(landing, data)} layout={layout} sticky />
         <main>{children}</main>
-        <LandingFooter tenant={tenant} layout={layout} />
+        <LandingFooter tenant={tenant} landing={landing} layout={layout} />
       </div>
-      <MobileBookBar href={bookHref} label={bookLabel} />
+      <MobileBookBar href={bookHref} label={label} whatsapp={landing.contact.whatsapp} tenantName={tenant.name} />
     </>
   );
 }

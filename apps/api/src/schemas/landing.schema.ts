@@ -3,6 +3,7 @@ import { LANDING_SECTION_IDS, LANDING_SOCIAL_NETWORKS, type LandingConfig } from
 import {
   createDefaultLandingConfig,
   isHttpsUrl,
+  isInternationalPhone,
   isValidLandingSections,
   LANDING_LIMITS,
   upgradeStoredLanding,
@@ -72,6 +73,10 @@ const landingObjectSchema = z
         address: optionalText(LANDING_LIMITS.address),
         mapsUrl: httpsUrl.nullable(),
         phone: optionalText(LANDING_LIMITS.phone),
+        // Hito 24a. `.default(null)`: contact blocks stored before this field existed stay valid.
+        whatsapp: optionalText(LANDING_LIMITS.whatsapp)
+          .refine((value) => value === null || isInternationalPhone(value), "must be an international phone (+country code)")
+          .default(null),
         email: z.preprocess(
           (value) => (typeof value === "string" && value.trim().length === 0 ? null : value),
           z.string().trim().max(LANDING_LIMITS.email).pipe(z.email()).nullable(),
@@ -130,6 +135,17 @@ const landingObjectSchema = z
           .strict(),
       )
       .max(LANDING_LIMITS.testimonials),
+    // Hito 24a. `.default(...)`: landings stored before this field existed keep the default wording.
+    wording: z
+      .object({
+        bookLabel: optionalText(LANDING_LIMITS.bookLabel),
+        sectionTitles: z
+          .array(z.object({ id: z.enum(LANDING_SECTION_IDS), title: requiredText(LANDING_LIMITS.sectionTitle) }).strict())
+          .max(LANDING_SECTION_IDS.length)
+          .refine(uniqueBy((item: { id: string }) => item.id), "one title per section"),
+      })
+      .strict()
+      .default({ bookLabel: null, sectionTitles: [] }),
   })
   .strict();
 

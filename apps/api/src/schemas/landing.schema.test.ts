@@ -15,6 +15,7 @@ function validLanding(): LandingConfig {
       address: "Calle 1",
       mapsUrl: "https://maps.example.com/x",
       phone: "+34 600 000 000",
+      whatsapp: "+34 600 000 000",
       email: "hola@example.com",
       social: [{ network: "instagram", url: "https://instagram.com/x" }],
     },
@@ -158,5 +159,45 @@ describe("landingConfigSchema — Hito 21d content", () => {
     );
     assert.deepEqual(landing.highlights, []);
     assert.deepEqual(landing.testimonials, []);
+  });
+});
+
+describe("landingConfigSchema — Hito 24a wording and WhatsApp", () => {
+  it("keeps a landing stored before Hito 24a valid, with the default wording and no WhatsApp", () => {
+    const { wording: _wording, ...stored } = validLanding();
+    const { whatsapp: _whatsapp, ...contact } = stored.contact;
+    const parsed = landingConfigSchema.parse({ ...stored, contact });
+    assert.deepEqual(parsed.wording, { bookLabel: null, sectionTitles: [] });
+    assert.equal(parsed.contact.whatsapp, null);
+  });
+
+  it("accepts own section titles and a book label, and normalizes a blank label to null", () => {
+    const parsed = landingConfigSchema.parse({
+      ...validLanding(),
+      wording: { bookLabel: "  ", sectionTitles: [{ id: "services", title: "Tratamientos" }] },
+    });
+    assert.equal(parsed.wording.bookLabel, null);
+    assert.deepEqual(parsed.wording.sectionTitles, [{ id: "services", title: "Tratamientos" }]);
+  });
+
+  it("rejects two titles for one section, an unknown section and an over-long label", () => {
+    const input = validLanding();
+    const bad = [
+      { ...input, wording: { bookLabel: null, sectionTitles: [{ id: "faq", title: "A" }, { id: "faq", title: "B" }] } },
+      { ...input, wording: { bookLabel: null, sectionTitles: [{ id: "blog", title: "A" }] } },
+      { ...input, wording: { bookLabel: "x".repeat(LANDING_LIMITS.bookLabel + 1), sectionTitles: [] } },
+    ];
+    for (const value of bad) {
+      assert.equal(landingConfigSchema.safeParse(value).success, false);
+    }
+  });
+
+  it("accepts a WhatsApp number with its country code and rejects one without it", () => {
+    const input = validLanding();
+    const withNumber = (whatsapp: string) => ({ ...input, contact: { ...input.contact, whatsapp } });
+    assert.equal(landingConfigSchema.safeParse(withNumber("+34 600-123.456")).success, true);
+    assert.equal(landingConfigSchema.safeParse(withNumber("600 123 456")).success, false);
+    assert.equal(landingConfigSchema.safeParse(withNumber("+34 6")).success, false);
+    assert.equal(landingConfigSchema.parse(withNumber(" ")).contact.whatsapp, null);
   });
 });

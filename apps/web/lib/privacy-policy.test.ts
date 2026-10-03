@@ -30,13 +30,14 @@ function landingWithContact(address: string | null, email: string | null): Landi
     hero: { headline: null, subheadline: null },
     about: null,
     gallery: [],
-    contact: { address, mapsUrl: null, phone: null, email, social: [] },
+    contact: { address, mapsUrl: null, phone: null, whatsapp: null, email, social: [] },
     faq: [],
     seo: { description: null },
     highlights: [],
     serviceDescriptions: [],
     teamProfiles: [],
     testimonials: [],
+    wording: { bookLabel: null, sectionTitles: [] },
   };
 }
 

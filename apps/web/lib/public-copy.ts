@@ -306,6 +306,16 @@ export const PORTAL_COPY = {
   "landing.products.note": "Se compran en el negocio.",
   "detail.product.note": "Lo tienes a la venta en el negocio. Pregunta por él cuando vengas.",
   "detail.product.others": "Otros productos",
+  // ---- Hito 24a (SIN FIRMA, see UNSIGNED_COPY_KEYS)
+  "landing.contact.whatsapp": "WhatsApp",
+  "landing.contact.whatsappAction": "Escribir por WhatsApp",
+  "landing.cta.whatsapp": "WhatsApp",
+  "landing.cta.whatsapp.aria": "Escribir a {{tenantName}} por WhatsApp",
+  "landing.footer.legal": "Aviso legal",
+  "landing.footer.contact": "Contacto",
+  "landing.footer.follow": "Síguenos",
+  "legal.title": "Aviso legal",
+  "legal.intro": "Datos de quien es titular de esta web y condiciones para usarla.",
 } as const;
 
 export type PortalCopyKey = keyof typeof PORTAL_COPY;
@@ -455,6 +465,15 @@ export const UNSIGNED_COPY_KEYS = [
   "landing.products.note",
   "detail.product.note",
   "detail.product.others",
+  "landing.contact.whatsapp",
+  "landing.contact.whatsappAction",
+  "landing.cta.whatsapp",
+  "landing.cta.whatsapp.aria",
+  "landing.footer.legal",
+  "landing.footer.contact",
+  "landing.footer.follow",
+  "legal.title",
+  "legal.intro",
 ] as const satisfies readonly PortalCopyKey[];
 
 export type CopyVars = Readonly<Record<string, string | number>>;

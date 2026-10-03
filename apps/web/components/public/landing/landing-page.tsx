@@ -13,9 +13,11 @@ import {
   indexServiceDescriptions,
   indexTeamProfiles,
   telHref,
+  whatsappHref,
   type LandingData,
   type OpenStatus,
 } from "@/lib/landing";
+import { bookLabel, sectionTitle } from "@/lib/landing-wording";
 import type { LandingConfig, LandingSectionId, PublicTenantDto, Weekday } from "@/types/public";
 import { LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
 import { LandingImage } from "./landing-image";
@@ -75,7 +77,7 @@ export function LandingPage({
       )}
 
       <div className={cn("bg-surface", !preview && "pb-24 sm:pb-0")}>
-        <LandingNav tenant={tenant} sections={sections} layout={layout} sticky={!preview} onHome />
+        <LandingNav tenant={tenant} landing={landing} sections={sections} layout={layout} sticky={!preview} onHome />
         <LandingHero tenant={tenant} landing={landing} status={status} layout={layout} />
         <LandingFacts tenant={tenant} landing={landing} today={today} layout={layout} />
         <main>
@@ -92,12 +94,14 @@ export function LandingPage({
               profiles={profiles}
             />
           ))}
-          <LandingFinal slug={tenant.slug} layout={layout} />
+          <LandingFinal slug={tenant.slug} label={bookLabel(landing)} layout={layout} />
         </main>
-        <LandingFooter tenant={tenant} layout={layout} />
+        <LandingFooter tenant={tenant} landing={landing} layout={layout} />
       </div>
 
-      {preview ? null : <MobileBookBar href={bookingHref(tenant.slug)} />}
+      {preview ? null : (
+        <MobileBookBar href={bookingHref(tenant.slug)} label={bookLabel(landing)} whatsapp={landing.contact.whatsapp} tenantName={tenant.name} />
+      )}
     </>
   );
 }
@@ -156,11 +160,11 @@ function CoverMedia({ tenant, className }: { tenant: PublicTenantDto; className:
   );
 }
 
-function HeroCtas({ slug, centered = false }: { slug: string; centered?: boolean }) {
+function HeroCtas({ slug, label, centered = false }: { slug: string; label: string; centered?: boolean }) {
   return (
     <div className={cn("mt-8 flex flex-wrap gap-3", centered && "justify-center")}>
       <Link href={bookingHref(slug)} className={BOOK_LINK_CLASS}>
-        {copy("landing.cta.book")}
+        {label}
       </Link>
       <a
         href={`#${sectionAnchor("services")}`}
@@ -195,7 +199,7 @@ function LandingHero({
           <h1 className="mood-heading mx-auto max-w-4xl text-5xl leading-[1.02] break-words text-ink sm:text-7xl lg:text-8xl">{tenant.name}</h1>
           {headline ? <p className="mood-heading mx-auto mt-6 max-w-2xl text-xl leading-snug text-ink italic lg:text-2xl">{headline}</p> : null}
           {subheadline ? <p className="mx-auto mt-3 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-          <HeroCtas slug={tenant.slug} centered />
+          <HeroCtas slug={tenant.slug} label={bookLabel(landing)} centered />
           <div className="mt-5">
             <OpenStatusLine status={status} />
           </div>
@@ -213,7 +217,7 @@ function LandingHero({
           <h1 className="mood-heading mt-5 text-5xl leading-[0.98] tracking-[-0.035em] break-words text-ink sm:text-6xl lg:text-7xl">{tenant.name}</h1>
           {headline ? <p className="mt-5 max-w-xl text-xl leading-snug text-ink">{headline}</p> : null}
           {subheadline ? <p className="mt-2 max-w-xl text-base text-ink-muted">{subheadline}</p> : null}
-          <HeroCtas slug={tenant.slug} />
+          <HeroCtas slug={tenant.slug} label={bookLabel(landing)} />
         </div>
         <CoverMedia tenant={tenant} className="order-1 aspect-[4/3] rounded-[calc(var(--radius)*1.4)] lg:order-2 lg:aspect-[5/4]" />
       </div>
@@ -234,7 +238,7 @@ function LandingFacts({
   layout: LandingMoodLayout;
 }) {
   const todayWindow = today ? getWeeklyHours(tenant.businessHours).find((row) => row.weekday === today)?.window : undefined;
-  const { address, mapsUrl, phone } = landing.contact;
+  const { address, mapsUrl, phone, whatsapp } = landing.contact;
   const linkClass = cn("font-semibold text-ink underline underline-offset-4", FOCUS_OUTLINE);
   return (
     <div className={LANDING_CONTAINER}>
@@ -271,12 +275,22 @@ function LandingFacts({
             </dd>
           </div>
         ) : null}
+        {whatsapp ? (
+          <div className={layout.factItem}>
+            <dt className="text-sm text-ink-muted">{copy("landing.contact.whatsapp")}</dt>
+            <dd className="mt-0.5">
+              <a href={whatsappHref(whatsapp)} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                {copy("landing.contact.whatsappAction")}
+              </a>
+            </dd>
+          </div>
+        ) : null}
       </dl>
     </div>
   );
 }
 
-function LandingFinal({ slug, layout }: { slug: string; layout: LandingMoodLayout }) {
+function LandingFinal({ slug, label, layout }: { slug: string; label: string; layout: LandingMoodLayout }) {
   return (
     <section aria-labelledby="landing-final-title" className={layout.section}>
       <div className={LANDING_CONTAINER}>
@@ -288,7 +302,7 @@ function LandingFinal({ slug, layout }: { slug: string; layout: LandingMoodLayou
             <p className="mt-2 text-base opacity-80">{copy("landing.final.text")}</p>
           </div>
           <Link href={bookingHref(slug)} className={cn(BOOK_LINK_CLASS, layout.finalButton)}>
-            {copy("landing.cta.book")}
+            {label}
           </Link>
         </div>
       </div>
@@ -315,26 +329,27 @@ function LandingSection({
   descriptions: Map<string, string>;
   profiles: Map<string, LandingConfig["teamProfiles"][number]>;
 }) {
+  const title = sectionTitle(landing, id);
   switch (id) {
     case "services":
-      return <ServicesSection slug={tenant.slug} services={data.services} descriptions={descriptions} layout={layout} />;
+      return <ServicesSection slug={tenant.slug} services={data.services} descriptions={descriptions} layout={layout} title={title} />;
     case "products":
-      return data.products ? <ProductsSection slug={tenant.slug} products={data.products} layout={layout} /> : null;
+      return data.products ? <ProductsSection slug={tenant.slug} products={data.products} layout={layout} title={title} /> : null;
     case "about":
-      return landing.about ? <AboutSection about={landing.about} layout={layout} /> : null;
+      return landing.about ? <AboutSection about={landing.about} layout={layout} title={title} /> : null;
     case "highlights":
-      return <HighlightsSection highlights={landing.highlights} layout={layout} />;
+      return <HighlightsSection highlights={landing.highlights} layout={layout} title={title} />;
     case "team":
-      return data.resources ? <TeamSection slug={tenant.slug} resources={data.resources} profiles={profiles} layout={layout} /> : null;
+      return data.resources ? <TeamSection slug={tenant.slug} resources={data.resources} profiles={profiles} layout={layout} title={title} /> : null;
     case "gallery":
-      return <GallerySection gallery={landing.gallery} layout={layout} />;
+      return <GallerySection gallery={landing.gallery} layout={layout} title={title} />;
     case "testimonials":
-      return <TestimonialsSection testimonials={landing.testimonials} layout={layout} />;
+      return <TestimonialsSection testimonials={landing.testimonials} layout={layout} title={title} />;
     case "hours":
-      return <HoursSection businessHours={tenant.businessHours} today={today} layout={layout} />;
+      return <HoursSection businessHours={tenant.businessHours} today={today} layout={layout} title={title} />;
     case "contact":
-      return <ContactSection contact={landing.contact} layout={layout} />;
+      return <ContactSection contact={landing.contact} layout={layout} title={title} />;
     case "faq":
-      return <FaqSection faq={landing.faq} layout={layout} />;
+      return <FaqSection faq={landing.faq} layout={layout} title={title} />;
   }
 }

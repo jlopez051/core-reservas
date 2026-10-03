@@ -16,6 +16,9 @@ import {
   servicesOf,
   teamMemberHref,
   telHref,
+  whatsappHref,
+  customSectionTitle,
+  buildDetailJsonLd,
 } from "./landing";
 
 function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
@@ -25,13 +28,14 @@ function landing(overrides: Partial<LandingConfig> = {}): LandingConfig {
     hero: { headline: null, subheadline: null },
     about: null,
     gallery: [],
-    contact: { address: null, mapsUrl: null, phone: null, email: null, social: [] },
+    contact: { address: null, mapsUrl: null, phone: null, whatsapp: null, email: null, social: [] },
     faq: [],
     seo: { description: null },
     highlights: [],
     serviceDescriptions: [],
     teamProfiles: [],
     testimonials: [],
+    wording: { bookLabel: null, sectionTitles: [] },
     ...overrides,
   };
 }
@@ -64,7 +68,7 @@ test("getRenderableSections keeps the tenant's order and skips empty optional se
     sections: [...LANDING_SECTION_IDS].reverse().map((id) => ({ id, visible: true })),
     about: { text: "x", imageUrl: null },
     faq: [{ question: "q", answer: "a" }],
-    contact: { address: null, mapsUrl: null, phone: null, email: null, social: [{ network: "web", url: "https://x.com" }] },
+    contact: { address: null, mapsUrl: null, phone: null, whatsapp: null, email: null, social: [{ network: "web", url: "https://x.com" }] },
   });
   const full = getRenderableSections(reordered, { services: null, resources: [{ id: "r1", name: "Ana" }], products: null });
   assert.deepEqual(full, ["faq", "contact", "hours", "team", "about", "services"]);
@@ -97,7 +101,7 @@ test("getTenantWeekday reads the tenant's clock, not the server's", () => {
 test("buildLocalBusinessJsonLd only carries published data and cannot break out of its script tag", () => {
   const json = buildLocalBusinessJsonLd(
     { ...tenant, name: "Acme </script><script>alert(1)</script>" },
-    landing({ contact: { address: "Calle 1", mapsUrl: null, phone: "+34 600", email: null, social: [] } }),
+    landing({ contact: { address: "Calle 1", mapsUrl: null, phone: "+34 600", whatsapp: null, email: null, social: [] } }),
   );
   assert.ok(!json.includes("</script>"));
   const parsed = JSON.parse(json) as Record<string, unknown>;
@@ -191,4 +195,42 @@ test("getRenderableSections shows products only when there are some (Hito 23b)",
   assert.ok(!getRenderableSections(landing(), { ...data, products: [] }).includes("products"));
   const one = [{ id: "p-1", name: "Champú", description: null, price: "9.5", imageUrl: null }];
   assert.ok(getRenderableSections(landing(), { ...data, products: one }).includes("products"));
+});
+
+test("whatsappHref opens wa.me with the full international number (Hito 24a)", () => {
+  assert.equal(whatsappHref("+34 600-12.34 56"), "https://wa.me/34600123456");
+});
+
+test("getRenderableSections shows contact with only a WhatsApp number (Hito 24a)", () => {
+  const data = { services: [], resources: [], products: null };
+  const onlyWhatsapp = landing({ contact: { address: null, mapsUrl: null, phone: null, whatsapp: "+34 600 000 000", email: null, social: [] } });
+  assert.ok(getRenderableSections(onlyWhatsapp, data).includes("contact"));
+  assert.ok(!getRenderableSections(landing(), data).includes("contact"));
+});
+
+test("customSectionTitle returns the tenant's title or null (Hito 24a)", () => {
+  const renamed = landing({ wording: { bookLabel: null, sectionTitles: [{ id: "services", title: "Tratamientos" }] } });
+  assert.equal(customSectionTitle(renamed, "services"), "Tratamientos");
+  assert.equal(customSectionTitle(renamed, "team"), null);
+});
+
+test("buildDetailJsonLd describes the page's subject and adds breadcrumbs only with absolute URLs (Hito 24a)", () => {
+  const service = JSON.parse(
+    buildDetailJsonLd({ name: "Acme" }, { kind: "service", name: "Corte </script>", description: null, imageUrl: null }, null),
+  ) as Array<Record<string, unknown>>;
+  assert.equal(service.length, 1);
+  assert.equal(service[0]?.["@type"], "Service");
+  assert.deepEqual(service[0]?.provider, { "@type": "LocalBusiness", name: "Acme" });
+  assert.ok(!buildDetailJsonLd({ name: "Acme" }, { kind: "service", name: "</script>", description: null, imageUrl: null }, null).includes("</"));
+
+  const person = JSON.parse(
+    buildDetailJsonLd(
+      { name: "Acme" },
+      { kind: "person", name: "Ana", role: "Fundadora", bio: null, imageUrl: "https://example.com/a.jpg" },
+      { homeUrl: "https://x.es/acme", pageUrl: "https://x.es/acme/equipo/r1" },
+    ),
+  ) as Array<Record<string, unknown>>;
+  assert.equal(person[0]?.["@type"], "Person");
+  assert.equal(person[0]?.jobTitle, "Fundadora");
+  assert.equal(person[1]?.["@type"], "BreadcrumbList");
 });

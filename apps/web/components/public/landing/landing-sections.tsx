@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { copy, type PortalCopyKey } from "@/lib/public-copy";
 import { formatServicePrice } from "@/lib/public-format";
-import { bookingHref, getWeeklyHours, productHref, serviceDescriptionOf, serviceHref, teamMemberHref, telHref } from "@/lib/landing";
+import { bookingHref, getWeeklyHours, productHref, serviceDescriptionOf, serviceHref, teamMemberHref, telHref, whatsappHref } from "@/lib/landing";
 import type { LandingConfig, PublicBusinessHours, PublicProductDto, PublicResourceDto, PublicServiceDto, Weekday } from "@/types/public";
 import { LandingImage } from "./landing-image";
 import { LANDING_CONTAINER, type LandingMoodLayout } from "./mood-layout";
@@ -214,9 +214,17 @@ export function ProductsSection({
   );
 }
 
-export function AboutSection({ about, layout }: { about: NonNullable<LandingConfig["about"]>; layout: LandingMoodLayout }) {
+export function AboutSection({
+  about,
+  layout,
+  title = copy("landing.about.title"),
+}: {
+  about: NonNullable<LandingConfig["about"]>;
+  layout: LandingMoodLayout;
+  title?: string;
+}) {
   return (
-    <SectionShell id="about" title={copy("landing.about.title")} layout={layout}>
+    <SectionShell id="about" title={title} layout={layout}>
       {about.imageUrl ? (
         <div className={layout.about}>
           <div className={cn("overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))]", layout.aboutImage, layout.imageRadius)}>
@@ -233,9 +241,17 @@ export function AboutSection({ about, layout }: { about: NonNullable<LandingConf
   );
 }
 
-export function HighlightsSection({ highlights, layout }: { highlights: LandingConfig["highlights"]; layout: LandingMoodLayout }) {
+export function HighlightsSection({
+  highlights,
+  layout,
+  title = copy("landing.highlights.title"),
+}: {
+  highlights: LandingConfig["highlights"];
+  layout: LandingMoodLayout;
+  title?: string;
+}) {
   return (
-    <SectionShell id="highlights" title={copy("landing.highlights.title")} layout={layout}>
+    <SectionShell id="highlights" title={title} layout={layout}>
       <ul className={layout.highlights}>
         {highlights.map((item, index) => (
           <li key={index} className={layout.highlightItem}>
@@ -312,11 +328,19 @@ export function initialsOf(name: string): string {
     .join("");
 }
 
-export function GallerySection({ gallery, layout }: { gallery: LandingConfig["gallery"]; layout: LandingMoodLayout }) {
+export function GallerySection({
+  gallery,
+  layout,
+  title = copy("landing.gallery.title"),
+}: {
+  gallery: LandingConfig["gallery"];
+  layout: LandingMoodLayout;
+  title?: string;
+}) {
   // 3+ photos: a mosaic with the first one twice as big; 1-2 photos: plain columns.
   const mosaic = gallery.length >= 3;
   return (
-    <SectionShell id="gallery" title={copy("landing.gallery.title")} layout={layout}>
+    <SectionShell id="gallery" title={title} layout={layout}>
       <ul
         className={cn(
           "grid gap-2.5",
@@ -340,11 +364,19 @@ export function GallerySection({ gallery, layout }: { gallery: LandingConfig["ga
   );
 }
 
-export function TestimonialsSection({ testimonials, layout }: { testimonials: LandingConfig["testimonials"]; layout: LandingMoodLayout }) {
+export function TestimonialsSection({
+  testimonials,
+  layout,
+  title = copy("landing.testimonials.title"),
+}: {
+  testimonials: LandingConfig["testimonials"];
+  layout: LandingMoodLayout;
+  title?: string;
+}) {
   if (layout.testimonials === "pull") {
     const [first, ...rest] = testimonials;
     return (
-      <SectionShell id="testimonials" title={copy("landing.testimonials.title")} layout={layout}>
+      <SectionShell id="testimonials" title={title} layout={layout}>
         {first ? (
           <figure className="mx-auto max-w-3xl text-center">
             <blockquote className="mood-heading text-3xl leading-snug text-ink lg:text-4xl">“{first.quote}”</blockquote>
@@ -367,7 +399,7 @@ export function TestimonialsSection({ testimonials, layout }: { testimonials: La
     );
   }
   return (
-    <SectionShell id="testimonials" title={copy("landing.testimonials.title")} layout={layout}>
+    <SectionShell id="testimonials" title={title} layout={layout}>
       <ul className="grid gap-4 md:grid-cols-3">
         {testimonials.map((item, index) => (
           <li key={index}>
@@ -400,14 +432,16 @@ export function HoursSection({
   businessHours,
   today,
   layout,
+  title = copy("landing.hours.title"),
 }: {
   businessHours: PublicBusinessHours;
   today: Weekday | null;
   layout: LandingMoodLayout;
+  title?: string;
 }) {
   const rows = getWeeklyHours(businessHours);
   return (
-    <SectionShell id="hours" title={copy("landing.hours.title")} layout={layout}>
+    <SectionShell id="hours" title={title} layout={layout}>
       <dl className={cn("w-full max-w-md", layout.hero === "masthead" && "mx-auto")}>
         {rows.map((row) => {
           const isToday = row.weekday === today;
@@ -428,17 +462,25 @@ export function HoursSection({
   );
 }
 
-const SOCIAL_COPY: Record<LandingConfig["contact"]["social"][number]["network"], PortalCopyKey> = {
+export const SOCIAL_COPY: Record<LandingConfig["contact"]["social"][number]["network"], PortalCopyKey> = {
   instagram: "landing.social.instagram",
   facebook: "landing.social.facebook",
   tiktok: "landing.social.tiktok",
   web: "landing.social.web",
 };
 
-export function ContactSection({ contact, layout }: { contact: LandingConfig["contact"]; layout: LandingMoodLayout }) {
+export function ContactSection({
+  contact,
+  layout,
+  title = copy("landing.contact.title"),
+}: {
+  contact: LandingConfig["contact"];
+  layout: LandingMoodLayout;
+  title?: string;
+}) {
   const centered = layout.hero === "masthead";
   return (
-    <SectionShell id="contact" title={copy("landing.contact.title")} layout={layout}>
+    <SectionShell id="contact" title={title} layout={layout}>
       <dl className={cn("grid gap-6 text-base text-ink sm:auto-cols-fr sm:grid-flow-col", centered && "text-center")}>
         {contact.address || contact.mapsUrl ? (
           <div>
@@ -459,6 +501,16 @@ export function ContactSection({ contact, layout }: { contact: LandingConfig["co
             <dd className="mt-1">
               <a href={telHref(contact.phone)} className={TEXT_LINK_CLASS}>
                 {contact.phone}
+              </a>
+            </dd>
+          </div>
+        ) : null}
+        {contact.whatsapp ? (
+          <div>
+            <dt className="text-sm text-ink-muted">{copy("landing.contact.whatsapp")}</dt>
+            <dd className="mt-1">
+              <a href={whatsappHref(contact.whatsapp)} target="_blank" rel="noopener noreferrer" className={TEXT_LINK_CLASS}>
+                {copy("landing.contact.whatsappAction")}
               </a>
             </dd>
           </div>
@@ -489,9 +541,17 @@ export function ContactSection({ contact, layout }: { contact: LandingConfig["co
   );
 }
 
-export function FaqSection({ faq, layout }: { faq: LandingConfig["faq"]; layout: LandingMoodLayout }) {
+export function FaqSection({
+  faq,
+  layout,
+  title = copy("landing.faq.title"),
+}: {
+  faq: LandingConfig["faq"];
+  layout: LandingMoodLayout;
+  title?: string;
+}) {
   return (
-    <SectionShell id="faq" title={copy("landing.faq.title")} layout={layout}>
+    <SectionShell id="faq" title={title} layout={layout}>
       <div className={cn(layout.hero === "masthead" && "mx-auto max-w-3xl", layout.hero === "split" && "border-t border-border")}>
         {faq.map((item, index) => (
           <details key={index} className={cn("group", layout.faqItem)} open={index === 0}>

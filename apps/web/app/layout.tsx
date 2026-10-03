@@ -23,6 +23,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Core Reservas",
   description: "Dashboard de administración — Core Reservas",
+  // Hito 24a: declared here (not as `app/favicon.ico`, which Next adds to EVERY page) so a business's public
+  // pages can replace it with their own icon in `app/(public)/[slug]/layout.tsx`.
+  icons: { icon: "/favicon.ico" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

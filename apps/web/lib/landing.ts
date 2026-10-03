@@ -50,8 +50,8 @@ function hasContent(id: LandingSectionId, landing: LandingConfig, data: LandingD
     case "gallery":
       return landing.gallery.length > 0;
     case "contact": {
-      const { address, mapsUrl, phone, email, social } = landing.contact;
-      return Boolean(address || mapsUrl || phone || email) || social.length > 0;
+      const { address, mapsUrl, phone, whatsapp, email, social } = landing.contact;
+      return Boolean(address || mapsUrl || phone || whatsapp || email) || social.length > 0;
     }
     case "faq":
       return landing.faq.length > 0;
@@ -146,6 +146,19 @@ export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
+/**
+ * `https://wa.me/<digits>` chat link for the landing's public WhatsApp number (Hito 24a). The API only stores
+ * international numbers (`+` and country code), so the digits are the full number `wa.me` expects.
+ */
+export function whatsappHref(number: string): string {
+  return `https://wa.me/${number.replace(/\D/g, "")}`;
+}
+
+/** The tenant's own title for a section (Hito 24a), or `null` to keep the default wording. */
+export function customSectionTitle(landing: Pick<LandingConfig, "wording">, id: LandingSectionId): string | null {
+  return landing.wording.sectionTitles.find((item) => item.id === id)?.title ?? null;
+}
+
 /** Public page of one service (Hito 23b), linked from the landing's service list. */
 export function serviceHref(slug: string, serviceId: string): string {
   return `/${encodeURIComponent(slug)}/servicios/${encodeURIComponent(serviceId)}`;
@@ -219,4 +232,57 @@ export function buildLocalBusinessJsonLd(tenant: PublicTenantDto, landing: Landi
   };
 
   return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
+/** What a detail page (Hito 23b) describes, for {@link buildDetailJsonLd}. */
+export type DetailJsonLdSubject =
+  | { kind: "service"; name: string; description: string | null; imageUrl: string | null }
+  | { kind: "product"; name: string; description: string | null; imageUrl: string | null }
+  | { kind: "person"; name: string; role: string | null; bio: string | null; imageUrl: string | null };
+
+/**
+ * schema.org JSON-LD of a detail page (Hito 24a): the `Service`, `Product` or `Person` it shows, tied to the
+ * business, plus a `BreadcrumbList` (business > page) when the absolute URLs are known (`pageUrl`/`homeUrl`
+ * from `lib/site-url.ts`). Only published data; no price offer, because the public DTO carries no currency.
+ * Same escaping as {@link buildLocalBusinessJsonLd}.
+ */
+export function buildDetailJsonLd(
+  tenant: Pick<PublicTenantDto, "name">,
+  subject: DetailJsonLdSubject,
+  urls: { homeUrl: string; pageUrl: string } | null,
+): string {
+  const business = { "@type": "LocalBusiness", name: tenant.name, ...(urls ? { url: urls.homeUrl } : {}) };
+  const image = subject.imageUrl ? { image: subject.imageUrl } : {};
+  const main: Record<string, unknown> =
+    subject.kind === "person"
+      ? {
+          "@context": "https://schema.org",
+          "@type": "Person",
+          name: subject.name,
+          ...(subject.role ? { jobTitle: subject.role } : {}),
+          ...(subject.bio ? { description: subject.bio } : {}),
+          ...image,
+          worksFor: business,
+        }
+      : {
+          "@context": "https://schema.org",
+          "@type": subject.kind === "service" ? "Service" : "Product",
+          name: subject.name,
+          ...(subject.description ? { description: subject.description } : {}),
+          ...image,
+          ...(subject.kind === "service" ? { provider: business } : { brand: { "@type": "Brand", name: tenant.name } }),
+        };
+
+  const graph: Array<Record<string, unknown>> = [main];
+  if (urls) {
+    graph.push({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: tenant.name, item: urls.homeUrl },
+        { "@type": "ListItem", position: 2, name: subject.name, item: urls.pageUrl },
+      ],
+    });
+  }
+  return JSON.stringify(graph).replace(/</g, "\\u003c");
 }

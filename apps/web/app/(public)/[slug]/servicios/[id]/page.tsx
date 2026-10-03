@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ServiceDetailPage } from "@/components/public/landing/landing-detail";
-import { indexServiceDescriptions, serviceDescriptionOf } from "@/lib/landing";
+import { buildDetailJsonLd, indexServiceDescriptions, serviceDescriptionOf, serviceHref } from "@/lib/landing";
 import { copy } from "@/lib/public-copy";
 import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { absoluteUrl } from "@/lib/site-url";
 
 /**
  * `/{slug}/servicios/{id}` (Hito 23b): public page of one active service, linked from the landing.
@@ -32,8 +33,15 @@ export async function generateMetadata({ params }: PageProps<"/[slug]/servicios/
   }
   const title = copy("detail.meta.title", { pageName: page.service.name, tenantName: page.tenant.name });
   const description = serviceDescriptionOf(page.service, indexServiceDescriptions(page.landing)) ?? undefined;
-  const images = page.service.imageUrl ? [{ url: page.service.imageUrl }] : undefined;
-  return { title, description, openGraph: { title, description, type: "website", ...(images ? { images } : {}) } };
+  const image = page.service.imageUrl ?? page.tenant.coverImageUrl ?? page.tenant.logoUrl;
+  const images = image ? [{ url: image }] : undefined;
+  const canonical = absoluteUrl(serviceHref(page.tenant.slug, page.service.id));
+  return {
+    title,
+    description,
+    ...(canonical ? { alternates: { canonical } } : {}),
+    openGraph: { title, description, type: "website", ...(images ? { images } : {}) },
+  };
 }
 
 export default async function PublicServicePage({ params }: PageProps<"/[slug]/servicios/[id]">) {
@@ -42,5 +50,14 @@ export default async function PublicServicePage({ params }: PageProps<"/[slug]/s
   if (!page) {
     notFound();
   }
-  return <ServiceDetailPage {...page} />;
+  const path = serviceHref(page.tenant.slug, page.service.id);
+  const pageUrl = absoluteUrl(path);
+  const homeUrl = absoluteUrl(`/${encodeURIComponent(page.tenant.slug)}`);
+  const jsonLd = buildDetailJsonLd(page.tenant, { kind: "service", name: page.service.name, description: serviceDescriptionOf(page.service, indexServiceDescriptions(page.landing)), imageUrl: page.service.imageUrl }, pageUrl && homeUrl ? { homeUrl, pageUrl } : null);
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <ServiceDetailPage {...page} />
+    </>
+  );
 }

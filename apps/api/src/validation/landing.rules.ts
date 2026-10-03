@@ -42,6 +42,10 @@ export const LANDING_LIMITS = {
   testimonialQuote: 300,
   testimonialAuthor: 60,
   entityId: 64,
+  // Hito 24a
+  whatsapp: 30,
+  bookLabel: 30,
+  sectionTitle: 60,
 } as const;
 
 /**
@@ -86,14 +90,28 @@ export function createDefaultLandingConfig(): LandingConfig {
     hero: { headline: null, subheadline: null },
     about: null,
     gallery: [],
-    contact: { address: null, mapsUrl: null, phone: null, email: null, social: [] },
+    contact: { address: null, mapsUrl: null, phone: null, whatsapp: null, email: null, social: [] },
     faq: [],
     seo: { description: null },
     highlights: [],
     serviceDescriptions: [],
     teamProfiles: [],
     testimonials: [],
+    wording: { bookLabel: null, sectionTitles: [] },
   };
+}
+
+/**
+ * `true` for a phone in international format that `https://wa.me/<digits>` can open: a leading `+`, then
+ * 8 to 15 digits (E.164), with optional spaces, dots or dashes between them. A number without its country
+ * code would open a chat with the wrong person, so it is rejected instead of guessed.
+ */
+export function isInternationalPhone(value: string): boolean {
+  if (!/^\+[\d\s.-]+$/.test(value)) {
+    return false;
+  }
+  const digits = value.replace(/\D/g, "").length;
+  return digits >= 8 && digits <= 15;
 }
 
 /**
