@@ -37,6 +37,7 @@ const tenant: PublicTenantDto = {
   coverImageUrl: "https://example.com/cover.jpg",
   primaryColor: "#123456",
   secondaryColor: "#654321",
+  siteBackground: null,
   timezone: "Europe/Madrid",
   businessHours: { mon: { open: "09:00", close: "18:00" }, sun: null },
   mood: "editorial",

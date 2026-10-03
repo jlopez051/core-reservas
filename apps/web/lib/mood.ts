@@ -4,7 +4,7 @@
  * section 1-2). A Mood changes typographic character (within the ALREADY
  * installed Geist/Geist Mono — see `app/globals.css`, no new/self-hosted
  * fonts in this phase), the radius scale (plus asymmetric per-corner tokens
- * for "artesanal"), the spacing/density scale, and motion timing. It NEVER
+ * for the retired "artesanal"), the spacing/density scale, and motion timing. It NEVER
  * changes color — `lib/contrast.ts#getAccessibleBrandColors` still derives
  * 100% of the brand color from `Tenant.primaryColor`, per Mood or not
  * ("el Mood decide la forma, el Tenant decide siempre el color", `16a` §4.2).
@@ -16,7 +16,7 @@
  * already documented in `apps/api/CLAUDE.md` for
  * `business-hours.rules.ts`/`apps/web/lib/business-hours.ts`).
  */
-export const MOOD_VALUES = ["contemporaneo", "editorial", "artesanal"] as const;
+export const MOOD_VALUES = ["contemporaneo", "editorial"] as const;
 
 export type Mood = (typeof MOOD_VALUES)[number];
 
@@ -34,10 +34,6 @@ export const MOOD_LABELS: Record<Mood, { name: string; description: string }> = 
   editorial: {
     name: "Editorial",
     description: "Pausado y aireado. Titulares con serifa, tono papel, radios grandes.",
-  },
-  artesanal: {
-    name: "Artesanal",
-    description: "Cálido y con carácter. Tonos salvia, letra expresiva, esquinas asimétricas.",
   },
 };
 

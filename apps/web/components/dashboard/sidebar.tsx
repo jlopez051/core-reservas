@@ -147,21 +147,13 @@ export function useDashboardNav() {
 export function DashboardSidebar({
   tenantName,
   portalSlug = null,
-  variant = "grouped",
 }: {
   tenantName: string;
-  /**
-   * Hito 20a/21a. `"grouped"` (Contemporáneo): a light bar, the active item a soft fill with a brand edge.
-   * `"block"` (Artesanal): the bar is a block of the Mood's dark ink (`--sidebar`, set by the Mood's tokens in
-   * `app/globals.css`, no longer the tenant's colour), the active item a tab cut into the page.
-   */
-  variant?: "grouped" | "block";
   /** `Tenant.slug`, for the portal link in the account menu. `null` (tenant fetch failed) hides it. */
   portalSlug?: string | null;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const { items, isActive, role, pendingCount, pendingTargetId } = useDashboardNav();
-  const block = variant === "block";
 
   return (
     <aside
@@ -170,7 +162,7 @@ export function DashboardSidebar({
         // The collapse transition uses the Mood's base motion token: a deliberate, rare toggle, not a hover.
         "hidden h-svh shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex",
         "transition-[width] duration-[var(--motion-duration-base)] ease-[var(--motion-ease-base)] motion-reduce:transition-none",
-        !block && "border-r border-sidebar-border",
+        "border-r border-sidebar-border",
         collapsed ? "w-16" : "w-60",
       )}
     >
@@ -195,7 +187,7 @@ export function DashboardSidebar({
       </div>
 
       {/* Hito 21a: groups are separated by space only (no uppercase headings), each item has an icon. */}
-      <nav aria-label="Principal" className={cn("flex-1 overflow-y-auto py-2", block ? "pl-2" : "px-2")}>
+      <nav aria-label="Principal" className="flex-1 overflow-y-auto px-2 py-2">
         {NAV_GROUPS.map((group) => {
           const groupItems = items.filter((item) => item.group === group.id);
           if (groupItems.length === 0) return null;
@@ -216,16 +208,13 @@ export function DashboardSidebar({
                         "focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                         collapsed ? "justify-center px-0" : "px-2.5",
                         hasBadge && !collapsed && "pr-12",
-                        block
-                          ? active
-                            ? "rounded-l-[var(--radius)] bg-background text-foreground"
-                            : "rounded-l-[var(--radius)] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                          : active
-                            ? "rounded-md bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r-full before:bg-brand-primary"
-                            : "rounded-md text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                        // Hito 20a/21a: the active item is a soft fill with a brand edge.
+                        active
+                          ? "rounded-md bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r-full before:bg-brand-primary"
+                          : "rounded-md text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                       )}
                     >
-                      <NavIcon href={item.href} className={cn("shrink-0", active ? (block ? "text-brand-primary" : "opacity-100") : "opacity-75")} />
+                      <NavIcon href={item.href} className={cn("shrink-0", active ? "opacity-100" : "opacity-75")} />
                       {collapsed ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
                     </Link>
                     {hasBadge && (
@@ -233,7 +222,6 @@ export function DashboardSidebar({
                         count={pendingCount}
                         oldestBookingId={pendingTargetId}
                         collapsed={collapsed}
-                        className={block && active ? "text-foreground" : undefined}
                       />
                     )}
                   </li>

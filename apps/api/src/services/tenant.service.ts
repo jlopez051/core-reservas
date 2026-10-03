@@ -8,6 +8,8 @@ import {
   isValidCurrencyCode,
   isValidHexColor,
   isValidMood,
+  resolveThemeFromConfigJson,
+  type TenantTheme,
 } from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 import type { LandingConfig, TenantLegalInfo } from "@core-reservas/types";
@@ -142,7 +144,27 @@ export const tenantService = {
       throw new ValidationError("currencyCode must be a 3-letter uppercase ISO 4217 code (e.g. 'EUR').");
     }
     if (input.mood !== undefined && !isValidMood(input.mood)) {
-      throw new ValidationError("mood must be one of 'contemporaneo', 'editorial', 'artesanal'.");
+      throw new ValidationError("mood must be one of 'contemporaneo', 'editorial'.");
+    }
+    for (const key of ["dashboardBackground", "siteBackground"] as const) {
+      const value = input[key];
+      if (value !== undefined && value !== null && !isValidHexColor(value)) {
+        throw new ValidationError(`${key} must be a valid hex color (e.g. '#1a2b3c') or null.`);
+      }
+    }
+
+    // `mood` and `theme` (Hito 21f) both live in `configJson`: merge them one after the other into the same copy.
+    let configJson: Prisma.InputJsonValue | undefined;
+    if (input.mood !== undefined) {
+      configJson = mergeIntoConfigJson(current.configJson, "mood", input.mood);
+    }
+    if (input.dashboardBackground !== undefined || input.siteBackground !== undefined) {
+      const theme: TenantTheme = {
+        ...resolveThemeFromConfigJson(current.configJson),
+        ...(input.dashboardBackground !== undefined ? { dashboardBackground: input.dashboardBackground } : {}),
+        ...(input.siteBackground !== undefined ? { siteBackground: input.siteBackground } : {}),
+      };
+      configJson = mergeIntoConfigJson((configJson ?? current.configJson) as Prisma.JsonValue, "theme", { ...theme });
     }
 
     const data: TenantUpdateData = {
@@ -151,9 +173,7 @@ export const tenantService = {
       ...(input.primaryColor !== undefined ? { primaryColor: input.primaryColor } : {}),
       ...(input.secondaryColor !== undefined ? { secondaryColor: input.secondaryColor } : {}),
       ...(input.currencyCode !== undefined ? { currencyCode: input.currencyCode } : {}),
-      ...(input.mood !== undefined
-        ? { configJson: mergeIntoConfigJson(current.configJson, "mood", input.mood) }
-        : {}),
+      ...(configJson !== undefined ? { configJson } : {}),
     };
 
     return tenantRepository.update(id, data);
@@ -224,13 +244,13 @@ export const tenantService = {
 };
 
 /** Narrows `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted) to
- * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d; `legal`, Hito 22a) can be
+ * a plain object so one key (`mood`, Hito 17a; `landing`, Hito 20d; `legal`, Hito 22a; `theme`, Hito 21f) can be
  * spread into a COPY without clobbering any other key. A non-object `configJson` (should never happen — the column
  * defaults to `"{}"` — but Prisma's type doesn't guarantee it) is treated
  * as empty rather than thrown away silently in a confusing way. */
 function mergeIntoConfigJson(
   configJson: Prisma.JsonValue | null,
-  key: "mood" | "landing" | "legal",
+  key: "mood" | "landing" | "legal" | "theme",
   value: Prisma.InputJsonValue,
 ): Prisma.InputJsonValue {
   const currentObject =

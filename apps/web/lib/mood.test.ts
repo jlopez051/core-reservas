@@ -37,6 +37,10 @@ describe("parseMood", () => {
   });
 
   it("preserves other keys is not this function's job — it only reads 'mood'", () => {
-    assert.equal(parseMood({ mood: "artesanal", futureKey: "x" }), "artesanal");
+    assert.equal(parseMood({ mood: "editorial", futureKey: "x" }), "editorial");
+  });
+
+  it("maps the retired 'artesanal' Mood (still stored by older tenants) to the default", () => {
+    assert.equal(parseMood({ mood: "artesanal" }), DEFAULT_MOOD);
   });
 });

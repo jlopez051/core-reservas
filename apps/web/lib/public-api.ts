@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { parseMood } from "@/lib/mood";
+import { toColor } from "@/lib/tenant-theme";
 import type { ManagedBookingDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 /**
@@ -30,7 +31,14 @@ export const getPublicTenant = cache(async (slug: string): Promise<PublicTenantD
   const tenant = await getPublicData<PublicTenantDto>(`/api/public/tenants/${encodeURIComponent(slug)}`);
   // Hito 20a: never trust the wire value as a `Mood` (an older API omits it) - same narrowing as the dashboard.
   // Hito 20d: same for `landing` (an older API omits it): absent = no published landing.
-  return tenant ? { ...tenant, mood: parseMood({ mood: tenant.mood }), landing: tenant.landing ?? null } : null;
+  return tenant
+    ? {
+        ...tenant,
+        mood: parseMood({ mood: tenant.mood }),
+        landing: tenant.landing ?? null,
+        siteBackground: toColor(tenant.siteBackground),
+      }
+    : null;
 });
 
 /**

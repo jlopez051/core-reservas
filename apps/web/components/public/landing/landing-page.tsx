@@ -195,18 +195,13 @@ function statusText(status: OpenStatus): string {
   return copy("landing.status.opensOn", { weekday: copy(WEEKDAY_INLINE[day]), time });
 }
 
-function OpenStatusLine({ status, onBrand = false }: { status: OpenStatus | null; onBrand?: boolean }) {
+function OpenStatusLine({ status }: { status: OpenStatus | null }) {
   if (!status) {
     return null;
   }
   const open = status.state === "open";
   return (
-    <p
-      className={cn(
-        "inline-flex items-center gap-2 text-sm font-medium",
-        onBrand ? "rounded-full bg-[color-mix(in_oklab,var(--brand-on-primary)_14%,transparent)] px-3 py-1" : "text-ink",
-      )}
-    >
+    <p className="inline-flex items-center gap-2 text-sm font-medium text-ink">
       <span
         aria-hidden="true"
         className={cn(
@@ -220,10 +215,10 @@ function OpenStatusLine({ status, onBrand = false }: { status: OpenStatus | null
 }
 
 /** The cover photo, or the Mood's generated pattern when there is none (never an empty box). */
-function CoverMedia({ tenant, className, shape }: { tenant: PublicTenantDto; className: string; shape?: "tall" }) {
+function CoverMedia({ tenant, className }: { tenant: PublicTenantDto; className: string }) {
   return (
     <div className={cn("relative overflow-hidden", className)}>
-      <div aria-hidden="true" data-shape={shape} className="mood-pattern absolute inset-0" />
+      <div aria-hidden="true" className="mood-pattern absolute inset-0" />
       {tenant.coverImageUrl ? (
         <LandingImage src={tenant.coverImageUrl} alt="" eager className="absolute inset-0 h-full w-full object-cover" />
       ) : null}
@@ -231,20 +226,17 @@ function CoverMedia({ tenant, className, shape }: { tenant: PublicTenantDto; cla
   );
 }
 
-function HeroCtas({ slug, inverted = false, centered = false }: { slug: string; inverted?: boolean; centered?: boolean }) {
+function HeroCtas({ slug, centered = false }: { slug: string; centered?: boolean }) {
   return (
     <div className={cn("mt-8 flex flex-wrap gap-3", centered && "justify-center")}>
-      <Link href={bookingHref(slug)} className={cn(BOOK_LINK_CLASS, inverted && "bg-surface text-ink hover:bg-surface/90")}>
+      <Link href={bookingHref(slug)} className={BOOK_LINK_CLASS}>
         {copy("landing.cta.book")}
       </Link>
       <a
         href={`#${sectionAnchor("services")}`}
         className={cn(
           buttonVariants({ size: "lg", variant: "outline" }),
-          "h-12 bg-transparent px-6 text-base font-semibold",
-          inverted
-            ? "border-[color-mix(in_oklab,var(--brand-on-primary)_60%,transparent)] text-brand-on-primary hover:bg-[color-mix(in_oklab,var(--brand-on-primary)_12%,transparent)]"
-            : "border-border-strong text-ink",
+          "h-12 border-border-strong bg-transparent px-6 text-base font-semibold text-ink",
         )}
       >
         {copy("landing.cta.seeServices")}
@@ -279,29 +271,6 @@ function LandingHero({
           </div>
         </div>
         <CoverMedia tenant={tenant} className={cn("mt-12 w-full lg:mt-16", tenant.coverImageUrl ? "h-72 sm:h-96 lg:h-[32rem]" : "h-28 sm:h-36")} />
-      </div>
-    );
-  }
-
-  if (layout.hero === "block") {
-    return (
-      <div className={cn(LANDING_CONTAINER, "pt-2")}>
-        <div className="relative grid items-center gap-8 overflow-hidden rounded-[var(--radius-corner-accent)_calc(var(--radius)*2.8)_calc(var(--radius)*2.8)_calc(var(--radius)*2.8)] bg-brand-primary px-6 pt-10 pb-16 text-brand-on-primary sm:px-12 lg:grid-cols-[1.1fr_0.9fr] lg:pt-16 lg:pb-20">
-          <span aria-hidden="true" className="absolute -top-24 -right-24 size-72 rounded-full bg-[color-mix(in_oklab,var(--brand-on-primary)_12%,transparent)]" />
-          <span aria-hidden="true" className="absolute -bottom-36 left-[38%] size-64 rounded-full bg-[color-mix(in_oklab,black_14%,transparent)]" />
-          <div className="relative">
-            <OpenStatusLine status={status} onBrand />
-            <h1 className="mood-heading mt-5 text-5xl leading-[0.98] break-words text-brand-on-primary lg:text-7xl">{tenant.name}</h1>
-            {headline ? <p className="mt-5 max-w-xl text-xl leading-snug">{headline}</p> : null}
-            {subheadline ? <p className="mt-2 max-w-xl text-base opacity-85">{subheadline}</p> : null}
-            <HeroCtas slug={tenant.slug} inverted />
-          </div>
-          <CoverMedia
-            tenant={tenant}
-            shape="tall"
-            className="relative ml-auto aspect-[4/5] w-3/5 rotate-2 rounded-t-full rounded-b-[calc(var(--radius)*1.4)] shadow-[0_0_0_8px_color-mix(in_oklab,var(--brand-on-primary)_18%,transparent)] lg:w-full"
-          />
-        </div>
       </div>
     );
   }

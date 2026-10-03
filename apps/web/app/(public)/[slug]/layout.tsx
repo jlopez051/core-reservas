@@ -1,9 +1,10 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { moodFontClassName } from "@/app/fonts/mood-fonts";
 import { getPublicTenant } from "@/lib/public-api";
-import { getPortalBrandColors } from "@/lib/public-theme";
+import { PORTAL_PAGE_HEX } from "@/lib/public-theme";
+import { buildThemedRootStyle } from "@/lib/tenant-theme";
 import { PublicTenantProvider } from "@/lib/public-tenant-context";
 import { copy } from "@/lib/public-copy";
 
@@ -49,17 +50,10 @@ export default async function PublicPortalLayout({
     notFound();
   }
 
-  const accessible = getPortalBrandColors(tenant.primaryColor);
-
-  const brandStyle: CSSProperties & Record<`--${string}`, string> = {
-    "--brand-primary": accessible.brandPrimary,
-    "--brand-on-primary": accessible.brandOnPrimary,
-    "--primary": accessible.brandPrimary,
-    "--primary-foreground": accessible.brandOnPrimary,
-    // The portal is light-only (Hito 12 M5, `10a` R6/7.3): `getAccessibleBrandColors` is evaluated against the
-    // LIGHT surface, so a dark scheme would break the contrast guarantee.
-    colorScheme: "light",
-  };
+  // Hito 21f: with a site background the derived palette replaces the Mood's neutral tokens and the brand colour
+  // is checked against the funnel page (`--muted`); without one, the brand is checked against the light portal
+  // page as before (Hito 12 M5) and the scheme stays light.
+  const { style: brandStyle } = buildThemedRootStyle(tenant.primaryColor, tenant.siteBackground, PORTAL_PAGE_HEX, "muted");
 
   // Direction 1 "Recibo" (Hito 12 M5): the page background is `--muted`, the top bar/receipt/cards are `--surface`.
   // The old `pb-16` is gone (it stacked with the page's own bottom padding: 112px of dead space).

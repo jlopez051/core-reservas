@@ -18,6 +18,7 @@ function tenant(overrides: Partial<PublicTenantDto> = {}): PublicTenantDto {
     mood: "editorial",
     landing: null,
     legal: emptyLegal,
+    siteBackground: null,
     ...overrides,
   };
 }

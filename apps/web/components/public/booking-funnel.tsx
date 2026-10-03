@@ -161,30 +161,6 @@ export function BookingFunnel({ initialServiceId }: { initialServiceId: string |
     );
   }
 
-  if (layout.kind === "rail") {
-    const { Rail } = layout;
-    // Hito 21e: from 1440px the Mood's rail (name, photos, steps with what was chosen) replaces the header, the
-    // photo panel and the summary; below 1440px the header and the summary (above the step) show as usual.
-    return (
-      <div className="flex min-h-svh flex-col min-[1440px]:flex-row min-[1440px]:items-stretch">
-        <Rail tenant={tenant} step={chromeStep} {...summaryProps} className="hidden min-[1440px]:block min-[1440px]:w-[440px] min-[1440px]:shrink-0" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="min-[1440px]:hidden">
-            <Header tenant={tenant} step={chromeStep} />
-          </div>
-          {strip}
-          <main className={`${PAGE_CONTAINER} flex-1 pb-8 lg:pb-12 min-[1440px]:mx-0 min-[1440px]:max-w-[880px] min-[1440px]:px-14`}>
-            {showIntro ? <Intro tenantName={tenant.name} /> : null}
-            <div className="mt-4 flex flex-col gap-4 lg:mt-8">
-              {summary}
-              <div className="min-w-0">{stepContent}</div>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
-
   return (
     // Hito 21a: a full-height column, so the image panel reaches the bottom of the screen when the form is short.
     <div className="flex min-h-svh flex-col">

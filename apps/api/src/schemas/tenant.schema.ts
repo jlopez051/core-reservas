@@ -80,6 +80,15 @@ export const updateTenantBrandingSchema = z
       .string()
       .refine(isValidCurrencyCode, "currencyCode must be a 3-letter uppercase ISO 4217 code (e.g. 'EUR')"),
     mood: z.enum(MOOD_VALUES),
+    /** Hito 21f: background colours over the Mood (`configJson.theme`); `null` = the Mood's own background. */
+    dashboardBackground: z
+      .string()
+      .refine(isValidHexColor, "dashboardBackground must be a valid hex color (e.g. '#1a2b3c')")
+      .nullable(),
+    siteBackground: z
+      .string()
+      .refine(isValidHexColor, "siteBackground must be a valid hex color (e.g. '#1a2b3c')")
+      .nullable(),
   })
   .partial()
   .strict();

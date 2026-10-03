@@ -36,7 +36,7 @@ export interface TenantBrandingDto {
   /** Prisma `Json | null` (`@default("{}")`), hence `unknown` — same
    * "validate at the point of use, never trust the wire type" rule as
    * `TenantScheduleDto.businessHours` below. Holds `{ mood?: "contemporaneo" |
-   * "editorial" | "artesanal" }` (Hito 17a) plus whatever else a future
+   * "editorial" }` (Hito 17a) plus whatever else a future
    * feature stores there. Read with `lib/mood.ts#parseMood`, never accessed
    * directly. */
   configJson: unknown;

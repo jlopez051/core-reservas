@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEFAULT_MOOD, isValidCurrencyCode, isValidMood, MOOD_VALUES, resolveMoodFromConfigJson } from "./tenant.rules";
+import { DEFAULT_MOOD, isValidCurrencyCode, isValidMood, MOOD_VALUES, resolveMoodFromConfigJson, resolveThemeFromConfigJson } from "./tenant.rules";
 
 /**
  * Tests for `isValidCurrencyCode` (Hito 17, `Tenant.currencyCode`, gate 4.1
@@ -50,8 +50,8 @@ describe("isValidCurrencyCode", () => {
  * regex pattern.
  */
 describe("isValidMood", () => {
-  it("accepts exactly the 3 defined Moods", () => {
-    assert.deepEqual(MOOD_VALUES, ["contemporaneo", "editorial", "artesanal"]);
+  it("accepts exactly the 2 defined Moods", () => {
+    assert.deepEqual(MOOD_VALUES, ["contemporaneo", "editorial"]);
     for (const mood of MOOD_VALUES) {
       assert.equal(isValidMood(mood), true);
     }
@@ -61,7 +61,7 @@ describe("isValidMood", () => {
     assert.equal(isValidMood("Contemporaneo"), false);
     assert.equal(isValidMood("CONTEMPORANEO"), false);
     assert.equal(isValidMood("editorial "), false);
-    assert.equal(isValidMood("artesanal2"), false);
+    assert.equal(isValidMood("artesanal"), false); // retired Mood
     assert.equal(isValidMood(""), false);
     assert.equal(isValidMood("minimalista"), false);
   });
@@ -75,8 +75,30 @@ describe("resolveMoodFromConfigJson", () => {
   });
 
   it("falls back to the default Mood for anything else", () => {
-    for (const raw of [null, undefined, "editorial", [], {}, { mood: "Editorial" }, { mood: 3 }]) {
+    for (const raw of [null, undefined, "editorial", [], {}, { mood: "Editorial" }, { mood: 3 }, { mood: "artesanal" }]) {
       assert.equal(resolveMoodFromConfigJson(raw), DEFAULT_MOOD);
+    }
+  });
+});
+
+describe("resolveThemeFromConfigJson (Hito 21f)", () => {
+  it("returns both colours when they are valid hex colours", () => {
+    assert.deepEqual(
+      resolveThemeFromConfigJson({ mood: "editorial", theme: { dashboardBackground: "#112233", siteBackground: "#fff" } }),
+      { dashboardBackground: "#112233", siteBackground: "#fff" },
+    );
+  });
+
+  it("keeps a valid colour and drops an invalid one", () => {
+    assert.deepEqual(resolveThemeFromConfigJson({ theme: { dashboardBackground: "red", siteBackground: "#abcdef" } }), {
+      dashboardBackground: null,
+      siteBackground: "#abcdef",
+    });
+  });
+
+  it("returns nulls when configJson or theme is missing or malformed", () => {
+    for (const raw of [null, undefined, "x", [], {}, { theme: null }, { theme: [] }, { theme: "#fff" }, { theme: { siteBackground: 3 } }]) {
+      assert.deepEqual(resolveThemeFromConfigJson(raw), { dashboardBackground: null, siteBackground: null });
     }
   });
 });

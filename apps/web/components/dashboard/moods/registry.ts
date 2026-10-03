@@ -1,6 +1,5 @@
 import type { Mood } from "@/lib/mood";
 import type { DashboardMoodComponents } from "@/types/mood-components";
-import { artesanalDashboard } from "./artesanal";
 import { contemporaneoDashboard } from "./contemporaneo";
 import { editorialDashboard } from "./editorial";
 
@@ -12,7 +11,6 @@ import { editorialDashboard } from "./editorial";
 const DASHBOARD_MOODS: Record<Mood, DashboardMoodComponents> = {
   contemporaneo: contemporaneoDashboard,
   editorial: editorialDashboard,
-  artesanal: artesanalDashboard,
 };
 
 export function getDashboardMood(mood: Mood): DashboardMoodComponents {

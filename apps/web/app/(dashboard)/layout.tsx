@@ -1,9 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { moodFontClassName } from "@/app/fonts/mood-fonts";
 import { getCurrentOperator, getTenantBranding } from "@/lib/api-server";
-import { getAccessibleBrandColors, NEUTRAL_SURFACE_HEX } from "@/lib/contrast";
 import { parseMood } from "@/lib/mood";
+import { buildThemedRootStyle, parseTenantTheme } from "@/lib/tenant-theme";
 import { PendingBookingsProvider } from "@/lib/pending-bookings-context";
 import { SessionProvider } from "@/lib/session-context";
 import { TenantScheduleProvider } from "@/lib/tenant-schedule-context";
@@ -57,16 +57,15 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   }
 
   const tenant = await getTenantBranding(operator.tenantId);
-  const accessible = getAccessibleBrandColors(tenant?.primaryColor ?? "#111111", NEUTRAL_SURFACE_HEX);
   const mood = parseMood(tenant?.configJson);
   const tenantName = tenant?.name ?? "Core Reservas";
 
-  const brandStyle: CSSProperties & Record<`--${string}`, string> = {
-    "--brand-primary": accessible.brandPrimary,
-    "--brand-on-primary": accessible.brandOnPrimary,
-    "--primary": accessible.brandPrimary,
-    "--primary-foreground": accessible.brandOnPrimary,
-  };
+  // Hito 21f: the tenant's dashboard background (if any) replaces the Mood's neutral palette, and the brand
+  // colour is re-checked against it. Without one, this is the brand-only style of Hito 6/17a.
+  const { style: brandStyle } = buildThemedRootStyle(
+    tenant?.primaryColor ?? "#111111",
+    parseTenantTheme(tenant?.configJson).dashboardBackground,
+  );
 
   return (
     <SessionProvider operator={operator}>
@@ -77,8 +76,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             `Tenant.businessHours`, read off the same response as the branding. */}
         <TenantScheduleProvider schedule={tenant ? { businessHours: tenant.businessHours, timezone: tenant.timezone } : null}>
           {/* Hito 20a: the Mood also picks the navigation and page frame - a grouped side bar
-              (Contemporáneo), a top bar over one reading column (Editorial), a side bar that is a block
-              of the Mood's dark ink (Artesanal, Hito 21a). The brand `style` and `data-mood` stay on the same element. */}
+              (Contemporáneo) or a top bar over one reading column (Editorial). The brand `style` and `data-mood`
+              stay on the same element. */}
           <DashboardMoodProvider
             value={{
               mood,
@@ -101,11 +100,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                 <div className="md:hidden">
                   <DashboardTopNav tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
                 </div>
-                <DashboardSidebar
-                  tenantName={tenantName}
-                  portalSlug={tenant?.slug ?? null}
-                  variant={mood === "artesanal" ? "block" : "grouped"}
-                />
+                <DashboardSidebar tenantName={tenantName} portalSlug={tenant?.slug ?? null} />
                 <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
               </div>
             )}

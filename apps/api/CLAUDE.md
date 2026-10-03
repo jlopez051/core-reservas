@@ -766,3 +766,12 @@ fusionan con `mergeIntoConfigJson` sin tocar `mood`/`landing`. El DTO público (
   cualquier zona sin aritmética de zonas) y las fusiona (`validation/public-availability.rules.ts#mergeBusyIntervals`).
 - `middleware/ip-rate-limit.ts#createIpRateLimit` es el limitador genérico por IP que usan este endpoint y el del enlace
   de la reserva.
+
+## Moods y fondos (Hito 21f, `docs/hitos/21f_fondos_y_moods.md`)
+
+- `MOOD_VALUES` = `contemporaneo`, `editorial` (Artesanal retirado). `resolveMoodFromConfigJson` lee un `"artesanal"`
+  guardado como el Mood por defecto; `PATCH /branding` lo rechaza con `400`.
+- `PATCH /api/tenants/:id/branding` acepta `dashboardBackground` y `siteBackground` (hex o `null`), guardados en
+  `configJson.theme`; `tenant.service.ts#updateTenantBranding` fusiona `mood` y `theme` en la misma copia de
+  `configJson`. `resolveThemeFromConfigJson` (con tests) los lee; `GET /api/public/tenants/:slug` expone solo
+  `siteBackground`. Mantener en sincronía con `apps/web/lib/tenant-theme.ts#parseTenantTheme`.

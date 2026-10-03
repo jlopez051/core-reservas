@@ -4,8 +4,8 @@ import "./globals.css";
 
 /**
  * Only the app-wide faces live in the ROOT layout: Instrument Sans (`--font-app-sans`, the base
- * `--font-sans` of the dashboard, the public portal and `/login`) and Geist Mono (`--font-mono`). The two
- * Mood-only families (Hito 21a: Newsreader for Editorial, Bricolage Grotesque for Artesanal) live in
+ * `--font-sans` of the dashboard, the public portal and `/login`) and Geist Mono (`--font-mono`). The
+ * Mood-only family (Hito 21a: Newsreader for Editorial) lives in
  * `app/fonts/mood-fonts.ts` and are applied only by the layout that renders that Mood, with
  * `preload: false`, so a page never downloads a family it does not paint.
  */

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * The tenant's logo on a white plate of fixed size (reserved space: no layout shift while the image loads or
  * fails). A logo that fails to load hides the plate instead of showing the browser's broken-image icon
  * (`10a` 3.2). Decorative (`alt=""`): the tenant name is always the adjacent text. Moved out of
- * `portal-header.tsx` in Hito 21e so every Mood's header and the Artesanal rail share it.
+ * `portal-header.tsx` in Hito 21e so every Mood's header shares it.
  *
  * @param url `Tenant.logoUrl` (https, per tenant)
  * @param className size and corner of the plate, e.g. `"size-9 rounded-md"`

@@ -83,7 +83,7 @@ export function isValidCurrencyCode(currencyCode: string): boolean {
  * same rule already documented in `apps/api/CLAUDE.md` for
  * `business-hours.rules.ts`/`apps/web/lib/business-hours.ts`).
  */
-export const MOOD_VALUES = ["contemporaneo", "editorial", "artesanal"] as const;
+export const MOOD_VALUES = ["contemporaneo", "editorial"] as const;
 export type Mood = (typeof MOOD_VALUES)[number];
 
 export function isValidMood(value: string): value is Mood {
@@ -107,6 +107,39 @@ export function resolveMoodFromConfigJson(configJson: unknown): Mood {
   }
   const raw = (configJson as Record<string, unknown>).mood;
   return typeof raw === "string" && isValidMood(raw) ? raw : DEFAULT_MOOD;
+}
+
+/**
+ * Background colours a tenant can pick on top of its Mood (Hito 21f). Stored in
+ * `Tenant.configJson.theme` (no column, no migration); `null` means "the Mood's own background".
+ * `dashboardBackground` paints the private dashboard, `siteBackground` the public pages
+ * (landing, booking funnel, privacy notice, manage-booking page).
+ */
+export interface TenantTheme {
+  dashboardBackground: string | null;
+  siteBackground: string | null;
+}
+
+export const DEFAULT_TENANT_THEME: TenantTheme = { dashboardBackground: null, siteBackground: null };
+
+/**
+ * Reads {@link TenantTheme} from an untrusted `Tenant.configJson`. Each colour is kept only when it is a
+ * valid hex colour ({@link isValidHexColor}); anything else falls back to `null`.
+ *
+ * @param configJson raw `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted)
+ * @returns the stored theme, with invalid or missing colours as `null`
+ */
+export function resolveThemeFromConfigJson(configJson: unknown): TenantTheme {
+  if (configJson === null || typeof configJson !== "object" || Array.isArray(configJson)) {
+    return { ...DEFAULT_TENANT_THEME };
+  }
+  const raw = (configJson as Record<string, unknown>).theme;
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_TENANT_THEME };
+  }
+  const theme = raw as Record<string, unknown>;
+  const color = (value: unknown): string | null => (typeof value === "string" && isValidHexColor(value) ? value : null);
+  return { dashboardBackground: color(theme.dashboardBackground), siteBackground: color(theme.siteBackground) };
 }
 
 /**

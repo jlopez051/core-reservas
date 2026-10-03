@@ -220,7 +220,7 @@ export const PORTAL_COPY = {
   "summary.meta": "Son {{durationMin}} minutos.",
   "summary.meta.price": "Son {{durationMin}} minutos y {{price}} €, que pagas en el negocio.",
 
-  // ---- Hito 21e: Contemporáneo and Artesanal funnel (SIN FIRMA, see UNSIGNED_COPY_KEYS)
+  // ---- Hito 21e: Contemporáneo funnel (SIN FIRMA, see UNSIGNED_COPY_KEYS)
   // Short step-1 headline approved by Juan (2026-10-02, option A); the "2 datos" sentence moves to the subtitle.
   "step1.h1.short": "Reserva en {{tenantName}}",
   "step1.twoData": "Con solo 2 datos: tu nombre y tu teléfono.",

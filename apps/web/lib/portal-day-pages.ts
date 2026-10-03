@@ -1,6 +1,6 @@
 import type { DayOption } from "@/types/mood-components";
 
-/** Days per page of the week-style day pickers (Hito 21e, Contemporáneo and Artesanal). */
+/** Days per page of the week-style day pickers (Hito 21e, Contemporáneo). */
 export const DAYS_PER_PAGE = 7;
 
 /**

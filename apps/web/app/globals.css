@@ -95,7 +95,7 @@
 
 :root {
   /* Hito 21a: graphite neutral (hue 90, chroma <= 0.006) for the default/Contemporáneo look. Replaces the
-   * cool hue-260 palette of Hito 6, which read as "blue" to the founder. Editorial and Artesanal redefine
+   * cool hue-260 palette of Hito 6, which read as "blue" to the founder. Editorial redefines
    * these base tokens in their `[data-mood]` blocks below; the tenant's brand colour stays out of them. */
   --background: oklch(0.99 0.001 90);
   --foreground: oklch(0.17 0.005 90);
@@ -245,7 +245,7 @@
 /**
  * Mood engine (Hito 17a, `docs/hitos/16a_design_blueprint.md` §4,
  * `docs/hitos/16c_dev_technical_feasibility.md` §1). An atomic per-request
- * `data-mood="contemporaneo"|"editorial"|"artesanal"` attribute — set on the
+ * `data-mood="contemporaneo"|"editorial"` attribute (Artesanal retired in Hito 21f) — set on the
  * dashboard shell `<div>` in `app/(dashboard)/layout.tsx`, resolved
  * server-side from `Tenant.configJson.mood` (`lib/mood.ts#parseMood`) — that
  * redefines an ADDITIVE layer of custom properties. This block is new: no
@@ -259,12 +259,11 @@
  * Typography (Hito 21a, `docs/hitos/21a_rediseno_shell_propuesta.md` §3.5, supersedes Hito 18b's
  * Geist/Fraunces/Space Mono): each Mood sets `--font-mood-heading` (titles, `.mood-heading`,
  * `.mood-figure`) and `--font-mood-body` (everything else, painted by the `[data-mood]` base rule).
- * Contemporáneo uses Instrument Sans for both, Editorial Newsreader + Instrument Sans, Artesanal
- * Bricolage Grotesque for both. Families come from `app/layout.tsx` (Instrument Sans, global) and
- * `app/fonts/mood-fonts.ts` (the two Mood-only ones).
+ * Contemporáneo uses Instrument Sans for both, Editorial Newsreader + Instrument Sans. Families come from
+ * `app/layout.tsx` (Instrument Sans, global) and `app/fonts/mood-fonts.ts` (Newsreader).
  *
  * Color (Hito 21a, revises `16a` §4.2): the Mood owns the NEUTRAL palette (background, cards, ink,
- * borders, side bar); `:root` holds Contemporáneo's graphite and Editorial/Artesanal redefine it. The
+ * borders, side bar); `:root` holds Contemporáneo's graphite and Editorial redefines it. The
  * tenant's BRAND colour stays out of this layer: `--brand-primary`/`--brand-on-primary` keep coming ONLY
  * from `getAccessibleBrandColors()`, injected as an inline `style` on the same element.
  *
@@ -276,12 +275,10 @@
  * separate work (`16c` §1.2/Fase 6, explicitly deferred, not done here).
  *
  * Motion: hover is a SINGLE constant (`--motion-duration-hover: 120ms`)
- * across all 3 Moods, never mood-varied — `16a` §5.2 states the ≤120ms hover
+ * across every Mood, never mood-varied — `16a` §5.2 states the ≤120ms hover
  * rule as universal, not per-Mood (only `--motion-duration-base`/
  * `--motion-ease-base`, for confirmations/transitions, vary by Mood, per the
- * `16a` §4.1 table). `--motion-overshoot-ease` is ONLY defined (and ONLY
- * used) under `artesanal` — the 1-2% overshoot `16a` reserves exclusively
- * for that Mood's success confirmations.
+ * `16a` §4.1 table).
  */
 [data-mood="contemporaneo"] {
   --radius: 0.625rem; /* identical to the pre-Mood global default — zero regression */
@@ -360,72 +357,6 @@
   --ink-disabled: oklch(0.76 0.01 130);
 }
 
-[data-mood="artesanal"] {
-  --radius: 0.875rem;
-  /* The one Mood that breaks corner symmetry on purpose (`16a` §4.1,
-     `16c` §4.3: cannot be expressed by `--radius` alone). A component that
-     wants the asymmetry applies
-     `rounded-tl-[var(--radius-corner-accent)] rounded-tr-[var(--radius-lg)]
-     rounded-br-[var(--radius-lg)] rounded-bl-[var(--radius-lg)]` (or the
-     equivalent inline `border-radius` shorthand) — never a blanket
-     `rounded-*` change to every element, which would just be a resized
-     symmetric radius, not the deliberate asymmetry the Mood calls for. */
-  --radius-corner-accent: 0.25rem;
-
-  --space-unit: 0.26rem;
-  --space-xs: calc(var(--space-unit) * 2); /* ~8.3px */
-  --space-sm: calc(var(--space-unit) * 3.2); /* ~13.3px */
-  --space-md: calc(var(--space-unit) * 4.4); /* ~18.3px */
-  --space-lg: calc(var(--space-unit) * 6.6); /* ~27.5px */
-  --space-xl: calc(var(--space-unit) * 8.8); /* ~36.6px */
-
-  --motion-duration-base: 240ms;
-  --motion-ease-base: cubic-bezier(0.32, 0.72, 0, 1);
-  /* 1-2% overshoot, reserved for success confirmations, this Mood only
-     (`16a` §5.2 "Éxito" row: "el Mood 'Artesanal' es el único que se
-     permite un overshoot de 1-2%, y solo ahí"). */
-  --motion-overshoot-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
-
-  /* Hito 21a: Bricolage Grotesque for headings (700) and body (400), replacing Space Mono in capitals. */
-  --font-mood-heading: var(--font-bricolage);
-  --font-mood-body: var(--font-bricolage);
-  --font-mood-heading-weight: 700;
-  --font-mood-heading-tracking: -0.02em;
-  --font-mood-heading-transform: none;
-
-  /* Hito 21a: "salvia" neutral palette. The side bar is a block of the Mood's dark green ink (it used to
-     be filled with the tenant's brand colour, which turned the whole bar blue for a blue tenant). Same
-     alias redeclaration as Editorial. */
-  --background: oklch(0.958 0.018 135);
-  --foreground: oklch(0.24 0.035 155);
-  --card: oklch(0.988 0.008 120);
-  --card-foreground: var(--foreground);
-  --popover: oklch(0.988 0.008 120);
-  --popover-foreground: var(--foreground);
-  --primary: oklch(0.27 0.04 160);
-  --primary-foreground: oklch(0.97 0.012 135);
-  --secondary: oklch(0.93 0.022 135);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.93 0.022 135);
-  --muted-foreground: oklch(0.44 0.035 150);
-  --accent: oklch(0.93 0.022 135);
-  --accent-foreground: var(--foreground);
-  --border: oklch(0.86 0.025 140);
-  --input: oklch(0.86 0.025 140);
-  --ring: oklch(0.58 0.03 145);
-  --border-strong: oklch(0.58 0.03 145);
-  --sidebar: oklch(0.27 0.04 160);
-  --sidebar-foreground: oklch(0.95 0.015 135);
-  --sidebar-accent: oklch(0.33 0.042 160);
-  --sidebar-accent-foreground: oklch(0.98 0.01 135);
-  --sidebar-border: oklch(0.36 0.04 160);
-  --sidebar-ring: oklch(0.7 0.03 145);
-  --surface: var(--background);
-  --ink: var(--foreground);
-  --ink-muted: var(--muted-foreground);
-  --ink-disabled: oklch(0.74 0.025 140);
-}
-
 :root {
   /* Hover is a single, Mood-INVARIANT token (`16a` §5.2: "≤120ms, sin
      curva de entrada perceptible" is stated as a universal rule, not a
@@ -450,12 +381,8 @@
  * two are one-shot mount animations, not hover/transition states a
  * Tailwind variant class can express as cleanly.
  *
- * `.tactile-success`: a single, quiet confirmation fade+lift — the
- * Mood-varying `--motion-overshoot-ease` (only ever DEFINED under
- * `artesanal`, see above) gives Artesanal alone the "1-2% overshoot" `16a`
- * §5.2 reserves for it; the other 2 Moods fall back to `--motion-ease-base`
- * (no `--motion-overshoot-ease` in scope there), which is a small overshoot
- * risk only in Artesanal, matching the spec.
+ * `.tactile-success`: a single, quiet confirmation fade+lift on the Mood's
+ * `--motion-ease-base`.
  *
  * `.tactile-error-shake`: one 4px lateral shake, `--motion-duration-shake`
  * (Mood-invariant, defined once above) — for a form error that reappears
@@ -486,7 +413,7 @@
 }
 
 .tactile-success {
-  animation: tactile-success-in var(--motion-duration-base, 200ms) var(--motion-overshoot-ease, var(--motion-ease-base, ease-out));
+  animation: tactile-success-in var(--motion-duration-base, 200ms) var(--motion-ease-base, ease-out);
 }
 
 .tactile-error-shake {
@@ -499,10 +426,6 @@
     animation: none;
   }
 }
-
-/* Hito 20a: the `[data-tone="hero"]` asymmetric-corner rule of Hito 17a is gone with the KPI bento it
-   styled; Artesanal now applies its corner through its own composition (`ASYM` in
-   `components/{public,dashboard}/moods/artesanal.tsx`), still from the base `--radius` tokens. */
 
 @layer base {
   * {
@@ -547,7 +470,7 @@
  * Hito 21a (`docs/hitos/21a_rediseno_shell_propuesta.md` §3.1/§3.4): the generated background that stands in
  * for a photo on the Panel cover and the portal's image panel when the tenant has none. Drawn from the
  * tenant's brand colour (`--brand-primary`, inline on the Mood root) at low strength, one motif per Mood:
- * a dot grid (Contemporáneo, also the default), ruled lines (Editorial), overlapping discs (Artesanal).
+ * a dot grid (Contemporáneo, also the default) or ruled lines (Editorial).
  * Purely decorative: the element using it is `aria-hidden`.
  */
 .mood-pattern {
@@ -565,18 +488,3 @@
   background-size: auto;
 }
 
-[data-mood="artesanal"] .mood-pattern {
-  background-image:
-    radial-gradient(circle at 86% 28%, color-mix(in oklab, var(--brand-primary) 30%, transparent) 0 62px, transparent 63px),
-    radial-gradient(circle at 74% 96%, color-mix(in oklab, var(--brand-primary) 18%, transparent) 0 92px, transparent 93px),
-    radial-gradient(circle at 97% 98%, color-mix(in oklab, var(--foreground) 12%, transparent) 0 42px, transparent 43px);
-  background-size: auto;
-}
-
-/* The portal's image panel is tall, not wide: Artesanal's discs are spread over the height instead. */
-[data-mood="artesanal"] .mood-pattern[data-shape="tall"] {
-  background-image:
-    radial-gradient(circle at 78% 18%, color-mix(in oklab, var(--brand-primary) 26%, transparent) 0 150px, transparent 151px),
-    radial-gradient(circle at 12% 62%, color-mix(in oklab, var(--brand-primary) 16%, transparent) 0 210px, transparent 211px),
-    radial-gradient(circle at 92% 92%, color-mix(in oklab, var(--foreground) 10%, transparent) 0 110px, transparent 111px);
-}

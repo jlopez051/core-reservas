@@ -19,6 +19,8 @@ import {
   type LandingDraft,
 } from "@/lib/landing-draft";
 import { parseMood } from "@/lib/mood";
+import { PORTAL_PAGE_HEX } from "@/lib/public-theme";
+import { buildThemedRootStyle, parseTenantTheme } from "@/lib/tenant-theme";
 import { useSession } from "@/lib/session-context";
 import { cn } from "@/lib/utils";
 import type { ResourceDto } from "@/types/resource";
@@ -127,9 +129,19 @@ export default function LandingEditorPage() {
             landing: null,
             // The preview only needs the footer link, not the legal data itself.
             legal: { legalName: null, taxId: null, address: null, contactEmail: null },
+            siteBackground: parseTenantTheme(tenant.configJson).siteBackground,
           }
         : null,
     [tenant],
+  );
+  // Hito 21f: the public pages may have their own background, so the preview re-applies the site palette
+  // over the dashboard shell's (same call as `app/(public)/[slug]/layout.tsx`).
+  const previewStyle = useMemo(
+    () =>
+      previewTenant
+        ? buildThemedRootStyle(previewTenant.primaryColor, previewTenant.siteBackground, PORTAL_PAGE_HEX, "muted").style
+        : undefined,
+    [previewTenant],
   );
 
   const previewLanding = useMemo(() => (draft ? fromDraft(draft) : null), [draft]);
@@ -598,7 +610,7 @@ export default function LandingEditorPage() {
                 scrolling, so only the top of the page was ever visible. The container stays focusable so the
                 preview scrolls with the keyboard too. */}
             <div tabIndex={0} aria-label="Vista previa desplazable" className="max-h-[80vh] overflow-auto rounded-lg border border-border">
-              <div inert>
+              <div inert style={previewStyle} className="bg-background text-foreground">
                 <LandingPage
                   tenant={previewTenant}
                   landing={previewLanding}

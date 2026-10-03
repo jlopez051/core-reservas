@@ -58,6 +58,8 @@ export interface PublicTenantDto {
   secondaryColor: string;
   timezone: string;
   businessHours: PublicBusinessHours;
+  /** Hito 21f: background colour of the public pages; `null` = the Mood's own background. */
+  siteBackground: string | null;
   /** Hito 20a: the tenant's validated Mood (`apps/api` derives it from `configJson.mood`, never sends `configJson`). */
   mood: Mood;
   /** Hito 20d: the PUBLISHED landing page, or `null` (never set up, or unpublished draft). */

@@ -13,6 +13,8 @@ import { MOOD_LABELS, MOOD_VALUES, parseMood, type Mood } from "@/lib/mood";
 import { allMoodFontsClassName } from "@/app/fonts/mood-fonts";
 import { useSession } from "@/lib/session-context";
 import type { TenantBrandingDto } from "@/types/tenant";
+import { parseTenantTheme } from "@/lib/tenant-theme";
+import { BackgroundSection } from "./background-section";
 import { LegalSettingsSection } from "./legal-section";
 
 /**
@@ -93,7 +95,33 @@ const settingsFormSchema = z.object({
   // (`apps/api/src/schemas/tenant.schema.ts`) — a small closed list, not an
   // open format, so no separate predicate function is needed on this side.
   mood: z.enum(MOOD_VALUES),
+  // Hito 21f: `""` = the Mood's own background, otherwise a hex colour (`configJson.theme` on the API).
+  dashboardBackground: z.string().refine((value) => value.trim() === "" || HEX_COLOR_PATTERN.test(value.trim()), {
+    message: "El fondo debe ser un hex válido (ej. #f5efe6), o déjalo vacío.",
+  }),
+  siteBackground: z.string().refine((value) => value.trim() === "" || HEX_COLOR_PATTERN.test(value.trim()), {
+    message: "El fondo debe ser un hex válido (ej. #f5efe6), o déjalo vacío.",
+  }),
 });
+
+/** Form value of a background field -> body of the `PATCH` (`null` = the Mood's own background). */
+function backgroundOrNull(value: string): string | null {
+  return value.trim().length > 0 ? value.trim() : null;
+}
+
+/** The form values a saved tenant maps to. */
+function toFormValues(tenant: TenantBrandingDto): SettingsFormValues {
+  const theme = parseTenantTheme(tenant.configJson);
+  return {
+    logoUrl: tenant.logoUrl ?? "",
+    coverImageUrl: tenant.coverImageUrl ?? "",
+    primaryColor: tenant.primaryColor,
+    secondaryColor: tenant.secondaryColor,
+    mood: parseMood(tenant.configJson),
+    dashboardBackground: theme.dashboardBackground ?? "",
+    siteBackground: theme.siteBackground ?? "",
+  };
+}
 
 type SettingsFormValues = z.infer<typeof settingsFormSchema>;
 
@@ -138,6 +166,7 @@ export default function SettingsPage() {
     watch,
     setValue,
     setError,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useZodForm(settingsFormSchema, {
     defaultValues: {
@@ -146,18 +175,14 @@ export default function SettingsPage() {
       primaryColor: "#000000",
       secondaryColor: "#000000",
       mood: "contemporaneo",
+      dashboardBackground: "",
+      siteBackground: "",
     },
   });
 
   useEffect(() => {
     if (tenant) {
-      reset({
-        logoUrl: tenant.logoUrl ?? "",
-        coverImageUrl: tenant.coverImageUrl ?? "",
-        primaryColor: tenant.primaryColor,
-        secondaryColor: tenant.secondaryColor,
-        mood: parseMood(tenant.configJson),
-      });
+      reset(toFormValues(tenant));
     }
   }, [tenant, reset]);
 
@@ -166,6 +191,8 @@ export default function SettingsPage() {
   const watchedPrimaryColor = watch("primaryColor");
   const watchedSecondaryColor = watch("secondaryColor");
   const watchedMood = watch("mood");
+  const watchedDashboardBackground = watch("dashboardBackground");
+  const watchedSiteBackground = watch("siteBackground");
 
   /**
    * Live preview (task brief): re-derives the SAME WCAG-accessible pair
@@ -207,15 +234,11 @@ export default function SettingsPage() {
         primaryColor: values.primaryColor,
         secondaryColor: values.secondaryColor,
         mood: values.mood,
+        dashboardBackground: backgroundOrNull(values.dashboardBackground),
+        siteBackground: backgroundOrNull(values.siteBackground),
       });
       setTenant(saved);
-      reset({
-        logoUrl: saved.logoUrl ?? "",
-        coverImageUrl: saved.coverImageUrl ?? "",
-        primaryColor: saved.primaryColor,
-        secondaryColor: saved.secondaryColor,
-        mood: parseMood(saved.configJson),
-      });
+      reset(toFormValues(saved));
       setSaveSuccess(true);
       // Hotfix (`docs/hitos/17d_hotfix_visual_bugs.md`, FIX 1): this PATCH
       // saves logo/cover/colors/mood correctly, but `app/(dashboard)/layout.tsx`
@@ -242,7 +265,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-lg font-semibold text-ink">Ajustes de negocio</h1>
         <p className="text-sm text-ink-muted">
-          Marca visual de tu negocio: logo y colores. Estos colores se usan en toda la aplicación (botones,
+          Marca visual de tu negocio: logo, colores y fondos. El color primario se usa en toda la aplicación (botones,
           calendario, elementos de marca).
           {!isAdmin && " Solo un Administrador puede guardar cambios — puedes ver los valores actuales."}
         </p>
@@ -412,6 +435,21 @@ export default function SettingsPage() {
             brandOnPrimary={preview?.brandOnPrimary ?? "#ffffff"}
           />
 
+          <BackgroundSection
+            dashboardBackground={watchedDashboardBackground}
+            siteBackground={watchedSiteBackground}
+            onChange={(target, value) => {
+              // Not `register`ed (the field is controlled), so a submit-time error is cleared here on edit.
+              const field = target === "dashboard" ? "dashboardBackground" : "siteBackground";
+              clearErrors(field);
+              setValue(field, value, { shouldDirty: true });
+            }}
+            mood={watchedMood}
+            primaryColor={watchedPrimaryColor}
+            disabled={!isAdmin}
+            errors={{ dashboard: errors.dashboardBackground?.message, site: errors.siteBackground?.message }}
+          />
+
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="mb-3 text-sm font-medium text-ink">
               Vista previa {!isAdmin && <span className="text-ink-muted">(valores actuales)</span>}
@@ -497,7 +535,7 @@ function MoodSelector({
         Cambia la composición, la tipografía y los tonos neutros del panel y de tu página de reservas. Tu
         color de marca se mantiene en los acentos.
       </p>
-      <div role="radiogroup" aria-label="Estilo del panel" className="grid gap-3 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="Estilo del panel" className="grid gap-3 sm:grid-cols-2">
         {MOOD_VALUES.map((mood) => {
           const isSelected = mood === value;
           const { name, description } = MOOD_LABELS[mood];
@@ -538,10 +576,7 @@ function MoodSelector({
                 <span
                   className="px-3 py-1 text-xs"
                   style={{
-                    borderRadius:
-                      mood === "artesanal"
-                        ? "var(--radius-corner-accent) var(--radius) var(--radius) var(--radius)"
-                        : "var(--radius)",
+                    borderRadius: "var(--radius)",
                     background: brandPrimary,
                     color: brandOnPrimary,
                     fontFamily: "var(--font-mood-heading)",

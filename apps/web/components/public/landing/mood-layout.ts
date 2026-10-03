@@ -5,17 +5,16 @@ import type { Mood } from "@/lib/mood";
  * `docs/hitos/21d_landing_rediseno.md`): not only tokens, but which hero, which services layout and which
  * testimonials layout each Mood uses, plus the class strings of every repeated surface. Same three directions
  * as the rest of the portal: Contemporáneo precise (split hero, services as a table), Editorial a magazine
- * (centred masthead, full-bleed cover, services as a two-column menu, a pull quote), Artesanal a solid brand
- * block with the asymmetric corner (arched cover, services as tiles, round portraits).
+ * (centred masthead, full-bleed cover, services as a two-column menu, a pull quote).
  *
  * Typed `Record<Mood, ...>` so a new Mood without a landing layout does not compile. Class strings are
  * complete literals (Tailwind only generates what it reads verbatim). Colours come only from the portal and
  * Mood tokens; shapes from `--radius`/`--radius-corner-accent`.
  */
 export interface LandingMoodLayout {
-  hero: "split" | "masthead" | "block";
-  services: "table" | "menu" | "tiles";
-  testimonials: "cards" | "pull" | "bubbles";
+  hero: "split" | "masthead";
+  services: "table" | "menu";
+  testimonials: "cards" | "pull";
   /** Vertical rhythm of every middle section. */
   section: string;
   /** Extra width constraint inside the page container (Editorial reads narrower). */
@@ -47,8 +46,6 @@ export interface LandingMoodLayout {
   nav: string;
   navName: string;
 }
-
-const ASYM = "rounded-[var(--radius-corner-accent)_calc(var(--radius)*1.6)_calc(var(--radius)*1.6)_calc(var(--radius)*1.6)]";
 
 export const LANDING_MOOD_LAYOUTS: Record<Mood, LandingMoodLayout> = {
   contemporaneo: {
@@ -107,35 +104,6 @@ export const LANDING_MOOD_LAYOUTS: Record<Mood, LandingMoodLayout> = {
     finalButton: "",
     nav: "border-b border-border bg-surface/95 backdrop-blur",
     navName: "mood-heading text-xl text-ink",
-  },
-  artesanal: {
-    hero: "block",
-    services: "tiles",
-    testimonials: "bubbles",
-    section: "py-12 lg:py-16",
-    inner: "",
-    sectionHead: "mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2",
-    sectionTitle: "text-3xl leading-tight lg:text-[2.75rem]",
-    facts: "relative z-10 -mt-8 grid gap-3 px-3 sm:auto-cols-fr sm:grid-flow-col sm:px-8",
-    factItem: `border-2 border-ink bg-card px-5 py-4 ${ASYM}`,
-    imageRadius: ASYM,
-    about: `grid items-center gap-8 border-2 border-ink bg-card p-6 md:grid-cols-2 md:p-10 ${ASYM}`,
-    aboutImage: "mx-auto aspect-square w-full max-w-[340px] rounded-full",
-    aboutText: "text-lg leading-relaxed",
-    highlights: "grid gap-3 sm:grid-cols-2 lg:auto-cols-fr lg:grid-flow-col",
-    highlightItem: `border-2 border-ink bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))] p-5 ${ASYM}`,
-    highlightTitle: "text-lg font-bold text-ink",
-    team: "grid grid-cols-2 gap-6 text-center sm:grid-cols-3 lg:grid-cols-4",
-    teamItem: "flex flex-col items-center",
-    teamPhoto: "aspect-square w-32 rounded-full ring-2 ring-ink ring-offset-4 ring-offset-surface sm:w-40",
-    teamName: "mt-4 text-lg font-bold text-ink",
-    faqItem: `mb-3 border-2 border-ink bg-card px-5 py-4 ${ASYM}`,
-    final:
-      "flex flex-col items-center gap-6 rounded-[calc(var(--radius)*2.8)_calc(var(--radius)*2.8)_calc(var(--radius)*2.8)_var(--radius-corner-accent)] bg-ink px-6 py-12 text-center text-surface lg:py-16",
-    finalTitle: "text-4xl leading-tight text-surface lg:text-5xl",
-    finalButton: "",
-    nav: "bg-surface/95 backdrop-blur",
-    navName: "text-lg font-extrabold text-ink",
   },
 };
 

@@ -3,7 +3,7 @@ import type { ApiSuccessResponse, LandingConfig, TenantLegalInfo } from "@core-r
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 import { readLandingConfig } from "../schemas/landing.schema";
 import { readLegalInfo } from "../schemas/legal.schema";
-import { resolveMoodFromConfigJson, type Mood } from "../validation/tenant.rules";
+import { resolveMoodFromConfigJson, resolveThemeFromConfigJson, type Mood } from "../validation/tenant.rules";
 
 /**
  * Public branding DTO for `GET /api/public/tenants/:slug` (Hito 8, Fase 1).
@@ -47,6 +47,8 @@ export interface PublicTenantDto {
   landing: LandingConfig | null;
   /** Hito 22a: the business's legal identity for the data-protection notice (public data by nature). */
   legal: TenantLegalInfo;
+  /** Hito 21f: background colour of the public pages (`configJson.theme.siteBackground`); `null` = the Mood's. */
+  siteBackground: string | null;
 }
 
 /**
@@ -73,6 +75,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     mood: resolveMoodFromConfigJson(tenant.configJson),
     landing: readPublishedLanding(tenant.configJson),
     legal: readLegalInfo(tenant.configJson),
+    siteBackground: resolveThemeFromConfigJson(tenant.configJson).siteBackground,
   };
 
   res.status(200).json({ success: true, data: dto });

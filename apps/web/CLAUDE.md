@@ -892,3 +892,13 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
 - Pasos con nombre (`components/public/funnel-steps.ts`), semana de 7 días paginada (`lib/portal-day-pages.ts`) y logo
   compartido (`components/public/tenant-logo.tsx`). El recibo monoespaciado de Hito 12 (`ticket-summary.tsx`) se retiró.
 - Sin tokens, fuentes, dependencias ni endpoints nuevos.
+
+## Dos Moods y colores de fondo (Hito 21f, `docs/hitos/21f_fondos_y_moods.md`)
+
+- Sustituye lo dicho arriba sobre Artesanal: quedan Contemporáneo y Editorial. Un `configJson.mood = "artesanal"` guardado
+  se lee como Contemporáneo (sin migración). Ya no existen la composición `rail` ni la barra `block`.
+- Fondos: `configJson.theme.{dashboardBackground,siteBackground}` vía `PATCH /api/tenants/:id/branding`; el DTO público
+  expone solo `siteBackground`. `lib/surface-palette.ts` deriva la paleta neutra entera desde un color con contraste
+  comprobado en tests; `lib/tenant-theme.ts#buildThemedRootStyle` la aplica en el contenedor `[data-mood]` y re-evalúa el
+  color de marca contra ese fondo. **Regla:** un token neutro nuevo que deba seguir al fondo se añade también a
+  `buildSurfacePalette`.

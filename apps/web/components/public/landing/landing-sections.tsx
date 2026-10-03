@@ -122,7 +122,7 @@ export function ServicesSection({
             </li>
           ))}
         </ul>
-      ) : layout.services === "menu" ? (
+      ) : (
         <ul className="grid gap-x-16 md:grid-cols-2">
           {services.map((service) => (
             <li key={service.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 border-t border-border py-6">
@@ -136,30 +136,6 @@ export function ServicesSection({
             </li>
           ))}
         </ul>
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {services.map((service, index) => (
-            <li
-              key={service.id}
-              className={cn(
-                "flex min-h-52 flex-col gap-3 rounded-[var(--radius-corner-accent)_calc(var(--radius)*1.6)_calc(var(--radius)*1.6)_calc(var(--radius)*1.6)] border-2 border-ink p-5",
-                index === 0 ? "bg-[color-mix(in_oklab,var(--brand-primary)_12%,var(--card))]" : "bg-card",
-              )}
-            >
-              <h3 className="mood-heading text-2xl leading-tight text-ink">{service.name}</h3>
-              {descriptions.get(service.id) ? <p className="text-sm text-ink-muted">{descriptions.get(service.id)}</p> : null}
-              <div className="mt-auto flex items-end justify-between gap-3">
-                <div>
-                  <ServicePrice service={service} className="block text-3xl leading-none" />
-                  <span className="mood-figure mt-1 block text-sm text-ink-muted">
-                    {copy("service.durationMin", { durationMin: service.durationMin })}
-                  </span>
-                </div>
-                <ServiceBookLink slug={slug} service={service} className={BOOK_LINK_SMALL_CLASS} />
-              </div>
-            </li>
-          ))}
-        </ul>
       )}
     </SectionShell>
   );
@@ -170,7 +146,7 @@ export function AboutSection({ about, layout }: { about: NonNullable<LandingConf
     <SectionShell id="about" title={copy("landing.about.title")} layout={layout}>
       {about.imageUrl ? (
         <div className={layout.about}>
-          <div className={cn("overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))]", layout.aboutImage, layout.hero === "block" ? "" : layout.imageRadius)}>
+          <div className={cn("overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_10%,var(--card))]", layout.aboutImage, layout.imageRadius)}>
             <LandingImage src={about.imageUrl} alt="" className="h-full w-full object-cover" />
           </div>
           <p className={cn("whitespace-pre-line text-ink", layout.aboutText)}>{about.text}</p>
@@ -302,21 +278,15 @@ export function TestimonialsSection({ testimonials, layout }: { testimonials: La
       </SectionShell>
     );
   }
-  const bubbles = layout.testimonials === "bubbles";
   return (
     <SectionShell id="testimonials" title={copy("landing.testimonials.title")} layout={layout}>
       <ul className="grid gap-4 md:grid-cols-3">
         {testimonials.map((item, index) => (
           <li key={index}>
             <figure
-              className={cn(
-                "h-full bg-card p-6",
-                bubbles
-                  ? "rounded-[calc(var(--radius)*1.6)_calc(var(--radius)*1.6)_calc(var(--radius)*1.6)_var(--radius-corner-accent)] border-2 border-ink"
-                  : "rounded-[var(--radius)] border border-border",
-              )}
+              className="h-full rounded-[var(--radius)] border border-border bg-card p-6"
             >
-              <blockquote className={cn("text-ink", bubbles ? "text-lg font-medium leading-snug" : "text-base leading-relaxed")}>
+              <blockquote className="text-base leading-relaxed text-ink">
                 “{item.quote}”
               </blockquote>
               <figcaption className="mt-3 text-sm text-ink-muted">{item.author}</figcaption>

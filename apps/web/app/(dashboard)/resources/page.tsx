@@ -70,8 +70,8 @@ const KIND_FILTERS: { value: KindFilter; label: string }[] = [
  *
  * Hito 20a: the founder approved bringing the avatar back here ("Aprobado
  * todo" on `docs/hitos/20a_moods_composicion_propuesta.md` §5.3), in all
- * three Moods — a `Resource` is also a lane label on the Contemporáneo
- * timeline and a name on the Artesanal board, and the initials make it
+ * the Moods — a `Resource` is also a lane label on the Contemporáneo
+ * timeline, and the initials make it
  * findable at a glance.
  *
  * Hito 21b: each card links to the resource sheet (`/resources/[id]`) and
