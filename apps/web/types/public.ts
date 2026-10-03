@@ -87,6 +87,20 @@ export interface PublicServiceDto {
   name: string;
   durationMin: number;
   price: string;
+  /** Hito 23b: the service's own description and photo (`Service.description`/`imageUrl`). `null` when unset;
+   * `lib/public-api.ts` also maps an older API that omits them to `null`. */
+  description: string | null;
+  imageUrl: string | null;
+}
+
+/** `GET /api/public/tenants/:slug/products` element shape (Hito 23b). Active products only; `price` is a
+ * numeric string like services. Never carries sales or figures. */
+export interface PublicProductDto {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string;
+  imageUrl: string | null;
 }
 
 /** `POST /api/public/tenants/:slug/bookings` success response (`{status, manageToken}`, Hito 22a) and

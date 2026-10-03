@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BookingFunnel } from "@/components/public/booking-funnel";
 import { LandingPage } from "@/components/public/landing/landing-page";
-import { getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
+import { getPublicProducts, getPublicResources, getPublicServices, getPublicTenant } from "@/lib/public-api";
 
 /**
  * `/{slug}` (Hito 20d, `docs/hitos/20d_landing_negocio_spec.md` §2): the tenant's landing page when it has
@@ -42,6 +42,6 @@ export default async function PublicTenantHomePage({ params }: PageProps<"/[slug
     return <BookingFunnel initialServiceId={null} />;
   }
 
-  const [services, resources] = await Promise.all([getPublicServices(slug), getPublicResources(slug)]);
-  return <LandingPage tenant={tenant} landing={tenant.landing} data={{ services, resources }} />;
+  const [services, resources, products] = await Promise.all([getPublicServices(slug), getPublicResources(slug), getPublicProducts(slug)]);
+  return <LandingPage tenant={tenant} landing={tenant.landing} data={{ services, resources, products }} />;
 }

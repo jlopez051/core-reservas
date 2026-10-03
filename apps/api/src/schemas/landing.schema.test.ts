@@ -101,7 +101,7 @@ describe("landingConfigSchema — Hito 21d content", () => {
       ...validLanding(),
       highlights: [{ title: "Sin esperas", text: null }],
       serviceDescriptions: [{ serviceId: "s-1", text: "La sesión estándar." }],
-      teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg" }],
+      teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg", bio: "Diez años en el oficio." }],
       testimonials: [{ quote: "Muy puntuales.", author: "Carmen" }],
     };
   }
@@ -110,6 +110,14 @@ describe("landingConfigSchema — Hito 21d content", () => {
     const parsed = landingConfigSchema.parse(withNewContent());
     assert.equal(parsed.teamProfiles[0]?.role, "Fundadora");
     assert.equal(parsed.testimonials.length, 1);
+  });
+
+  it("keeps a team profile stored before the bio existed valid, with bio null, and caps the bio (Hito 23b)", () => {
+    const input = withNewContent();
+    const legacy = { ...input, teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: null }] };
+    assert.equal(landingConfigSchema.parse(legacy).teamProfiles[0]?.bio, null);
+    const long = { ...input, teamProfiles: [{ resourceId: "r-1", role: null, photoUrl: null, bio: "x".repeat(LANDING_LIMITS.teamBio + 1) }] };
+    assert.equal(landingConfigSchema.safeParse(long).success, false);
   });
 
   it("rejects a non-https team photo and two entries for the same service or resource", () => {
@@ -146,7 +154,7 @@ describe("landingConfigSchema — Hito 21d content", () => {
     assert.equal(landing.enabled, true);
     assert.deepEqual(
       landing.sections.map((section) => section.id),
-      ["about", "highlights", "services", "team", "gallery", "testimonials", "hours", "contact", "faq"],
+      ["about", "highlights", "services", "products", "team", "gallery", "testimonials", "hours", "contact", "faq"],
     );
     assert.deepEqual(landing.highlights, []);
     assert.deepEqual(landing.testimonials, []);

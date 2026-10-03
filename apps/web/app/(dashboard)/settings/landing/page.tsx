@@ -69,12 +69,25 @@ const SOCIAL_LABELS: Record<LandingSocialNetwork, string> = {
   web: "Web",
 };
 
+/** What `/api/services` and `/api/products` send that the preview needs. `description`/`imageUrl` exist since
+ * Hito 23a; optional here so an older API still type-checks (missing = `null`). */
+type EditorService = ServiceDto & { description?: string | null; imageUrl?: string | null };
+interface EditorProduct {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string;
+  imageUrl: string | null;
+  isActive: boolean;
+}
+
 export default function LandingEditorPage() {
   const { tenantId } = useSession();
   const isAdmin = useCan("TENANT_ADMIN");
 
   const [tenant, setTenant] = useState<EditorTenant | null>(null);
-  const [services, setServices] = useState<ServiceDto[] | null>(null);
+  const [services, setServices] = useState<EditorService[] | null>(null);
+  const [products, setProducts] = useState<EditorProduct[] | null>(null);
   const [resources, setResources] = useState<ResourceDto[] | null>(null);
   const [draft, setDraft] = useState<LandingDraft | null>(null);
   const [savedEnabled, setSavedEnabled] = useState(false);
@@ -91,11 +104,12 @@ export default function LandingEditorPage() {
     let cancelled = false;
     async function load() {
       try {
-        const [tenantData, landing, serviceList, resourceList] = await Promise.all([
+        const [tenantData, landing, serviceList, resourceList, productList] = await Promise.all([
           apiGet<EditorTenant>(`/api/tenants/${tenantId}`),
           apiGet<LandingConfig>(`/api/tenants/${tenantId}/landing`),
           apiGet<ServiceDto[]>("/api/services").catch(() => null),
           apiGet<ResourceDto[]>("/api/resources").catch(() => null),
+          apiGet<EditorProduct[]>("/api/products").catch(() => null),
         ]);
         if (cancelled) return;
         setTenant(tenantData);
@@ -103,6 +117,7 @@ export default function LandingEditorPage() {
         setSavedEnabled(landing.enabled);
         setServices(serviceList);
         setResources(resourceList);
+        setProducts(productList);
       } catch {
         if (!cancelled) setLoadError("No se pudo cargar la página de tu negocio.");
       }
@@ -364,7 +379,8 @@ export default function LandingEditorPage() {
 
             <Card title="Servicios">
               <p className="text-xs text-ink-muted">
-                El nombre, la duración y el precio salen de Servicios. Aquí añades una frase que explique cada uno (opcional).
+                El nombre, la duración y el precio salen de Servicios. Aquí añades una frase que explique cada uno (opcional). Si el
+                servicio ya tiene descripción propia en su ficha, la página usa esa. Los productos activos salen solos en su sección.
               </p>
               {activeServices.length === 0 ? (
                 <p className="text-sm text-ink-muted">No hay servicios activos.</p>
@@ -384,14 +400,14 @@ export default function LandingEditorPage() {
 
             <Card title="Equipo">
               <p className="text-xs text-ink-muted">
-                Las personas y salas activas de Recursos. Añade su cargo y una foto (URL https) si quieres; sin foto se muestran sus
-                iniciales.
+                Las personas y salas activas de Recursos. Añade su cargo, una foto (URL https) y una presentación si quieres; sin foto se muestran sus
+                iniciales. Cada uno tiene su propia ficha pública con sus servicios y su horario.
               </p>
               {activeResources.length === 0 ? (
                 <p className="text-sm text-ink-muted">No hay recursos activos.</p>
               ) : (
                 activeResources.map((resource) => {
-                  const profile = draft.teamProfiles[resource.id] ?? { role: "", photoUrl: "" };
+                  const profile = draft.teamProfiles[resource.id] ?? { role: "", photoUrl: "", bio: "" };
                   return (
                     <fieldset key={resource.id} className="space-y-2 rounded-md border border-border p-3">
                       <legend className="px-1 text-sm font-medium text-ink">{resource.name}</legend>
@@ -410,6 +426,14 @@ export default function LandingEditorPage() {
                           onChange={(photoUrl) => update({ teamProfiles: { ...draft.teamProfiles, [resource.id]: { ...profile, photoUrl } } })}
                         />
                       </div>
+                      <TextField
+                        id={`landing-team-bio-${resource.id}`}
+                        label="Presentación (sale en su ficha)"
+                        value={profile.bio}
+                        max={LIMITS.teamBio}
+                        multiline
+                        onChange={(bio) => update({ teamProfiles: { ...draft.teamProfiles, [resource.id]: { ...profile, bio } } })}
+                      />
                     </fieldset>
                   );
                 })
@@ -616,9 +640,21 @@ export default function LandingEditorPage() {
                   landing={previewLanding}
                   data={{
                     services: services
-                      ? services.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: s.price }))
+                      ? services.filter((s) => s.isActive).map((s) => ({
+                            id: s.id,
+                            name: s.name,
+                            durationMin: s.durationMin,
+                            price: s.price,
+                            description: s.description ?? null,
+                            imageUrl: s.imageUrl ?? null,
+                          }))
                       : null,
                     resources: resources ? resources.filter((r) => r.isActive).map((r) => ({ id: r.id, name: r.name })) : null,
+                    products: products
+                      ? products
+                          .filter((p) => p.isActive)
+                          .map((p) => ({ id: p.id, name: p.name, description: p.description, price: p.price, imageUrl: p.imageUrl }))
+                      : null,
                   }}
                   preview
                 />

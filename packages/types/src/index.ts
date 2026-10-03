@@ -77,6 +77,7 @@ export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
  * render order. */
 export const LANDING_SECTION_IDS = [
   "services",
+  "products",
   "about",
   "highlights",
   "team",
@@ -124,8 +125,9 @@ export interface LandingConfig {
   highlights: Array<{ title: string; text: string | null }>;
   /** Hito 21d: one-line description per `Service` (by id; ids no longer active are ignored when rendering). */
   serviceDescriptions: Array<{ serviceId: string; text: string }>;
-  /** Hito 21d: role and portrait per `Resource` (by id; the `Resource` model has neither field). */
-  teamProfiles: Array<{ resourceId: string; role: string | null; photoUrl: string | null }>;
+  /** Hito 21d: role and portrait per `Resource` (by id; the `Resource` model has neither field).
+   * Hito 23b: `bio`, the short introduction shown on the person's public page (`/{slug}/equipo/{id}`). */
+  teamProfiles: Array<{ resourceId: string; role: string | null; photoUrl: string | null; bio: string | null }>;
   /** Hito 21d: customer quotes the tenant enters and answers for (never generated). */
   testimonials: Array<{ quote: string; author: string }>;
 }

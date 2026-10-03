@@ -37,6 +37,7 @@ export const LANDING_LIMITS = {
   serviceDescription: 160,
   teamProfiles: 100,
   teamRole: 60,
+  teamBio: 500,
   testimonials: 6,
   testimonialQuote: 300,
   testimonialAuthor: 60,

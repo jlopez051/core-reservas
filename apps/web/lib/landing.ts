@@ -1,4 +1,4 @@
-import { WEEKDAYS, type LandingConfig, type LandingSectionId, type PublicBusinessHours, type PublicResourceDto, type PublicServiceDto, type PublicTenantDto, type Weekday } from "@/types/public";
+import { WEEKDAYS, type LandingConfig, type LandingSectionId, type PublicBusinessHours, type PublicProductDto, type PublicResourceDto, type PublicServiceDto, type PublicTenantDto, type Weekday } from "@/types/public";
 import { getZonedParts, isValidTimeZone } from "@/lib/zoned-time";
 
 /**
@@ -21,6 +21,8 @@ export interface LandingData {
   /** `null` = the request failed: the services section still renders, with a "see them when booking" note. */
   services: PublicServiceDto[] | null;
   resources: Pick<PublicResourceDto, "id" | "name">[] | null;
+  /** Hito 23b. `null` = the request failed (or the editor preview has none): the section is skipped. */
+  products: PublicProductDto[] | null;
 }
 
 /**
@@ -43,6 +45,8 @@ function hasContent(id: LandingSectionId, landing: LandingConfig, data: LandingD
       return landing.about !== null;
     case "team":
       return data.resources !== null && data.resources.length > 0;
+    case "products":
+      return data.products !== null && data.products.length > 0;
     case "gallery":
       return landing.gallery.length > 0;
     case "contact": {
@@ -140,6 +144,38 @@ export function indexTeamProfiles(landing: LandingConfig): Map<string, LandingCo
 /** `tel:` href for a free-text public phone: digits and a leading `+` only. */
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
+}
+
+/** Public page of one service (Hito 23b), linked from the landing's service list. */
+export function serviceHref(slug: string, serviceId: string): string {
+  return `/${encodeURIComponent(slug)}/servicios/${encodeURIComponent(serviceId)}`;
+}
+
+/** Public page of one product (Hito 23b), linked from the landing's products section. */
+export function productHref(slug: string, productId: string): string {
+  return `/${encodeURIComponent(slug)}/productos/${encodeURIComponent(productId)}`;
+}
+
+/** The service's own description (`Service.description`, Hito 23a) wins; else the one written in the landing
+ * editor before that field existed (Hito 21d). */
+export function serviceDescriptionOf(service: Pick<PublicServiceDto, "id" | "description">, landingDescriptions: Map<string, string>): string | null {
+  return service.description ?? landingDescriptions.get(service.id) ?? null;
+}
+
+/** Public page of one member of the team (Hito 23b), linked from the landing's team section. */
+export function teamMemberHref(slug: string, resourceId: string): string {
+  return `/${encodeURIComponent(slug)}/equipo/${encodeURIComponent(resourceId)}`;
+}
+
+/** Resources that offer `serviceId`. A resource with `serviceIds: null` offers every service (Hito 21c). */
+export function providersOf<R extends Pick<PublicResourceDto, "serviceIds">>(serviceId: string, resources: readonly R[]): R[] {
+  return resources.filter((resource) => resource.serviceIds === null || resource.serviceIds.includes(serviceId));
+}
+
+/** Services `resource` offers, in the catalogue's order (same `null` = every service rule). */
+export function servicesOf(resource: Pick<PublicResourceDto, "serviceIds">, services: readonly PublicServiceDto[]): PublicServiceDto[] {
+  const offered = resource.serviceIds;
+  return offered === null ? [...services] : services.filter((service) => offered.includes(service.id));
 }
 
 const SCHEMA_DAY: Record<Weekday, string> = {

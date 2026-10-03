@@ -14,6 +14,9 @@ export interface PublicServiceDto {
   name: string;
   durationMin: number;
   price: unknown;
+  /** Hito 23b: the service's own description and photo (`Service.description`/`imageUrl`, Hito 23a). */
+  description: string | null;
+  imageUrl: string | null;
 }
 
 /**
@@ -35,6 +38,8 @@ export async function listPublicServices(
     name: service.name,
     durationMin: service.durationMin,
     price: service.price,
+    description: service.description,
+    imageUrl: service.imageUrl,
   }));
 
   res.status(200).json({ success: true, data: dto });

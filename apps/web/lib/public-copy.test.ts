@@ -23,6 +23,7 @@ const ALLOWED_VARS = new Set([
   "when", // Hito 20a, summary.* (always the signed ticket.time.value* text)
   "controller", // Hito 22a, step3.privacy.basic (registered name or trade name of the business)
   "phone", // Hito 22a, manage.cancel.callUs (the business phone from its landing)
+  "pageName", // Hito 23b, detail.meta.title (the service or the person the detail page is about)
 ]);
 
 test("every placeholder is a known variable and copy() fills all of them", () => {

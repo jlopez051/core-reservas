@@ -9,6 +9,12 @@ import {
   getRenderableSections,
   getTenantWeekday,
   getWeeklyHours,
+  productHref,
+  providersOf,
+  serviceDescriptionOf,
+  serviceHref,
+  servicesOf,
+  teamMemberHref,
   telHref,
 } from "./landing";
 
@@ -51,7 +57,7 @@ test("bookingHref encodes the slug and the optional service id", () => {
 });
 
 test("getRenderableSections keeps the tenant's order and skips empty optional sections", () => {
-  const empty = getRenderableSections(landing(), { services: [], resources: [] });
+  const empty = getRenderableSections(landing(), { services: [], resources: [], products: null });
   assert.deepEqual(empty, ["services", "hours"]);
 
   const reordered = landing({
@@ -60,7 +66,7 @@ test("getRenderableSections keeps the tenant's order and skips empty optional se
     faq: [{ question: "q", answer: "a" }],
     contact: { address: null, mapsUrl: null, phone: null, email: null, social: [{ network: "web", url: "https://x.com" }] },
   });
-  const full = getRenderableSections(reordered, { services: null, resources: [{ id: "r1", name: "Ana" }] });
+  const full = getRenderableSections(reordered, { services: null, resources: [{ id: "r1", name: "Ana" }], products: null });
   assert.deepEqual(full, ["faq", "contact", "hours", "team", "about", "services"]);
 });
 
@@ -69,7 +75,7 @@ test("getRenderableSections honours hidden sections", () => {
     about: { text: "x", imageUrl: null },
     sections: LANDING_SECTION_IDS.map((id) => ({ id, visible: id !== "about" })),
   });
-  assert.ok(!getRenderableSections(hidden, { services: [], resources: [] }).includes("about"));
+  assert.ok(!getRenderableSections(hidden, { services: [], resources: [], products: null }).includes("about"));
 });
 
 test("getWeeklyHours lists Monday to Sunday, absent days closed", () => {
@@ -142,7 +148,7 @@ test("getOpenStatus: no hours at all, and an unknown time zone", () => {
 });
 
 test("getRenderableSections shows highlights and testimonials only with content", () => {
-  const data = { services: [], resources: [] };
+  const data = { services: [], resources: [], products: null };
   assert.equal(getRenderableSections(landing(), data).includes("highlights"), false);
   const full = landing({ highlights: [{ title: "Sin esperas", text: null }], testimonials: [{ quote: "Bien", author: "Ana" }] });
   const ids = getRenderableSections(full, data);
@@ -151,4 +157,38 @@ test("getRenderableSections shows highlights and testimonials only with content"
 
 test("telHref keeps only digits and the plus sign", () => {
   assert.equal(telHref("+34 960 00-00 00"), "tel:+34960000000");
+});
+
+test("serviceHref and teamMemberHref build the public detail pages, encoded (Hito 23b)", () => {
+  assert.equal(serviceHref("acme", "s-1"), "/acme/servicios/s-1");
+  assert.equal(teamMemberHref("a b", "r/1"), "/a%20b/equipo/r%2F1");
+});
+
+test("providersOf and servicesOf treat serviceIds null as every service (Hito 23b)", () => {
+  const services = [
+    { id: "s-1", name: "Uno", durationMin: 30, price: "10", description: null, imageUrl: null },
+    { id: "s-2", name: "Dos", durationMin: 60, price: "20", description: null, imageUrl: null },
+  ];
+  const all = { id: "r-1", serviceIds: null };
+  const only = { id: "r-2", serviceIds: ["s-2"] };
+  assert.deepEqual(providersOf("s-1", [all, only]).map((r) => r.id), ["r-1"]);
+  assert.deepEqual(providersOf("s-2", [all, only]).map((r) => r.id), ["r-1", "r-2"]);
+  assert.deepEqual(servicesOf(all, services).map((s) => s.id), ["s-1", "s-2"]);
+  assert.deepEqual(servicesOf(only, services).map((s) => s.id), ["s-2"]);
+});
+
+test("productHref and serviceDescriptionOf: the service's own description wins over the landing's (Hito 23b)", () => {
+  assert.equal(productHref("acme", "p-1"), "/acme/productos/p-1");
+  const fromLanding = new Map([["s-1", "Texto de la landing"]]);
+  assert.equal(serviceDescriptionOf({ id: "s-1", description: "Texto propio" }, fromLanding), "Texto propio");
+  assert.equal(serviceDescriptionOf({ id: "s-1", description: null }, fromLanding), "Texto de la landing");
+  assert.equal(serviceDescriptionOf({ id: "s-2", description: null }, fromLanding), null);
+});
+
+test("getRenderableSections shows products only when there are some (Hito 23b)", () => {
+  const data = { services: [], resources: [] };
+  assert.ok(!getRenderableSections(landing(), { ...data, products: null }).includes("products"));
+  assert.ok(!getRenderableSections(landing(), { ...data, products: [] }).includes("products"));
+  const one = [{ id: "p-1", name: "Champú", description: null, price: "9.5", imageUrl: null }];
+  assert.ok(getRenderableSections(landing(), { ...data, products: one }).includes("products"));
 });

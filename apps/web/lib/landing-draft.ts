@@ -35,6 +35,7 @@ export const LANDING_DRAFT_LIMITS = {
   highlightText: 140,
   serviceDescription: 160,
   teamRole: 60,
+  teamBio: 500,
   testimonials: 6,
   testimonialQuote: 300,
   testimonialAuthor: 60,
@@ -59,7 +60,7 @@ export interface LandingDraft {
   /** By `Service.id`. Keeps entries of services the editor does not list (inactive ones) so a save never drops them. */
   serviceDescriptions: Record<string, string>;
   /** By `Resource.id`, same rule as {@link serviceDescriptions}. */
-  teamProfiles: Record<string, { role: string; photoUrl: string }>;
+  teamProfiles: Record<string, { role: string; photoUrl: string; bio: string }>;
   testimonials: Array<{ quote: string; author: string }>;
 }
 
@@ -82,7 +83,7 @@ export function toDraft(config: LandingConfig): LandingDraft {
     highlights: config.highlights.map((item) => ({ title: item.title, text: item.text ?? "" })),
     serviceDescriptions: Object.fromEntries(config.serviceDescriptions.map((item) => [item.serviceId, item.text])),
     teamProfiles: Object.fromEntries(
-      config.teamProfiles.map((item) => [item.resourceId, { role: item.role ?? "", photoUrl: item.photoUrl ?? "" }]),
+      config.teamProfiles.map((item) => [item.resourceId, { role: item.role ?? "", photoUrl: item.photoUrl ?? "", bio: item.bio ?? "" }]),
     ),
     testimonials: config.testimonials.map((item) => ({ ...item })),
   };
@@ -126,8 +127,8 @@ export function fromDraft(draft: LandingDraft): LandingConfig {
       .filter(([, text]) => text.trim())
       .map(([serviceId, text]) => ({ serviceId, text: text.trim() })),
     teamProfiles: Object.entries(draft.teamProfiles)
-      .filter(([, profile]) => profile.role.trim() || profile.photoUrl.trim())
-      .map(([resourceId, profile]) => ({ resourceId, role: textOrNull(profile.role), photoUrl: textOrNull(profile.photoUrl) })),
+      .filter(([, profile]) => profile.role.trim() || profile.photoUrl.trim() || profile.bio.trim())
+      .map(([resourceId, profile]) => ({ resourceId, role: textOrNull(profile.role), photoUrl: textOrNull(profile.photoUrl), bio: textOrNull(profile.bio) })),
     testimonials: draft.testimonials
       .filter((item) => item.quote.trim() || item.author.trim())
       .map((item) => ({ quote: item.quote.trim(), author: item.author.trim() })),
@@ -161,6 +162,7 @@ export function looksLikeHttpsUrl(value: string): boolean {
 
 export const SECTION_LABELS: Record<LandingSectionId, string> = {
   services: "Servicios",
+  products: "Productos",
   about: "Sobre nosotros",
   highlights: "Por qué elegirnos",
   team: "Equipo",
@@ -199,6 +201,7 @@ const LIST_LABELS: Record<string, string> = {
   "serviceDescriptions.text": "Descripción de un servicio",
   "teamProfiles.role": "Cargo de una persona del equipo",
   "teamProfiles.photoUrl": "Foto de una persona del equipo",
+  "teamProfiles.bio": "Presentación de una persona del equipo",
 };
 
 /**

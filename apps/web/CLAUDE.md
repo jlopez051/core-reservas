@@ -764,6 +764,14 @@ etiquetas de mes/día sin `Intl` (sin desajuste de hidratación), `previousMonth
   es dinámica, así que se calcula en cada petición.
 - Vista previa del editor: `inert` va en un envoltorio interior, nunca en el contenedor con scroll (lo bloquea).
 
+## Fichas públicas de la landing (Hito 23b, `docs/hitos/23b_landing_fichas.md`)
+
+- Rutas `app/(public)/[slug]/{servicios,equipo,productos}/[id]/page.tsx` (Server Components, `404` sin landing
+  publicada o con id desconocido). Componentes en `components/public/landing/landing-detail.tsx`; marco común
+  (navegación, pie, barra móvil) en `landing-chrome.tsx`.
+- Sección `products` y `lib/public-api.ts#getPublicProducts`. La descripción de un servicio es
+  `lib/landing.ts#serviceDescriptionOf` (la propia del servicio gana a la del editor de la landing).
+
 ## `/clients` y `/clients/[id]` — CRM (Hito 20, `docs/hitos/20a_crm_propuesta_alcance.md`)
 
 - `/clients` lee `GET /api/crm/users` (no `/api/users`): chips de segmento con recuento, búsqueda con debounce de

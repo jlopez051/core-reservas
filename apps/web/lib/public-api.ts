@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { parseMood } from "@/lib/mood";
 import { toColor } from "@/lib/tenant-theme";
-import type { ManagedBookingDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
+import type { ManagedBookingDto, PublicProductDto, PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 /**
  * Server-only helper for `GET /api/public/tenants/:slug` (Hito 8, Fase 3).
@@ -48,7 +48,14 @@ export const getPublicTenant = cache(async (slug: string): Promise<PublicTenantD
  * instead of claiming the business has none.
  */
 export const getPublicServices = cache(async (slug: string): Promise<PublicServiceDto[] | null> => {
-  return getPublicData<PublicServiceDto[]>(`/api/public/tenants/${encodeURIComponent(slug)}/services`).catch(() => null);
+  const services = await getPublicData<PublicServiceDto[]>(`/api/public/tenants/${encodeURIComponent(slug)}/services`).catch(() => null);
+  // Hito 23b: an older API omits `description`/`imageUrl`; normalize to `null` so callers can trust the type.
+  return services?.map((service) => ({ ...service, description: service.description ?? null, imageUrl: service.imageUrl ?? null })) ?? null;
+});
+
+/** Hito 23b — the landing's products section and product pages. `null` on any failure (section omitted). */
+export const getPublicProducts = cache(async (slug: string): Promise<PublicProductDto[] | null> => {
+  return getPublicData<PublicProductDto[]>(`/api/public/tenants/${encodeURIComponent(slug)}/products`).catch(() => null);
 });
 
 export const getPublicResources = cache(async (slug: string): Promise<PublicResourceDto[] | null> => {

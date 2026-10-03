@@ -292,6 +292,20 @@ export const PORTAL_COPY = {
   "landing.weekdayInline.fri": "viernes",
   "landing.weekdayInline.sat": "sábado",
   "landing.weekdayInline.sun": "domingo",
+  "detail.back": "Volver a {{tenantName}}",
+  "detail.meta.title": "{{pageName}} en {{tenantName}}",
+  "detail.duration": "Duración",
+  "detail.price": "Precio",
+  "detail.service.book": "Reservar este servicio",
+  "detail.service.providers": "Quién lo hace",
+  "detail.service.others": "Otros servicios",
+  "detail.team.services": "Servicios que hace",
+  "detail.team.hours": "Horario",
+  "detail.team.others": "Resto del equipo",
+  "landing.products.title": "Productos",
+  "landing.products.note": "Se compran en el negocio.",
+  "detail.product.note": "Lo tienes a la venta en el negocio. Pregunta por él cuando vengas.",
+  "detail.product.others": "Otros productos",
 } as const;
 
 export type PortalCopyKey = keyof typeof PORTAL_COPY;
@@ -427,6 +441,20 @@ export const UNSIGNED_COPY_KEYS = [
   "landing.weekdayInline.fri",
   "landing.weekdayInline.sat",
   "landing.weekdayInline.sun",
+  "detail.back",
+  "detail.meta.title",
+  "detail.duration",
+  "detail.price",
+  "detail.service.book",
+  "detail.service.providers",
+  "detail.service.others",
+  "detail.team.services",
+  "detail.team.hours",
+  "detail.team.others",
+  "landing.products.title",
+  "landing.products.note",
+  "detail.product.note",
+  "detail.product.others",
 ] as const satisfies readonly PortalCopyKey[];
 
 export type CopyVars = Readonly<Record<string, string | number>>;

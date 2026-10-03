@@ -5,8 +5,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { copy, type PortalCopyKey } from "@/lib/public-copy";
 import { formatServicePrice } from "@/lib/public-format";
-import { bookingHref, getWeeklyHours, telHref } from "@/lib/landing";
-import type { LandingConfig, PublicBusinessHours, PublicResourceDto, PublicServiceDto, Weekday } from "@/types/public";
+import { bookingHref, getWeeklyHours, productHref, serviceDescriptionOf, serviceHref, teamMemberHref, telHref } from "@/lib/landing";
+import type { LandingConfig, PublicBusinessHours, PublicProductDto, PublicResourceDto, PublicServiceDto, Weekday } from "@/types/public";
 import { LandingImage } from "./landing-image";
 import { LANDING_CONTAINER, type LandingMoodLayout } from "./mood-layout";
 
@@ -30,7 +30,7 @@ export function sectionAnchor(id: string): string {
   return `seccion-${id}`;
 }
 
-function SectionShell({
+export function SectionShell({
   id,
   title,
   note,
@@ -61,7 +61,7 @@ function SectionShell({
   );
 }
 
-function ServicePrice({ service, className }: { service: PublicServiceDto; className?: string }) {
+export function ServicePrice({ service, className }: { service: PublicServiceDto; className?: string }) {
   const price = formatServicePrice(service.price);
   return price ? <span className={cn("mood-figure text-ink", className)}>{copy("service.price", { price })}</span> : null;
 }
@@ -78,19 +78,33 @@ function ServiceBookLink({ slug, service, className }: { slug: string; service: 
   );
 }
 
+/** The service's name, linked to its public page (Hito 23b). Underlined on hover only: the list stays calm. */
+function ServiceNameLink({ slug, service }: { slug: string; service: PublicServiceDto }) {
+  return (
+    <Link href={serviceHref(slug, service.id)} className={cn("underline-offset-4 hover:underline", FOCUS_OUTLINE)}>
+      {service.name}
+    </Link>
+  );
+}
+
 export function ServicesSection({
   slug,
   services,
   descriptions,
   layout,
+  id = "services",
+  title = copy("landing.services.title"),
 }: {
+  /** Hito 23b: the detail pages reuse this list under another heading ("Otros servicios"). */
+  id?: string;
+  title?: string;
   slug: string;
   services: PublicServiceDto[] | null;
   descriptions: Map<string, string>;
   layout: LandingMoodLayout;
 }) {
   return (
-    <SectionShell id="services" title={copy("landing.services.title")} note={copy("step1.payNote")} layout={layout}>
+    <SectionShell id={id} title={title} note={copy("step1.payNote")} layout={layout}>
       {services === null ? (
         <p className="text-sm text-ink-muted">
           {copy("landing.services.loadError")}{" "}
@@ -106,8 +120,10 @@ export function ServicesSection({
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 border-b border-border py-5 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
             >
               <div className="min-w-0">
-                <h3 className="text-lg font-semibold text-ink">{service.name}</h3>
-                {descriptions.get(service.id) ? <p className="mt-0.5 text-sm text-ink-muted">{descriptions.get(service.id)}</p> : null}
+                <h3 className="text-lg font-semibold text-ink">
+                  <ServiceNameLink slug={slug} service={service} />
+                </h3>
+                {serviceDescriptionOf(service, descriptions) ? <p className="mt-0.5 text-sm text-ink-muted">{serviceDescriptionOf(service, descriptions)}</p> : null}
               </div>
               <span className="mood-figure hidden text-sm text-ink-muted sm:block">
                 {copy("service.durationMin", { durationMin: service.durationMin })}
@@ -126,10 +142,12 @@ export function ServicesSection({
         <ul className="grid gap-x-16 md:grid-cols-2">
           {services.map((service) => (
             <li key={service.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 border-t border-border py-6">
-              <h3 className="mood-heading text-2xl leading-snug text-ink">{service.name}</h3>
+              <h3 className="mood-heading text-2xl leading-snug text-ink">
+                <ServiceNameLink slug={slug} service={service} />
+              </h3>
               <ServicePrice service={service} className="text-2xl" />
               <p className="text-sm text-ink-muted">
-                {descriptions.get(service.id) ? `${descriptions.get(service.id)} ` : ""}
+                {serviceDescriptionOf(service, descriptions) ? `${serviceDescriptionOf(service, descriptions)} ` : ""}
                 <span className="mood-figure whitespace-nowrap">{copy("service.durationMin", { durationMin: service.durationMin })}</span>
               </p>
               <ServiceBookLink slug={slug} service={service} className={cn("self-end text-sm whitespace-nowrap", TEXT_LINK_CLASS, "font-semibold")} />
@@ -137,6 +155,61 @@ export function ServicesSection({
           ))}
         </ul>
       )}
+    </SectionShell>
+  );
+}
+
+/** A product's price, same formatting as a service's. */
+export function ProductPrice({ product, className }: { product: PublicProductDto; className?: string }) {
+  const price = formatServicePrice(product.price);
+  return price ? <span className={cn("mood-figure text-ink", className)}>{copy("service.price", { price })}</span> : null;
+}
+
+/** Product photo, or the Mood's generated pattern when there is none (never an empty box). */
+export function ProductMedia({ product, className, eager = false }: { product: PublicProductDto; className?: string; eager?: boolean }) {
+  return (
+    <div className={cn("relative overflow-hidden bg-card", className)}>
+      <div aria-hidden="true" className="mood-pattern absolute inset-0 opacity-60" />
+      {product.imageUrl ? (
+        <LandingImage src={product.imageUrl} alt="" eager={eager} className="absolute inset-0 h-full w-full object-cover" />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Products the business sells (Hito 23b): a shop window, never a checkout. Each card links to the product's
+ * page; the whole card is the link target (`::after`), the name its accessible label.
+ */
+export function ProductsSection({
+  slug,
+  products,
+  layout,
+  id = "products",
+  title = copy("landing.products.title"),
+}: {
+  slug: string;
+  products: PublicProductDto[];
+  layout: LandingMoodLayout;
+  id?: string;
+  title?: string;
+}) {
+  return (
+    <SectionShell id={id} title={title} note={copy("landing.products.note")} layout={layout}>
+      <ul className="grid grid-cols-2 gap-x-5 gap-y-8 lg:grid-cols-4">
+        {products.map((product) => (
+          <li key={product.id} className="group relative flex flex-col">
+            <ProductMedia product={product} className={cn("aspect-square w-full", layout.imageRadius)} />
+            <h3 className="mt-3 text-base font-semibold text-ink">
+              <Link href={productHref(slug, product.id)} className={cn("after:absolute after:inset-0 underline-offset-4 group-hover:underline", FOCUS_OUTLINE)}>
+                {product.name}
+              </Link>
+            </h3>
+            {product.description ? <p className="mt-1 line-clamp-2 text-sm text-ink-muted">{product.description}</p> : null}
+            <ProductPrice product={product} className="mt-2 text-lg" />
+          </li>
+        ))}
+      </ul>
     </SectionShell>
   );
 }
@@ -176,21 +249,28 @@ export function HighlightsSection({ highlights, layout }: { highlights: LandingC
 }
 
 export function TeamSection({
+  slug,
   resources,
   profiles,
   layout,
+  id = "team",
+  title = copy("landing.team.title"),
 }: {
+  /** Hito 23b: the detail pages reuse this grid under another heading ("Quién lo hace"). */
+  id?: string;
+  title?: string;
+  slug: string;
   resources: Pick<PublicResourceDto, "id" | "name">[];
   profiles: Map<string, LandingConfig["teamProfiles"][number]>;
   layout: LandingMoodLayout;
 }) {
   return (
-    <SectionShell id="team" title={copy("landing.team.title")} layout={layout}>
+    <SectionShell id={id} title={title} layout={layout}>
       <ul className={layout.team}>
         {resources.map((resource) => {
           const profile = profiles.get(resource.id);
           return (
-            <li key={resource.id} className={layout.teamItem}>
+            <li key={resource.id} className={cn("group relative", layout.teamItem)}>
               <div
                 className={cn(
                   "relative flex items-center justify-center overflow-hidden bg-[color-mix(in_oklab,var(--brand-primary)_14%,var(--card))]",
@@ -204,7 +284,15 @@ export function TeamSection({
                   <LandingImage src={profile.photoUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
                 ) : null}
               </div>
-              <h3 className={layout.teamName}>{resource.name}</h3>
+              <h3 className={layout.teamName}>
+                {/* The whole card is the link (the ::after covers it); the name stays the accessible label. */}
+                <Link
+                  href={teamMemberHref(slug, resource.id)}
+                  className={cn("after:absolute after:inset-0 group-hover:underline underline-offset-4", FOCUS_OUTLINE)}
+                >
+                  {resource.name}
+                </Link>
+              </h3>
               {profile?.role ? <p className="text-sm text-ink-muted">{profile.role}</p> : null}
             </li>
           );
@@ -215,7 +303,7 @@ export function TeamSection({
 }
 
 /** Up to 2 initials, shown behind the portrait (and instead of it when there is none). */
-function initialsOf(name: string): string {
+export function initialsOf(name: string): string {
   return name
     .trim()
     .split(/\s+/)

@@ -17,6 +17,7 @@ import { publicServiceRouter } from "./routes/public-service.routes";
 import { publicBookingRouter } from "./routes/public-booking.routes";
 import { publicBookingLinkRouter } from "./routes/public-booking-link.routes";
 import { publicAvailabilityRouter } from "./routes/public-availability.routes";
+import { publicProductRouter } from "./routes/public-product.routes";
 import { errorHandler } from "./middleware/error-handler";
 import { parseTrustProxy } from "./config/security-config";
 
@@ -52,6 +53,9 @@ import { parseTrustProxy } from "./config/security-config";
  * limiter (`middleware/public-booking-link-rate-limit.ts`), and
  * `publicAvailabilityRouter` (`GET /api/public/tenants/:slug/availability`, the
  * busy intervals of one resource on one day, `middleware/public-availability-rate-limit.ts`).
+ *
+ * Hito 23b adds `publicProductRouter` (`GET /api/public/tenants/:slug/products`, active products only,
+ * gate 4.4 approved 2026-10-03) for the landing's products section and pages.
  *
  * Hito 8, Fase 2 adds `publicBookingRouter` — the first public WRITE
  * endpoint (`POST /api/public/tenants/:slug/bookings`) — protected by an
@@ -114,6 +118,7 @@ export function createApp(): Express {
   app.use(publicBookingRouter);
   app.use(publicBookingLinkRouter);
   app.use(publicAvailabilityRouter);
+  app.use(publicProductRouter);
 
   app.use(errorHandler);
 

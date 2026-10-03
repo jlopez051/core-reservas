@@ -113,6 +113,8 @@ const landingObjectSchema = z
             resourceId: entityId,
             role: optionalText(LANDING_LIMITS.teamRole),
             photoUrl: httpsUrl.nullable(),
+            // Hito 23b. `.default(null)`: profiles stored before this field existed stay valid.
+            bio: optionalText(LANDING_LIMITS.teamBio).default(null),
           })
           .strict(),
       )

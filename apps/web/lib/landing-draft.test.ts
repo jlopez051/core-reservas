@@ -14,7 +14,7 @@ const base: LandingConfig = {
   seo: { description: null },
   highlights: [{ title: "Sin esperas", text: null }],
   serviceDescriptions: [{ serviceId: "s-1", text: "Sesión estándar" }],
-  teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg" }],
+  teamProfiles: [{ resourceId: "r-1", role: "Fundadora", photoUrl: "https://example.com/r.jpg", bio: null }],
   testimonials: [{ quote: "Muy bien", author: "Ana" }],
 };
 
@@ -48,8 +48,8 @@ test("fromDraft keeps half-filled rows so the API can point at them", () => {
 test("moveSection swaps neighbours and ignores moves past the ends", () => {
   const sections = base.sections;
   assert.deepEqual(
-    moveSection(sections, "about", -1).map((s) => s.id).slice(0, 2),
-    ["about", "services"],
+    moveSection(sections, "products", -1).map((s) => s.id).slice(0, 2),
+    ["products", "services"],
   );
   assert.deepEqual(moveSection(sections, "services", -1), sections);
   assert.deepEqual(moveSection(sections, "faq", 1), sections);
@@ -75,8 +75,8 @@ test("describeLandingSaveError names the editor's fields in Spanish", () => {
 test("fromDraft keeps descriptions and profiles of entities the editor does not list, and drops blank ones", () => {
   const draft = toDraft(base);
   draft.serviceDescriptions["s-2"] = "  ";
-  draft.teamProfiles["r-2"] = { role: " ", photoUrl: "" };
-  draft.teamProfiles["r-3"] = { role: "Recepción", photoUrl: "" };
+  draft.teamProfiles["r-2"] = { role: " ", photoUrl: "", bio: "" };
+  draft.teamProfiles["r-3"] = { role: "Recepción", photoUrl: "", bio: "" };
   draft.highlights.push({ title: "", text: "" });
   draft.testimonials.push({ quote: " ", author: "" });
   const config = fromDraft(draft);

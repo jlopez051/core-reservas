@@ -16,8 +16,8 @@ import {
   type LandingData,
   type OpenStatus,
 } from "@/lib/landing";
-import { privacyHref } from "@/lib/privacy-policy";
 import type { LandingConfig, LandingSectionId, PublicTenantDto, Weekday } from "@/types/public";
+import { LandingFooter, LandingNav, MobileBookBar } from "./landing-chrome";
 import { LandingImage } from "./landing-image";
 import {
   AboutSection,
@@ -27,6 +27,7 @@ import {
   GallerySection,
   HighlightsSection,
   HoursSection,
+  ProductsSection,
   sectionAnchor,
   ServicesSection,
   TeamSection,
@@ -74,7 +75,7 @@ export function LandingPage({
       )}
 
       <div className={cn("bg-surface", !preview && "pb-24 sm:pb-0")}>
-        <LandingNav tenant={tenant} sections={sections} layout={layout} sticky={!preview} />
+        <LandingNav tenant={tenant} sections={sections} layout={layout} sticky={!preview} onHome />
         <LandingHero tenant={tenant} landing={landing} status={status} layout={layout} />
         <LandingFacts tenant={tenant} landing={landing} today={today} layout={layout} />
         <main>
@@ -93,82 +94,11 @@ export function LandingPage({
           ))}
           <LandingFinal slug={tenant.slug} layout={layout} />
         </main>
-        <footer className="py-8">
-          <div
-            className={cn(
-              LANDING_CONTAINER,
-              "flex flex-wrap items-center gap-2 text-sm text-ink-muted",
-              layout.hero === "masthead" ? "flex-col justify-center text-center" : "justify-between",
-            )}
-          >
-            <p>{copy("landing.footer.copyright", { tenantName: tenant.name })}</p>
-            <Link href={privacyHref(tenant.slug)} className={cn("underline underline-offset-2 hover:text-ink", FOCUS_OUTLINE)}>
-              {copy("landing.footer.privacy")}
-            </Link>
-          </div>
-        </footer>
+        <LandingFooter tenant={tenant} layout={layout} />
       </div>
 
-      {/* Mobile: the booking button stays at thumb reach while scrolling (from 640px the navigation has it). */}
-      {preview ? null : (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 p-3 backdrop-blur sm:hidden">
-          <Link href={bookingHref(tenant.slug)} className={cn(BOOK_LINK_CLASS, "w-full")}>
-            {copy("landing.cta.book")}
-          </Link>
-        </div>
-      )}
+      {preview ? null : <MobileBookBar href={bookingHref(tenant.slug)} />}
     </>
-  );
-}
-
-/** The sections worth a link in the top navigation, when they are on the page. */
-const NAV_SECTIONS: Array<{ id: LandingSectionId; label: PortalCopyKey }> = [
-  { id: "services", label: "landing.services.title" },
-  { id: "about", label: "landing.about.title" },
-  { id: "team", label: "landing.team.title" },
-  { id: "hours", label: "landing.hours.title" },
-  { id: "contact", label: "landing.nav.contact" },
-];
-
-function LandingNav({
-  tenant,
-  sections,
-  layout,
-  sticky,
-}: {
-  tenant: PublicTenantDto;
-  sections: LandingSectionId[];
-  layout: LandingMoodLayout;
-  sticky: boolean;
-}) {
-  const links = NAV_SECTIONS.filter((item) => sections.includes(item.id));
-  return (
-    <header className={cn(sticky && "sticky top-0 z-20", layout.nav)}>
-      <div className={cn(LANDING_CONTAINER, "flex h-16 items-center gap-6")}>
-        <span className="mr-auto flex min-w-0 items-center gap-3">
-          {tenant.logoUrl ? (
-            <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-white p-0.5">
-              <LandingImage src={tenant.logoUrl} alt="" eager className="h-full w-full object-contain" />
-            </span>
-          ) : null}
-          <span className={cn("truncate", layout.navName)}>{tenant.name}</span>
-        </span>
-        <nav aria-label={copy("landing.nav.label")} className="hidden md:block">
-          <ul className="flex items-center gap-6">
-            {links.map((item) => (
-              <li key={item.id}>
-                <a href={`#${sectionAnchor(item.id)}`} className={cn("text-sm text-ink-muted hover:text-ink", FOCUS_OUTLINE)}>
-                  {copy(item.label)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <Link href={bookingHref(tenant.slug)} className={cn(buttonVariants({ size: "sm" }), "hidden h-9 px-4 font-semibold sm:inline-flex")}>
-          {copy("landing.cta.book")}
-        </Link>
-      </div>
-    </header>
   );
 }
 
@@ -388,12 +318,14 @@ function LandingSection({
   switch (id) {
     case "services":
       return <ServicesSection slug={tenant.slug} services={data.services} descriptions={descriptions} layout={layout} />;
+    case "products":
+      return data.products ? <ProductsSection slug={tenant.slug} products={data.products} layout={layout} /> : null;
     case "about":
       return landing.about ? <AboutSection about={landing.about} layout={layout} /> : null;
     case "highlights":
       return <HighlightsSection highlights={landing.highlights} layout={layout} />;
     case "team":
-      return data.resources ? <TeamSection resources={data.resources} profiles={profiles} layout={layout} /> : null;
+      return data.resources ? <TeamSection slug={tenant.slug} resources={data.resources} profiles={profiles} layout={layout} /> : null;
     case "gallery":
       return <GallerySection gallery={landing.gallery} layout={layout} />;
     case "testimonials":
