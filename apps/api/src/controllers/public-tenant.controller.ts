@@ -5,6 +5,7 @@ import { localDateIn, upcomingClosures } from "../validation/closure.rules";
 import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 import { readLandingConfig } from "../schemas/landing.schema";
 import { readLegalInfo } from "../schemas/legal.schema";
+import { isWhatsAppReady, readWhatsAppSettings } from "../schemas/whatsapp.schema";
 import { resolveMoodFromConfigJson, resolveThemeFromConfigJson, type Mood } from "../validation/tenant.rules";
 
 /**
@@ -56,6 +57,12 @@ export interface PublicTenantDto {
    * information a customer needs). The portal offers no slot on them and the landing announces the next one.
    */
   closures: BusinessClosure[];
+  /**
+   * WhatsApp fase 1: the business sends booking notices by WhatsApp (`configJson.whatsapp` on and with a sending
+   * number). Only a yes/no: the number id and the rest of the settings stay private. The portal offers the consent
+   * box only when it is `true`.
+   */
+  whatsappNotices: boolean;
 }
 
 /**
@@ -84,6 +91,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     legal: readLegalInfo(tenant.configJson),
     siteBackground: resolveThemeFromConfigJson(tenant.configJson).siteBackground,
     closures: publicClosures(tenant.configJson, tenant.timezone),
+    whatsappNotices: isWhatsAppReady(readWhatsAppSettings(tenant.configJson)),
   };
 
   res.status(200).json({ success: true, data: dto });

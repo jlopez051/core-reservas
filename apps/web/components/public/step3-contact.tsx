@@ -22,6 +22,9 @@ export interface ContactFormValues {
   /** Hito 20f (A3): optional marketing opt-in, unchecked by default. Only
    * offered (and sent) when the customer typed an email. */
   marketingConsent: boolean;
+  /** WhatsApp fase 1: optional WhatsApp notices opt-in, unchecked by default.
+   * Only offered (and sent) when the business sends WhatsApp notices. */
+  whatsappConsent: boolean;
   website: string;
 }
 
@@ -70,7 +73,7 @@ export function Step3Contact({
   }, []);
 
   const tenantName = tenant.name;
-  const { name, phoneNumber, email, marketingConsent, website } = values;
+  const { name, phoneNumber, email, marketingConsent, whatsappConsent, website } = values;
   const [touched, setTouched] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
@@ -93,7 +96,12 @@ export function Step3Contact({
       emailInputRef.current?.focus();
       return;
     }
-    onSubmit({ ...values, email: trimmedEmail, marketingConsent: trimmedEmail.length > 0 && marketingConsent });
+    onSubmit({
+      ...values,
+      email: trimmedEmail,
+      marketingConsent: trimmedEmail.length > 0 && marketingConsent,
+      whatsappConsent: tenant.whatsappNotices && whatsappConsent,
+    });
   }
 
   return (
@@ -168,6 +176,19 @@ export function Step3Contact({
           </p>
           {emailError ? <FieldError id="portal-email-error">{copy("step3.email.error")}</FieldError> : null}
         </div>
+
+        {tenant.whatsappNotices ? (
+          <label htmlFor="portal-whatsapp-consent" className="flex items-start gap-3 text-[13px] text-ink">
+            <input
+              id="portal-whatsapp-consent"
+              type="checkbox"
+              checked={whatsappConsent}
+              onChange={(e) => onChangeValues({ ...values, whatsappConsent: e.target.checked })}
+              className={cn("mt-0.5 size-5 shrink-0 accent-brand-primary", FOCUS_OUTLINE)}
+            />
+            <span>{copy("step3.whatsappConsent")}</span>
+          </label>
+        ) : null}
 
         {trimmedEmail.length > 0 ? (
           <label htmlFor="portal-marketing-consent" className="flex items-start gap-3 text-[13px] text-ink">

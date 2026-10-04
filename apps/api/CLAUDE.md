@@ -886,3 +886,28 @@ Sin migración ni dependencias. Detalle funcional en `docs/architecture.md`.
 - `ManagedBookingDto` gana `serviceId`, `resourceId` y `reschedule.allowed` (ventana de cancelar + recurso y servicio activos).
 - Riesgo aceptado: un cliente con el enlace puede mover su reserva varias veces dentro del límite del enlace (30/10 min);
   cada cambio manda un email a los admins.
+
+## WhatsApp fase 1, PR 1: base y consentimiento (gate 4.1 aprobado por Juan el 2026-10-04)
+
+Plan completo en el doc «Plan WhatsApp fase 1: avisos salientes». Este PR no manda ningún mensaje: deja listas las piezas.
+Sin dependencias (Graph API con `fetch`) ni endpoints nuevos.
+
+- Migración aditiva `20261004160000_whatsapp_consent`: `User.whatsappOptInAt`, `whatsappOptInSource`, `whatsappOptOutAt` y
+  `CommunicationChannel.WHATSAPP` (la columna `UserCommunication.channel` ya existía). Pendiente en Supabase hasta el próximo
+  `migrate deploy`.
+- `config/whatsapp-config.ts#parseWhatsAppConfig`: `WHATSAPP_ACCESS_TOKEN` (sin él, `null` = WhatsApp apagado) y
+  `WHATSAPP_GRAPH_API_VERSION` (por defecto `v23.0`). El token nunca se loguea.
+- `schemas/whatsapp.schema.ts`: `Tenant.configJson.whatsapp` = `{ enabled, phoneNumberId, countryCode }`;
+  `readWhatsAppSettings` (inválido = apagado) e `isWhatsAppReady` (encendido y con número). Aún sin edición desde el panel
+  (PR 3); para probar, se fija a mano en la base local.
+- `validation/whatsapp.rules.ts`: `hasWhatsAppConsent` (opt-in sin baja posterior), `shouldRecordWhatsAppOptIn` y
+  `toWhatsAppRecipient` (quita `+`/`00`; sin prefijo usa `countryCode` del negocio y, si no hay, `null`: nunca adivina país).
+- `infrastructure/whatsapp/whatsapp-templates.ts`: las 6 plantillas de Utilidad (`reserva_confirmada`, `reserva_no_disponible`,
+  `reserva_cancelada`, `cancelacion_recibida`, `reserva_cambio_hora`, `recordatorio_reserva`), idioma `es`, parámetros en orden
+  fijo (nombre de pila, negocio, servicio, fecha, hora y enlace) saneados con `toTemplateParameter`.
+- `infrastructure/whatsapp/whatsapp-client.ts`: único módulo que habla con Meta. `sendTemplateMessage`, `findTemplatesByName`,
+  `createTemplate`; nunca lanzan, devuelven `{ ok: false, reason, httpStatus?, metaErrorCode? }` sin cuerpo de respuesta.
+- `npm run whatsapp:templates --workspace=apps/api [-- --dry-run]` (`scripts/register-whatsapp-templates.ts`): da de alta en Meta
+  las plantillas que falten. Lee `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` del entorno o de `apps/api/.env` / `.env`.
+- Portal: `whatsappConsent?: boolean` en `createPublicBookingSchema`; se guarda (`PUBLIC_PORTAL`) tras crear la reserva y solo si
+  el negocio tiene WhatsApp listo. El DTO público gana `whatsappNotices` (solo sí/no; nunca el id del número).

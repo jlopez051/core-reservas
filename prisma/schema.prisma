@@ -72,6 +72,16 @@ model User {
   marketingConsentAt     DateTime?
   marketingConsentSource String?
 
+  /// WhatsApp notices consent (WhatsApp fase 1, gate 4.1 approved by the founder
+  /// on 2026-10-04). Opt-in only, separate from `marketingConsent`: it covers the
+  /// booking notices (Utility templates) and nothing else. `whatsappOptInAt` is
+  /// when it was last given, `whatsappOptInSource` where (`PUBLIC_PORTAL`,
+  /// `DASHBOARD`). `whatsappOptOutAt` set and later than `whatsappOptInAt` means
+  /// withdrawn. See `validation/whatsapp-consent.rules.ts`.
+  whatsappOptInAt     DateTime?
+  whatsappOptInSource String?
+  whatsappOptOutAt    DateTime?
+
   /// Set when an admin erased this customer's personal data (Hito 20f, A4). The
   /// row is kept, with anonymous values, so bookings and metrics do not change.
   anonymizedAt DateTime?
@@ -320,6 +330,8 @@ model UserCommunication {
 
 enum CommunicationChannel {
   EMAIL
+  /// WhatsApp fase 1: a notice sent as a WhatsApp Cloud API template.
+  WHATSAPP
 }
 
 enum CommunicationKind {

@@ -59,6 +59,9 @@ export const createPublicBookingSchema = z
     /** Optional marketing opt-in (Hito 20f, A3). Absent or `false` never
      * withdraws an existing consent: an unticked box is not a refusal. */
     marketingConsent: z.boolean().optional(),
+    /** Optional WhatsApp notices opt-in (WhatsApp fase 1). Recorded only when the
+     * business has WhatsApp ready; absent or `false` never withdraws it. */
+    whatsappConsent: z.boolean().optional(),
     website: z.unknown().optional(),
   })
   .strict();

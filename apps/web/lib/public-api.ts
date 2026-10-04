@@ -39,6 +39,8 @@ export const getPublicTenant = cache(async (slug: string): Promise<PublicTenantD
         siteBackground: toColor(tenant.siteBackground),
         // Hito 25a: an older API omits it (no closures).
         closures: Array.isArray(tenant.closures) ? tenant.closures : [],
+        // WhatsApp fase 1: an older API omits it (no WhatsApp notices).
+        whatsappNotices: tenant.whatsappNotices === true,
       }
     : null;
 });

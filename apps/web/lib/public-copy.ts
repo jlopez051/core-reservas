@@ -129,6 +129,8 @@ export const PORTAL_COPY = {
   // Hito 20f (A3): text approved by Juan as a DRAFT on 2026-10-02, to be reviewed with the legal texts (19e).
   "step3.marketingConsent":
     "Quiero recibir novedades y ofertas de {{tenantName}} por email. Puedes darte de baja cuando quieras.",
+  // WhatsApp fase 1: text proposed in the plan (founder's choice pending), to be reviewed with the legal texts.
+  "step3.whatsappConsent": "Quiero recibir avisos de esta reserva por WhatsApp.",
   "step3.noAccount": "No necesitas crear ninguna cuenta. Tu teléfono es cómo {{tenantName}} te identifica.",
   // 10b proposes widening to "Tus datos" but that is pending Legal: keep the current text.
   "step3.privacy": "Tu número solo lo verá {{tenantName}} para gestionar tu reserva.",
@@ -369,6 +371,8 @@ export type PortalCopyKey = keyof typeof PORTAL_COPY;
  * Direction 3 strings; Direction 1 has no such element).
  */
 export const UNSIGNED_COPY_KEYS = [
+  // WhatsApp fase 1: Developers' working text, pending Marketing and legal review.
+  "step3.whatsappConsent",
   // Hito 22a, data-protection notice: Developers' working text, pending Marketing AND legal review.
   "step3.privacy.basic",
   "privacy.link",

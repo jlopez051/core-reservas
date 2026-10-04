@@ -216,6 +216,7 @@ export default function LandingEditorPage() {
             siteBackground: parseTenantTheme(tenant.configJson).siteBackground,
             // Closures are edited in Ajustes; the preview shows the page without their automatic notice.
             closures: [],
+            whatsappNotices: false,
           }
         : null,
     [tenant],

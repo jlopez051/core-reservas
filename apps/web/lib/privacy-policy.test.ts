@@ -20,6 +20,7 @@ function tenant(overrides: Partial<PublicTenantDto> = {}): PublicTenantDto {
     legal: emptyLegal,
     siteBackground: null,
     closures: [],
+    whatsappNotices: false,
     ...overrides,
   };
 }

@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "seed:operator": "tsx scripts/seed-operator.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "tenant:create": "tsx scripts/create-tenant.ts"
+    "tenant:create": "tsx scripts/create-tenant.ts",
+    "whatsapp:templates": "tsx scripts/register-whatsapp-templates.ts"
   },
   "dependencies": {
     "@core-reservas/types": "*",

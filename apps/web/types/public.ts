@@ -80,6 +80,8 @@ export interface PublicTenantDto {
   legal: TenantLegalInfo;
   /** Hito 25a (F7): the periods the business is closed, ongoing or ahead (`[]` when none). */
   closures: BusinessClosure[];
+  /** WhatsApp fase 1: the business sends booking notices by WhatsApp; step 3 offers the consent box only then. */
+  whatsappNotices: boolean;
 }
 
 /** `GET /api/public/tenants/:slug/resources` element shape. */
@@ -139,6 +141,9 @@ export interface CreatePublicBookingRequest {
   /** Hito 20f (A3): optional marketing opt-in. Sent only as `true` when the
    * customer ticked the box; omitted otherwise (never withdraws consent). */
   marketingConsent?: boolean;
+  /** WhatsApp fase 1: optional WhatsApp notices opt-in. Sent only as `true`
+   * when the customer ticked the box; omitted otherwise (never withdraws it). */
+  whatsappConsent?: boolean;
   /** Honeypot — must always be sent, always empty for a real human
    * submission (hidden field, never touched). See
    * `components/public/honeypot-field.tsx`. */

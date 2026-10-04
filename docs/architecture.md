@@ -820,3 +820,19 @@ ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público 
   recurso, y dentro de la transacción con el bloqueo por recurso: sin solapes (excluida la propia reserva) ni ausencias.
   Escritura compare-and-swap sobre estado y hora de inicio (`bookingRepository.reschedule`), que además pone
   `reminderSentAt` a `null` para que la nueva hora tenga su recordatorio. Sin migración ni dependencias.
+
+## WhatsApp fase 1: avisos salientes (en curso; PR 1 = base y consentimiento, gate 4.1 aprobado por Juan el 2026-10-04)
+
+Objetivo de la fase: mandar por WhatsApp (Cloud API de Meta, plantillas de Utilidad) los mismos avisos que ya salen por email,
+con el email como respaldo. No hay bot que responda (fase 2).
+
+- **Consentimiento propio**, separado del de marketing: casilla sin marcar en el paso 3, visible solo si el negocio tiene
+  WhatsApp listo (`whatsappNotices` en el DTO público). Se guarda en `User.whatsappOptInAt/Source`; la baja (`whatsappOptOutAt`)
+  llega en un PR posterior.
+- **Configuración por negocio** en `Tenant.configJson.whatsapp` (`enabled`, `phoneNumberId`, `countryCode`): cada negocio envía
+  desde su propio número dentro de la cuenta de WhatsApp Business de la plataforma (marca blanca). El token de Meta es de la
+  plataforma y vive en `WHATSAPP_ACCESS_TOKEN`.
+- **Plantillas** en `apps/api/src/infrastructure/whatsapp/whatsapp-templates.ts`, comunes a todos los negocios (el nombre del
+  negocio es una variable). Se registran en Meta con `npm run whatsapp:templates --workspace=apps/api`.
+- **Siguientes PR:** envío desde `notification.service` con cola, retrasos y límites (gate 4.3), y ajustes en el panel con baja
+  desde el enlace de la reserva. Webhook de estados (gate 4.4) en una fase 1b.

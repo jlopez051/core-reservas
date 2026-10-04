@@ -59,6 +59,7 @@ const tenant: PublicTenantDto = {
   landing: null,
   legal: { legalName: null, taxId: null, address: null, contactEmail: null },
   closures: [],
+  whatsappNotices: false,
 };
 
 test("bookingHref encodes the slug and the optional service id", () => {

@@ -80,6 +80,7 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
     phoneNumber: "",
     email: "",
     marketingConsent: false,
+    whatsappConsent: false,
     website: "",
   });
 
@@ -230,6 +231,8 @@ export function useBookingFunnel(tenant: PublicTenantDto, options: BookingFunnel
       ...(email.length > 0 ? { email } : {}),
       // Hito 20f (A3): sent only as an explicit opt-in; absent otherwise.
       ...(email.length > 0 && values.marketingConsent ? { marketingConsent: true } : {}),
+      // WhatsApp fase 1: same rule, and only when the business sends WhatsApp notices.
+      ...(tenant.whatsappNotices && values.whatsappConsent ? { whatsappConsent: true } : {}),
       website: values.website,
     };
 
