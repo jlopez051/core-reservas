@@ -841,3 +841,15 @@ Sin migración, dependencias ni endpoints públicos. Detalle en `docs/hitos/25a_
 - Todas las escrituras por id de los repositorios (`Resource`, `Service`, `User`, `Operator`, `Tag`, `UserNote`,
   `UserTag`, ausencias y `Booking.updateStatus`) llevan `tenantId` en el `WHERE`. Los servicios siguen comprobando el
   tenant antes; esto es la red de seguridad. Firma: `update(tenantId, id, data)`.
+
+## Alta de negocio guiada (Hito 26b, sin gates: sin migración, sin dependencias, endpoint autenticado)
+
+- `npm run tenant:create --workspace=apps/api` (`scripts/create-tenant.ts`): crea `Tenant` + primer `TENANT_ADMIN` en una
+  transacción a partir de variables de entorno (`TENANT_NAME`, `TENANT_SLUG`, `TENANT_WHATSAPP`, `ADMIN_EMAIL`,
+  `ADMIN_PASSWORD`, opcionales `TENANT_TIMEZONE`/`TENANT_CURRENCY`). Arranca con color neutro `#3f3f46`, L-V 09:00–18:00
+  y Mood Contemporáneo. Solo imprime ids y slug. Sustituye a `POST /api/tenants` + `seed:operator` para pilotos.
+- `PATCH /api/tenants/:id/profile` (`authenticate` + `authorize("TENANT_ADMIN")`, tenant propio): `{ name, businessHours }`
+  (`schemas/tenant-profile.schema.ts`, cada día cierra después de abrir). Marca `configJson.onboarding.profileReviewed`.
+  `whatsappNumber` (número del futuro bot) sigue sin poder editarse desde el panel.
+- En la web: Ajustes > Datos del negocio (`#negocio`) y la tarjeta «Primeros pasos» en el inicio para admins
+  (`apps/web/lib/getting-started.ts`, 7 pasos calculados de datos existentes; se oculta al completarlos).

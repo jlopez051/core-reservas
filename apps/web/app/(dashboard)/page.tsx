@@ -20,6 +20,9 @@ import {
 import { usePendingBookings } from "@/lib/pending-bookings-context";
 import { useDashboardMood } from "@/lib/dashboard-mood-context";
 import { PanelCover } from "@/components/dashboard/panel-cover";
+import { GettingStarted } from "@/components/dashboard/getting-started";
+import { useCan } from "@/hooks/use-can";
+import { useSession } from "@/lib/session-context";
 import { getDashboardMood } from "@/components/dashboard/moods/registry";
 import type {
   BookingDto,
@@ -90,6 +93,8 @@ function DashboardHome() {
   const [services, setServices] = useState<ServiceDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const { tenantId } = useSession();
+  const isAdmin = useCan("TENANT_ADMIN");
 
   const [selectedDate, setSelectedDate] = useState<Date>(() => startOfToday());
   const [view, setView] = useState<DashboardView>("agenda");
@@ -293,6 +298,14 @@ function DashboardHome() {
       {/* Hito 21a: the cover (business name, date, logo, portal link, pending shortcut) is the page heading;
           the day controls sit right under it. */}
       <PanelCover />
+      {isAdmin && !isLoading && !loadError ? (
+        <GettingStarted
+          tenantId={tenantId}
+          activeServiceCount={services.filter((service) => service.isActive).length}
+          activeResourceCount={resources.filter((resource) => resource.isActive).length}
+          bookingCount={bookings.length}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <DateNav selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} open={datePickerOpen} onOpenChange={setDatePickerOpen} />

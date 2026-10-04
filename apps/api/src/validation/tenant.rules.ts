@@ -170,3 +170,19 @@ export function isValidBusinessHoursShape(value: unknown): boolean {
     return typeof open === "string" && typeof close === "string" && TIME_PATTERN.test(open) && TIME_PATTERN.test(close);
   });
 }
+
+/**
+ * Every open day of `hours` closes after it opens (Hito 26b). Assumes
+ * {@link isValidBusinessHoursShape} already passed. `HH:mm` strings compare
+ * correctly as text.
+ */
+export function hasOpenBeforeClose(hours: Record<string, { open: string; close: string } | null>): boolean {
+  return Object.values(hours).every((window) => window === null || window.open < window.close);
+}
+
+/** WhatsApp/phone of the business as typed by the admin: digits, spaces and one leading `+`, 6 to 15 digits. */
+export function isValidBusinessPhone(value: string): boolean {
+  if (!/^\+?[\d ]+$/.test(value)) return false;
+  const digits = value.replace(/\D/g, "").length;
+  return digits >= 6 && digits <= 15;
+}

@@ -6,6 +6,7 @@ import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } 
 import type { LandingConfigInput } from "../schemas/landing.schema";
 import type { TenantLegalInput } from "../schemas/legal.schema";
 import type { TenantClosuresInput } from "../schemas/closures.schema";
+import type { TenantProfileInput } from "../schemas/tenant-profile.schema";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -152,6 +153,17 @@ export async function updateTenantClosures(req: Request, res: Response<ApiSucces
   const id = getOwnTenantIdParam(req);
   const closures = await tenantService.updateClosures(id, (req.body as TenantClosuresInput).closures);
   res.status(200).json({ success: true, data: { closures } });
+}
+
+/**
+ * PATCH /api/tenants/:id/profile — Hito 26b. `TENANT_ADMIN` only, own tenant.
+ * Body `{ name, businessHours }`
+ * (`schemas/tenant-profile.schema.ts`); returns the updated tenant.
+ */
+export async function updateTenantProfile(req: Request, res: Response<ApiSuccessResponse<Tenant>>): Promise<void> {
+  const id = getOwnTenantIdParam(req);
+  const tenant = await tenantService.updateProfile(id, req.body as TenantProfileInput);
+  res.status(200).json({ success: true, data: tenant });
 }
 
 /** DELETE /api/tenants/:id — soft-delete (sets isActive=false, row is kept). */

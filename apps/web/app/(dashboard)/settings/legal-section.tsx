@@ -95,7 +95,7 @@ export function LegalSettingsSection({ tenantId, slug }: { tenantId: string; slu
   }
 
   return (
-    <section aria-labelledby="settings-legal-title" className="space-y-4 rounded-lg border border-border bg-card p-4">
+    <section id="legal" aria-labelledby="settings-legal-title" className="scroll-mt-6 space-y-4 rounded-lg border border-border bg-card p-4">
       <div>
         <h2 id="settings-legal-title" className="text-sm font-semibold text-ink">
           Datos legales

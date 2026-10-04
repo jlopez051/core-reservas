@@ -12,11 +12,13 @@ import {
   updateTenantClosures,
   updateTenantLanding,
   updateTenantLegal,
+  updateTenantProfile,
 } from "../controllers/tenant.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
 import { platformAuth } from "../middleware/platform-auth";
 import { validateBody } from "../middleware/validate";
+import { tenantProfileSchema } from "../schemas/tenant-profile.schema";
 import { createTenantSchema, updateTenantBrandingSchema, updateTenantSchema } from "../schemas/tenant.schema";
 import { landingConfigSchema } from "../schemas/landing.schema";
 import { tenantLegalSchema } from "../schemas/legal.schema";
@@ -92,5 +94,13 @@ tenantRouter.patch(
   authorize("TENANT_ADMIN"),
   validateBody(tenantClosuresSchema),
   updateTenantClosures,
+);
+// Hito 26b — name and opening hours, set by the admin (before, platform key only). Not public.
+tenantRouter.patch(
+  "/api/tenants/:id/profile",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(tenantProfileSchema),
+  updateTenantProfile,
 );
 tenantRouter.delete("/api/tenants/:id", platformAuth, softDeleteTenant);

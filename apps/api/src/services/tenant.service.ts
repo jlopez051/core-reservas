@@ -14,6 +14,7 @@ import {
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 import type { BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
 import { readClosures } from "../schemas/closures.schema";
+import type { TenantProfileInput } from "../schemas/tenant-profile.schema";
 import { readLandingConfig } from "../schemas/landing.schema";
 import { readLegalInfo } from "../schemas/legal.schema";
 import { isValidLandingSections } from "../validation/landing.rules";
@@ -272,6 +273,26 @@ export const tenantService = {
     });
     return readClosures(updated.configJson);
   },
+
+  /**
+   * Hito 26b: the admin sets the business name and opening hours (already
+   * validated by `schemas/tenant-profile.schema.ts`). Also marks
+   * `configJson.onboarding.profileReviewed`, the first step of «Primeros
+   * pasos» on the panel home.
+   *
+   * @throws {NotFoundError} if the tenant doesn't exist.
+   */
+  async updateProfile(id: string, input: TenantProfileInput): Promise<Tenant> {
+    const current = await tenantRepository.findById(id);
+    if (!current) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    return tenantRepository.update(id, {
+      name: input.name,
+      businessHours: input.businessHours as Prisma.InputJsonValue,
+      configJson: mergeIntoConfigJson(current.configJson, "onboarding", { profileReviewed: true }),
+    });
+  },
 };
 
 /** Narrows `Tenant.configJson` (`Prisma.JsonValue | null`, never trusted) to
@@ -281,7 +302,7 @@ export const tenantService = {
  * as empty rather than thrown away silently in a confusing way. */
 function mergeIntoConfigJson(
   configJson: Prisma.JsonValue | null,
-  key: "mood" | "landing" | "legal" | "theme" | "closures",
+  key: "mood" | "landing" | "legal" | "theme" | "closures" | "onboarding",
   value: Prisma.InputJsonValue,
 ): Prisma.InputJsonValue {
   const currentObject =

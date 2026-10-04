@@ -19,6 +19,7 @@ import { BackgroundSection } from "./background-section";
 import { LegalSettingsSection } from "./legal-section";
 import { ClosuresSettingsSection } from "./closures-section";
 import { AccountSettingsSection } from "./account-section";
+import { ProfileSettingsSection } from "./profile-section";
 
 /**
  * `/settings` (Hito 7, Tanda 3, Fase 6 frontend — "Ajustes de Negocio").
@@ -257,6 +258,8 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      {isAdmin ? <ProfileSettingsSection tenantId={tenantId} /> : null}
+
       {loadError && (
         <p role="alert" className="text-sm text-status-cancelled">
           {loadError}
@@ -266,7 +269,7 @@ export default function SettingsPage() {
       {isLoading ? (
         <p className="text-sm text-ink-muted">Cargando…</p>
       ) : (
-        <form onSubmit={handleValidatedSubmit(onValid)} noValidate className="space-y-6">
+        <form id="marca" onSubmit={handleValidatedSubmit(onValid)} noValidate className="scroll-mt-6 space-y-6">
           <div className="space-y-4 rounded-lg border border-border bg-card p-4">
             <div className="space-y-1">
               <label htmlFor="settings-logo" className="text-sm font-medium text-ink">
