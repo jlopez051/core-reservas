@@ -1,5 +1,6 @@
 import type { BookingStatus } from "@core-reservas/types";
-import { isValidTimeZone } from "@/lib/zoned-time";
+import { calendarDayNumber } from "@/lib/business-hours";
+import { getZonedParts, isValidTimeZone } from "@/lib/zoned-time";
 
 /**
  * Pure helpers of the customer's booking link page `/{slug}/reserva/{token}` (Hito 22a). No words here
@@ -59,4 +60,17 @@ export type ManagedStatusKey = `manage.status.${BookingStatus}`;
 
 export function managedStatusKey(status: BookingStatus): ManagedStatusKey {
   return `manage.status.${status}`;
+}
+
+/**
+ * Hito 26d: the day the "Cambiar la hora" picker opens on: the booking's own day on the business's clock,
+ * as days from today. `0` (today) when the booking is in the past, beyond `maxDays`, or the zone is invalid.
+ */
+export function initialRescheduleDaysAhead(startIso: string, timeZone: string, now: Date, maxDays: number): number {
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime()) || !isValidTimeZone(timeZone)) {
+    return 0;
+  }
+  const days = calendarDayNumber(getZonedParts(start, timeZone)) - calendarDayNumber(getZonedParts(now, timeZone));
+  return days >= 0 && days <= maxDays ? days : 0;
 }

@@ -3,7 +3,7 @@ import type { Booking, BookingStatus } from "@prisma/client";
 import type { ApiSuccessResponse } from "@core-reservas/types";
 import { bookingService } from "../services/booking.service";
 import type { FindManyBookingOptions } from "../repositories/booking.repository";
-import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
+import type { CreateBookingInput, RescheduleBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
 import { ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -65,6 +65,17 @@ export async function updateBookingStatus(req: Request, res: Response<ApiSuccess
   const { tenantId } = getAuth(req);
   const input = req.body as UpdateBookingInput;
   const booking = await bookingService.updateBookingStatus(tenantId, getIdParam(req), input);
+  res.status(200).json({ success: true, data: booking });
+}
+
+/** PATCH /api/bookings/:id/time (Hito 26d) — body `{ startTime, expectedStartTime }`.
+ * `409` if the booking moved meanwhile, is no longer active, the slot is taken
+ * or the resource is unavailable; `400` for a past time; `404` for another
+ * tenant's id. */
+export async function rescheduleBooking(req: Request, res: Response<ApiSuccessResponse<Booking>>): Promise<void> {
+  const { tenantId } = getAuth(req);
+  const input = req.body as RescheduleBookingInput;
+  const booking = await bookingService.rescheduleBooking(tenantId, getIdParam(req), input);
   res.status(200).json({ success: true, data: booking });
 }
 

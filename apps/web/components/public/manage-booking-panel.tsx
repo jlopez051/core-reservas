@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PrimaryButton } from "@/components/public/primary-button";
+import { RescheduleBooking, type RescheduleContext } from "@/components/public/reschedule-booking";
 import { FOCUS_OUTLINE } from "@/components/public/styles";
 import { apiPost, isApiRequestError } from "@/lib/api-client";
-import { getManagedWhenParts, managedStatusKey, telHref } from "@/lib/booking-manage";
+import { bookingManagePath, getManagedWhenParts, managedStatusKey, telHref } from "@/lib/booking-manage";
 import { copy } from "@/lib/public-copy";
 import { cn } from "@/lib/utils";
-import type { ManagedBookingDto } from "@/types/public";
+import type { ManagedBookingDto, ManagedBookingRescheduleResult } from "@/types/public";
 
 type CancelState = "idle" | "confirming" | "cancelling" | "done" | "error";
 
@@ -26,12 +27,45 @@ const STATUS_STYLE: Record<ManagedBookingDto["status"], { background: string; co
  * two-step cancel (button, then an inline confirmation; no modal). Past the deadline it shows the
  * business's phone instead. All words come from `lib/public-copy.ts`.
  *
+ * Hito 26d: "Cambiar la hora" opens {@link RescheduleBooking} when the API allows it and the page could
+ * read the service and resource. After a move the URL is replaced with the new token (its expiry follows the
+ * booking's new date).
+ *
  * @param initialBooking the DTO the Server Component already read with the same token
  * @param token the raw path segment, sent back as is to `POST /api/public/bookings/:token/cancel`
+ * @param rescheduleContext tenant, service and resource for the time picker; `null` hides the option
  */
-export function ManageBookingPanel({ initialBooking, token }: { initialBooking: ManagedBookingDto; token: string }) {
+export function ManageBookingPanel({
+  initialBooking,
+  token,
+  rescheduleContext,
+}: {
+  initialBooking: ManagedBookingDto;
+  token: string;
+  rescheduleContext: RescheduleContext | null;
+}) {
   const [booking, setBooking] = useState(initialBooking);
   const [cancelState, setCancelState] = useState<CancelState>("idle");
+  const [rescheduling, setRescheduling] = useState(false);
+  const [rescheduled, setRescheduled] = useState(false);
+
+  function handleRescheduled(result: ManagedBookingRescheduleResult) {
+    setBooking(result.booking);
+    setRescheduling(false);
+    setRescheduled(true);
+    // Native `replaceState` (Next keeps its router in sync) instead of `router.replace`: a new `[token]`
+    // segment would remount this panel and lose the confirmation line.
+    window.history.replaceState(null, "", bookingManagePath(result.booking.tenant.slug, result.manageToken));
+  }
+
+  function handleRescheduleClosed() {
+    setBooking((current) => ({
+      ...current,
+      cancel: { ...current.cancel, allowed: false, reason: "TOO_LATE" },
+      reschedule: { allowed: false },
+    }));
+    setRescheduling(false);
+  }
 
   const tenantName = booking.tenant.name;
   const when = getManagedWhenParts(booking.startTime, booking.tenant.timezone);
@@ -74,9 +108,23 @@ export function ManageBookingPanel({ initialBooking, token }: { initialBooking: 
 
       <div aria-live="polite">
         {cancelState === "done" ? <p className="mt-5 text-base text-ink">{copy("manage.cancel.done", { tenantName })}</p> : null}
+        {rescheduled && cancelState !== "done" ? (
+          <p className="mt-5 text-base text-ink">{copy("manage.reschedule.done", { tenantName })}</p>
+        ) : null}
       </div>
 
-      {isActive && booking.cancel.allowed ? (
+      {rescheduling && rescheduleContext ? (
+        <RescheduleBooking
+          booking={booking}
+          token={token}
+          context={rescheduleContext}
+          onDone={handleRescheduled}
+          onClosed={handleRescheduleClosed}
+          onCancel={() => setRescheduling(false)}
+        />
+      ) : null}
+
+      {isActive && booking.cancel.allowed && !rescheduling ? (
         <div className="mt-5">
           {deadline ? <p className="text-sm text-ink-muted">{copy("manage.cancel.deadline", { ...deadline })}</p> : null}
 
@@ -103,13 +151,24 @@ export function ManageBookingPanel({ initialBooking, token }: { initialBooking: 
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setCancelState("confirming")}
-              className={cn("mt-4 h-13 min-h-11 w-full rounded-sm border border-border px-4 text-base font-semibold text-ink sm:w-auto", FOCUS_OUTLINE)}
-            >
-              {copy("manage.cancel.cta")}
-            </button>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              {booking.reschedule.allowed && rescheduleContext ? (
+                <button
+                  type="button"
+                  onClick={() => setRescheduling(true)}
+                  className={cn("h-13 min-h-11 w-full rounded-sm border border-border px-4 text-base font-semibold text-ink sm:w-auto", FOCUS_OUTLINE)}
+                >
+                  {copy("manage.reschedule.cta")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setCancelState("confirming")}
+                className={cn("h-13 min-h-11 w-full rounded-sm border border-border px-4 text-base font-semibold text-ink sm:w-auto", FOCUS_OUTLINE)}
+              >
+                {copy("manage.cancel.cta")}
+              </button>
+            </div>
           )}
 
           {cancelState === "error" ? (

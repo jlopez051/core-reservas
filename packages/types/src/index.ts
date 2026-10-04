@@ -270,6 +270,21 @@ export interface ManagedBookingDto {
   cancel: { allowed: boolean; reason: CustomerCancelBlockReason | null; deadline: string };
   /** The business's public phone from its published landing, shown when cancelling is no longer possible. */
   businessPhone: string | null;
+  /** Hito 26d: ids the portal needs to offer other times (both already public through the portal's own lists). */
+  serviceId: string;
+  resourceId: string;
+  /** Hito 26d: the customer may pick another time. Same window as cancelling, and the resource and service still active. */
+  reschedule: { allowed: boolean };
+}
+
+/**
+ * `POST /api/public/bookings/:token/reschedule` response (Hito 26d): the moved
+ * booking and its NEW link token (the token's expiry depends on the start time,
+ * so the old link stops matching the booking's new date).
+ */
+export interface ManagedBookingRescheduleResult {
+  booking: ManagedBookingDto;
+  manageToken: string;
 }
 
 /**

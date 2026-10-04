@@ -16,8 +16,8 @@ import { isNonBlankName } from "../validation/user.rules";
  *
  * `updateBookingSchema` is `.strict()` and only accepts `status` plus the
  * REQUIRED `expectedStatus` — no other `Booking` field (`startTime`,
- * `endTime`, `resourceId`, etc.) is editable via `PATCH` in this hito
- * (founder decision: reschedule = cancel + create a new booking). A body
+ * `endTime`, `resourceId`, etc.) is editable via this `PATCH`; the time moves
+ * through `PATCH /api/bookings/:id/time` (Hito 26d). A body
  * containing any other field, or lacking `expectedStatus`, is rejected with
  * `400 VALIDATION_ERROR` by `validateBody`.
  *
@@ -66,5 +66,18 @@ export const updateBookingSchema = z
   })
   .strict();
 
+/**
+ * `PATCH /api/bookings/:id/time` (Hito 26d): the new start and the start the
+ * caller's UI showed (`expectedStartTime`, same optimistic-concurrency idea
+ * as `expectedStatus`). The end is derived on the server (same duration).
+ */
+export const rescheduleBookingSchema = z
+  .object({
+    startTime: z.coerce.date({ error: "startTime must be a valid ISO 8601 date-time string." }),
+    expectedStartTime: z.coerce.date({ error: "expectedStartTime must be a valid ISO 8601 date-time string." }),
+  })
+  .strict();
+
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type UpdateBookingInput = z.infer<typeof updateBookingSchema>;
+export type RescheduleBookingInput = z.infer<typeof rescheduleBookingSchema>;

@@ -92,6 +92,8 @@ test("'confirm-' words only ever have the business (or the future) as subject, n
     "step4.contact", // "en cuanto quede confirmada"
     "manage.status.PENDING", // Hito 22a, "Pendiente de confirmación" (same as step4.badge)
     "manage.status.CONFIRMED", // Hito 22a, "Confirmada": shown only once the business really confirmed it
+    "manage.reschedule.note", // Hito 26d, "hasta que {{tenantName}} la confirme" (business)
+    "manage.reschedule.done", // Hito 26d, "{{tenantName}} te la confirmará" (business)
   ]);
   for (const key of KEYS) {
     if (/confirm/i.test(PORTAL_COPY[key])) {

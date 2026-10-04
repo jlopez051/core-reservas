@@ -20,8 +20,9 @@ import { checkWithinResourceHours, resourceOffersService } from "../validation/r
 import { canMarkNoShow, isEndAfterStart, isValidStatusTransition } from "../validation/booking.rules";
 import { isConfirmedCancellationNotification, isPendingResolutionNotification } from "../validation/booking-notification.rules";
 import { resolveContactNameForCreate } from "../validation/booking-contact-name.rules";
+import { checkReschedule, rescheduledEndTime, rescheduledStatus, type RescheduleBlockReason } from "../validation/booking-reschedule.rules";
 import { notificationService } from "./notification.service";
-import type { CreateBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
+import type { CreateBookingInput, RescheduleBookingInput, UpdateBookingInput } from "../schemas/booking.schema";
 
 /**
  * Business logic for the `Booking` entity. Framework-agnostic: knows
@@ -270,7 +271,139 @@ export const bookingService = {
 
     return updated;
   },
+
+  /**
+   * Moves a booking to another time from the panel (Hito 26d, gate 4.4
+   * approved by the founder on 2026-10-04). Same resource and service; the
+   * booking keeps its duration and its status, and its reminder is reset.
+   *
+   * Checks, before any write: the booking exists in `tenantId` (`404`);
+   * `expectedStartTime` is still its start time (`409`, another operator or
+   * the customer moved it); it is `PENDING`/`CONFIRMED` and the new time is
+   * different and not past (`409`/`400`); then every availability rule of
+   * {@link moveBooking}. Business hours and closures are NOT enforced here,
+   * same as creating from the panel (the dialog warns instead).
+   *
+   * A `CONFIRMED` booking emails the customer the new time and link
+   * (fire-and-forget); a `PENDING` one gets the confirmation email later.
+   *
+   * @param tenantId - Acting Operator's tenant (from `req.auth`).
+   * @param id - `Booking.id`.
+   * @param input - `{ startTime, expectedStartTime }`.
+   * @param now - Current time (injectable).
+   * @returns The moved booking.
+   */
+  async rescheduleBooking(tenantId: string, id: string, input: RescheduleBookingInput, now: Date = new Date()): Promise<Booking> {
+    const current = await findOwnBookingOrThrow(tenantId, id);
+    if (current.startTime.getTime() !== input.expectedStartTime.getTime()) {
+      throw new ConflictError(`Booking '${id}' changed time meanwhile. Reload it and try again.`);
+    }
+    const check = checkReschedule(current.status, current.startTime, input.startTime, now);
+    if (!check.allowed) {
+      throwRescheduleBlocked(id, check.reason);
+    }
+
+    const moved = await moveBooking(current, input.startTime, rescheduledStatus(current.status, false));
+
+    if (moved.status === BookingStatus.CONFIRMED) {
+      void notificationService.sendBookingRescheduledNotification({
+        tenantId,
+        bookingId: moved.id,
+        userId: moved.userId,
+        contactName: moved.contactName,
+        serviceId: moved.serviceId,
+        resourceId: moved.resourceId,
+        previousStartTime: current.startTime,
+        startTime: moved.startTime,
+      });
+    }
+    return moved;
+  },
 };
+
+/**
+ * Maps a {@link RescheduleBlockReason} to its domain error: not active or the
+ * same time is a `409` (the booking's state blocks it), a past time a `400`.
+ */
+function throwRescheduleBlocked(id: string, reason: RescheduleBlockReason): never {
+  if (reason === "IN_PAST") {
+    throw new ValidationError("The new time must be in the future.");
+  }
+  if (reason === "SAME_TIME") {
+    throw new ConflictError(`Booking '${id}' already starts at that time.`);
+  }
+  throw new ConflictError(`Booking '${id}' is no longer active and cannot change time.`);
+}
+
+/**
+ * Moves `booking` to `newStart` (Hito 26d), shared by the panel
+ * (`rescheduleBooking`) and the customer's link
+ * (`public-booking-manage.service.ts`). Keeps the resource, the service and
+ * the duration; writes `status` (the caller decides it) and clears
+ * `reminderSentAt`.
+ *
+ * Same availability rules as {@link bookingService.createBooking}, in the
+ * same order: resource and service active (`409`), the resource offers the
+ * service (`409 SERVICE_NOT_OFFERED`), its own working hours
+ * (`409 RESOURCE_UNAVAILABLE`); then, inside the transaction and behind the
+ * per-resource lock, no other active booking overlapping (`409`, the booking
+ * itself excluded) and no time off (`409 RESOURCE_UNAVAILABLE`). The write is
+ * a compare-and-swap on the status and start time read, so a concurrent move,
+ * cancel or confirmation gives `409` instead of being overwritten.
+ *
+ * @param booking - The current row, already checked to belong to its tenant and be movable.
+ * @param newStart - New `startTime`.
+ * @param newStatus - Status to write (`rescheduledStatus`).
+ * @returns The updated booking.
+ */
+export async function moveBooking(booking: Booking, newStart: Date, newStatus: BookingStatus): Promise<Booking> {
+  const newEnd = rescheduledEndTime(booking.startTime, booking.endTime, newStart);
+  const resource = await assertResourceBelongsToTenant(booking.resourceId, booking.tenantId);
+  const service = await assertServiceBelongsToTenant(booking.serviceId, booking.tenantId);
+  if (!resource.isActive) {
+    throw new ConflictError(`Resource '${booking.resourceId}' is not active.`);
+  }
+  if (!service.isActive) {
+    throw new ConflictError(`Service '${booking.serviceId}' is not active.`);
+  }
+
+  const offered = await resourceAvailabilityRepository.findOfferedServiceIds(booking.resourceId);
+  if (!resourceOffersService(offered, booking.serviceId)) {
+    throw new ServiceNotOfferedError("Este recurso no ofrece el servicio elegido.");
+  }
+  if (resource.workingHours !== null) {
+    const tenant = await tenantRepository.findById(booking.tenantId);
+    const hoursCheck = checkWithinResourceHours(resource.workingHours, tenant?.timezone ?? "", newStart, newEnd);
+    if (!hoursCheck.within) {
+      throw new ResourceUnavailableError("La hora elegida queda fuera del horario de este recurso.");
+    }
+  }
+
+  return bookingRepository.transaction(async (tx) => {
+    await bookingRepository.lockResourceForBooking(booking.resourceId, tx);
+
+    const overlapping = await bookingRepository.findOverlapping(booking.resourceId, newStart, newEnd, tx, booking.id);
+    if (overlapping.length > 0) {
+      throw new ConflictError(`Resource '${booking.resourceId}' already has a booking overlapping this time range.`);
+    }
+    const timeOff = await bookingRepository.findOverlappingTimeOff(booking.resourceId, newStart, newEnd, tx);
+    if (timeOff.length > 0) {
+      throw new ResourceUnavailableError("El recurso tiene una ausencia en ese horario.");
+    }
+
+    const updated = await bookingRepository.reschedule(
+      booking.tenantId,
+      booking.id,
+      { status: booking.status, startTime: booking.startTime },
+      { startTime: newStart, endTime: newEnd, status: newStatus },
+      tx,
+    );
+    if (!updated) {
+      throw new ConflictError(`Booking '${booking.id}' changed while moving it. Reload it and try again.`);
+    }
+    return updated;
+  });
+}
 
 /** Message for a stale `expectedStatus` (`409`): names the REAL status so
  * the caller can re-sync without another round trip. Ids/statuses only, no

@@ -15,6 +15,8 @@ import { renderBookingCancelledAfterConfirmedEmail } from "../infrastructure/ema
 import { renderBookingCancelledByCustomerEmail } from "../infrastructure/email/templates/booking-cancelled-by-customer.template";
 import { renderCustomerCancellationReceiptEmail } from "../infrastructure/email/templates/customer-cancellation-receipt.template";
 import { renderBookingReminderEmail } from "../infrastructure/email/templates/booking-reminder.template";
+import { renderBookingRescheduledEmail } from "../infrastructure/email/templates/booking-rescheduled.template";
+import { renderBookingRescheduledByCustomerEmail } from "../infrastructure/email/templates/booking-rescheduled-by-customer.template";
 import { customerCancelDeadline } from "../validation/customer-cancel.rules";
 import { buildBookingManageUrl } from "../utils/booking-link-url";
 import { operatorRepository } from "../repositories/operator.repository";
@@ -113,6 +115,23 @@ export interface BookingReminderInput {
   contactName: string | null;
   serviceId: string;
   resourceId: string;
+  startTime: Date;
+}
+
+/** Input for {@link notificationService.sendBookingRescheduledNotification} (Hito 26d). */
+export interface BookingRescheduledNotificationInput extends BookingReminderInput {
+  /** The start time before the move. */
+  previousStartTime: Date;
+}
+
+/** Input for {@link notificationService.sendBookingRescheduledByCustomerNotification} (Hito 26d). */
+export interface BookingRescheduledByCustomerNotificationInput {
+  tenant: Tenant;
+  service: Service;
+  /** `Booking.contactName ?? User.name`, resolved by the caller. */
+  customerName: string;
+  bookingId: string;
+  previousStartTime: Date;
   startTime: Date;
 }
 
@@ -501,6 +520,111 @@ export const notificationService = {
       const reason = err instanceof Error ? err.message : "unknown error";
       console.error(
         `[notification] unexpected failure sending confirmed-cancellation email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+      );
+    }
+  },
+
+  /**
+   * Hito 26d: tells the customer that the business moved their `CONFIRMED`
+   * booking, with the new link (its token depends on the start time). White-
+   * label sender like the other customer emails. Not logged in the CRM: there
+   * is no `CommunicationKind` for it (adding one needs a migration). No email
+   * on file is not an error. Never throws; logs ids only.
+   */
+  async sendBookingRescheduledNotification(input: BookingRescheduledNotificationInput): Promise<void> {
+    try {
+      const [tenant, service, resource, customer] = await Promise.all([
+        tenantRepository.findById(input.tenantId),
+        serviceRepository.findById(input.serviceId),
+        resourceRepository.findById(input.resourceId),
+        userRepository.findById(input.userId),
+      ]);
+      if (!tenant || !service || !resource || !customer) {
+        console.error(
+          `[notification] could not load tenant/service/resource/customer for rescheduled email, tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping email`,
+        );
+        return;
+      }
+      if (!customer.email || customer.anonymizedAt) {
+        console.log(`[notification] no customer email for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping rescheduled email`);
+        return;
+      }
+
+      const activeResources = await resourceRepository.findMany({ tenantId: tenant.id });
+      const { subject, html } = renderBookingRescheduledEmail({
+        tenantName: tenant.name,
+        serviceName: service.name,
+        customerName: resolveBookingContactName({ contactName: input.contactName }, customer.name),
+        previousStartTime: input.previousStartTime,
+        startTime: input.startTime,
+        timezone: tenant.timezone,
+        resourceName: activeResources.length > 1 ? resource.name : undefined,
+        manageUrl: buildBookingManageUrl(tenant.slug, input.bookingId, input.startTime),
+      });
+      const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
+      const { error } = await resendClient.emails.send({
+        from,
+        ...(replyTo ? { replyTo } : {}),
+        to: [customer.email],
+        subject,
+        html,
+      });
+      if (error) {
+        console.error(
+          `[notification] Resend rejected rescheduled email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending rescheduled email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+      );
+    }
+  },
+
+  /**
+   * Hito 26d: tells every active `TENANT_ADMIN` that a customer moved their
+   * booking from the link (it is `PENDING` again). Same recipients, sender
+   * and never-throws contract as {@link sendBookingCancelledByCustomerNotification}.
+   */
+  async sendBookingRescheduledByCustomerNotification(input: BookingRescheduledByCustomerNotificationInput): Promise<void> {
+    try {
+      const admins = await operatorRepository.findMany({
+        tenantId: input.tenant.id,
+        role: OperatorRole.TENANT_ADMIN,
+        isActive: true,
+      });
+      if (admins.length === 0) {
+        console.log(
+          `[notification] no active TENANT_ADMIN recipient for tenantId=${input.tenant.id}, bookingId=${input.bookingId} — skipping rescheduled-by-customer email`,
+        );
+        return;
+      }
+
+      const { subject, html } = renderBookingRescheduledByCustomerEmail({
+        tenantName: input.tenant.name,
+        serviceName: input.service.name,
+        customerName: input.customerName,
+        previousStartTime: input.previousStartTime,
+        startTime: input.startTime,
+        timezone: input.tenant.timezone,
+        platformName: resolvePlatformName(),
+      });
+      const { error } = await resendClient.emails.send({
+        from: composePlatformSender(),
+        to: admins.map((admin) => admin.email),
+        subject,
+        html,
+      });
+      if (error) {
+        console.error(
+          `[notification] Resend rejected rescheduled-by-customer email for tenantId=${input.tenant.id}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending rescheduled-by-customer email for tenantId=${input.tenant.id}, bookingId=${input.bookingId}: ${reason}`,
       );
     }
   },

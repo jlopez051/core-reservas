@@ -36,6 +36,7 @@ import type { UserDto } from "@/types/user";
 import { BookingAgendaView } from "./booking-agenda-view";
 import { BookingCalendarView } from "./booking-calendar-view";
 import { BookingFormDialog } from "./booking-form-dialog";
+import { BookingRescheduleDialog } from "./booking-reschedule-dialog";
 
 /**
  * `/` (Hito 7, Tanda 2, Fase 4) — replaces Hito 6's placeholder
@@ -100,6 +101,7 @@ function DashboardHome() {
   const [view, setView] = useState<DashboardView>("agenda");
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [reschedulingBooking, setReschedulingBooking] = useState<BookingDto | null>(null);
 
   // Same fetch-on-mount shape as `/resources`/`/services`/`/clients` (Hito 7
   // Tanda 1/2) — see those files' doc comments for why
@@ -148,6 +150,16 @@ function DashboardHome() {
     (saved: BookingDto) => {
       setBookings((current) => [...current, saved]);
       // A booking created from the dialog may itself be `PENDING`.
+      void refreshPending();
+    },
+    [refreshPending],
+  );
+
+  /** Hito 26d: swaps in the server's copy of a moved booking (its day may change) and closes the dialog. */
+  const handleBookingRescheduled = useCallback(
+    (saved: BookingDto) => {
+      setBookings((current) => current.map((row) => (row.id === saved.id ? saved : row)));
+      setReschedulingBooking(null);
       void refreshPending();
     },
     [refreshPending],
@@ -369,6 +381,7 @@ function DashboardHome() {
                   resourceMap={resourceMap}
                   serviceMap={serviceMap}
                   onTransition={handleTransition}
+                  onReschedule={setReschedulingBooking}
                   highlightedBookingId={highlightedBookingId}
                 />
               }
@@ -396,6 +409,15 @@ function DashboardHome() {
         defaultDate={selectedDate}
         onSaved={handleBookingCreated}
       />
+
+      {reschedulingBooking ? (
+        <BookingRescheduleDialog
+          key={reschedulingBooking.id}
+          booking={reschedulingBooking}
+          onClose={() => setReschedulingBooking(null)}
+          onSaved={handleBookingRescheduled}
+        />
+      ) : null}
     </div>
   );
 }

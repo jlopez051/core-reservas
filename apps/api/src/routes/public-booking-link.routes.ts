@@ -1,6 +1,8 @@
 import { Router } from "express";
-import { cancelManagedBooking, getManagedBooking } from "../controllers/public-booking-link.controller";
+import { cancelManagedBooking, getManagedBooking, rescheduleManagedBooking } from "../controllers/public-booking-link.controller";
 import { publicBookingLinkRateLimit } from "../middleware/public-booking-link-rate-limit";
+import { validateBody } from "../middleware/validate";
+import { rescheduleManagedBookingSchema } from "../schemas/public-booking-link.schema";
 
 /**
  * The customer's booking link (Hito 22a; gates 4.3 + 4.4 approved by the
@@ -8,9 +10,16 @@ import { publicBookingLinkRateLimit } from "../middleware/public-booking-link-ra
  * the HMAC-signed `:token` (`utils/booking-link-token.ts`) is the credential.
  *
  * Order: rate limit first (no DB access), then the controller, whose service
- * verifies the token before any database read. No request body is read.
+ * verifies the token before any database read. Only the reschedule route
+ * (Hito 26d) reads a body, validated before the controller.
  */
 export const publicBookingLinkRouter = Router();
 
 publicBookingLinkRouter.get("/api/public/bookings/:token", publicBookingLinkRateLimit, getManagedBooking);
 publicBookingLinkRouter.post("/api/public/bookings/:token/cancel", publicBookingLinkRateLimit, cancelManagedBooking);
+publicBookingLinkRouter.post(
+  "/api/public/bookings/:token/reschedule",
+  publicBookingLinkRateLimit,
+  validateBody(rescheduleManagedBookingSchema),
+  rescheduleManagedBooking,
+);

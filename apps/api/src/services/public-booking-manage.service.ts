@@ -4,16 +4,35 @@ import { tenantRepository } from "../repositories/tenant.repository";
 import { serviceRepository } from "../repositories/service.repository";
 import { resourceRepository } from "../repositories/resource.repository";
 import { userRepository } from "../repositories/user.repository";
-import { CustomerCancelNotAllowedError, NotFoundError } from "../errors/domain-error";
+import {
+  BookingTooFarAheadError,
+  CustomerCancelNotAllowedError,
+  CustomerRescheduleNotAllowedError,
+  NotFoundError,
+  OutsideBusinessHoursError,
+  ValidationError,
+} from "../errors/domain-error";
 import { resolveBookingLinkSecret } from "../config/security-config";
 import { verifyBookingLinkToken } from "../utils/booking-link-token";
 import { checkCustomerCancel } from "../validation/customer-cancel.rules";
 import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
 import { readLandingConfig } from "../schemas/landing.schema";
+import { readClosures } from "../schemas/closures.schema";
+import { checkWithinBusinessHours } from "../validation/business-hours.rules";
+import { checkWithinAdvanceLimit } from "../validation/booking-advance.rules";
+import { checkReschedule, rescheduledStatus } from "../validation/booking-reschedule.rules";
+import { isClosedAt } from "../validation/closure.rules";
+import { parseMaxAdvanceDays } from "../config/security-config";
+import { buildBookingManageToken } from "../utils/booking-link-url";
+import { moveBooking } from "./booking.service";
 import { notificationService } from "./notification.service";
-import type { ManagedBookingDto } from "@core-reservas/types";
+import type { ManagedBookingDto, ManagedBookingRescheduleResult } from "@core-reservas/types";
+import type { RescheduleManagedBookingInput } from "../schemas/public-booking-link.schema";
 
 export type { ManagedBookingDto } from "@core-reservas/types";
+
+/** Same advance cap as a new public booking (`PUBLIC_BOOKING_MAX_ADVANCE_DAYS`, default 14). */
+const MAX_ADVANCE_DAYS = parseMaxAdvanceDays(process.env.PUBLIC_BOOKING_MAX_ADVANCE_DAYS);
 
 const NOT_FOUND_MESSAGE = "Booking link not found.";
 
@@ -87,6 +106,87 @@ export const publicBookingManageService = {
 
     return toDto(updated, tenant, now);
   },
+
+  /**
+   * Moves the booking to another time chosen by the customer (Hito 26d, gate
+   * 4.4 approved by the founder on 2026-10-04). Same resource and service; the
+   * booking goes back to `PENDING` so the business confirms the new time, and
+   * every active admin gets an email (fire-and-forget).
+   *
+   * Checks, in order: token (`404`); the cancellation window is still open
+   * (`409 RESCHEDULE_NOT_ALLOWED`, same 24 h as cancelling); the new time is
+   * not past (`400`) and differs from the current one (`400`); the advance cap
+   * (`400 BOOKING_TOO_FAR_AHEAD`); business hours and closures
+   * (`400 OUTSIDE_BUSINESS_HOURS`), the same portal-only rules as a new public
+   * booking; then `moveBooking` (resource hours, overlaps without itself, time
+   * off; `409`).
+   *
+   * @param token - Raw `:token` path segment.
+   * @param input - `{ startTime }`.
+   * @param now - Current time (injectable).
+   * @returns The updated DTO and the new link token.
+   */
+  async rescheduleManagedBooking(
+    token: string,
+    input: RescheduleManagedBookingInput,
+    now: Date = new Date(),
+  ): Promise<ManagedBookingRescheduleResult> {
+    const { booking, tenant } = await loadByToken(token, now);
+    const window = checkCustomerCancel(booking.status, booking.startTime, now);
+    if (!window.allowed) {
+      throw new CustomerRescheduleNotAllowedError(
+        window.reason === "TOO_LATE"
+          ? "The window to change this booking has closed."
+          : "This booking can no longer be changed.",
+      );
+    }
+    const check = checkReschedule(booking.status, booking.startTime, input.startTime, now);
+    if (!check.allowed) {
+      if (check.reason === "NOT_ACTIVE") {
+        throw new CustomerRescheduleNotAllowedError("This booking can no longer be changed.");
+      }
+      throw new ValidationError(check.reason === "IN_PAST" ? "La nueva hora debe ser futura." : "La reserva ya es a esa hora.");
+    }
+
+    const advanceCheck = checkWithinAdvanceLimit(input.startTime, now, tenant.timezone, MAX_ADVANCE_DAYS);
+    if (!advanceCheck.within) {
+      throw new BookingTooFarAheadError(
+        "La fecha elegida queda demasiado lejos para solicitarla ahora. Elige un horario más próximo.",
+      );
+    }
+    const newEnd = new Date(input.startTime.getTime() + (booking.endTime.getTime() - booking.startTime.getTime()));
+    const hoursCheck = checkWithinBusinessHours(tenant.businessHours, tenant.timezone, input.startTime, newEnd);
+    if (!hoursCheck.within) {
+      console.warn(`[public-booking-link] reschedule outside business hours tenantId=${tenant.id} reason=${hoursCheck.reason}`);
+      throw new OutsideBusinessHoursError(
+        "El horario elegido queda fuera del horario de apertura del negocio. Elige otro horario.",
+      );
+    }
+    if (isClosedAt(readClosures(tenant.configJson), tenant.timezone, input.startTime)) {
+      console.warn(`[public-booking-link] reschedule outside business hours tenantId=${tenant.id} reason=CLOSURE`);
+      throw new OutsideBusinessHoursError("El negocio está cerrado el día elegido. Elige otra fecha.");
+    }
+
+    const moved = await moveBooking(booking, input.startTime, rescheduledStatus(booking.status, true));
+    console.log(`[public-booking-link] rescheduled by customer tenantId=${tenant.id} bookingId=${moved.id}`);
+
+    const [service, user] = await Promise.all([
+      serviceRepository.findById(moved.serviceId),
+      userRepository.findById(moved.userId),
+    ]);
+    if (service) {
+      void notificationService.sendBookingRescheduledByCustomerNotification({
+        tenant,
+        service,
+        customerName: resolveBookingContactName(moved, user?.name ?? ""),
+        bookingId: moved.id,
+        previousStartTime: booking.startTime,
+        startTime: moved.startTime,
+      });
+    }
+
+    return { booking: await toDto(moved, tenant, now), manageToken: buildBookingManageToken(moved.id, moved.startTime) };
+  },
 };
 
 async function loadByToken(token: string, now: Date) {
@@ -116,6 +216,7 @@ async function toDto(
   ]);
   const check = checkCustomerCancel(booking.status, booking.startTime, now);
   const landing = readLandingConfig(tenant.configJson);
+  const bookable = service?.isActive === true && resource?.isActive === true;
   return {
     tenant: { slug: tenant.slug, name: tenant.name, timezone: tenant.timezone },
     status: booking.status,
@@ -129,5 +230,8 @@ async function toDto(
       deadline: check.deadline.toISOString(),
     },
     businessPhone: landing.enabled ? landing.contact.phone : null,
+    serviceId: booking.serviceId,
+    resourceId: booking.resourceId,
+    reschedule: { allowed: check.allowed && bookable },
   };
 }

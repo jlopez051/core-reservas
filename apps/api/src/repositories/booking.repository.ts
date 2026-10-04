@@ -143,7 +143,7 @@ export const bookingRepository = {
   },
 
   /**
-   * Only `status` is ever updated via this repository — `PATCH` is the
+   * Status-only write (the time moves through {@link bookingRepository.reschedule}, Hito 26d) — `PATCH` is the
    * sole write path after creation, and it only accepts `{ status,
    * expectedStatus }`.
    *
@@ -187,6 +187,37 @@ export const bookingRepository = {
   },
 
   /**
+   * Moves a booking to a new time (Hito 26d). Compare-and-swap on the status
+   * AND start time the caller read, so a concurrent move, cancel or
+   * confirmation wins cleanly (`null`). Clears `reminderSentAt`: the new time
+   * gets its own day-before reminder. Runs inside the booking transaction,
+   * after the per-resource lock and the overlap checks.
+   *
+   * @param tenantId - Owning `Tenant.id`.
+   * @param id - `Booking.id`.
+   * @param expected - `status` and `startTime` the row must still have.
+   * @param data - New `startTime`, `endTime` and `status`.
+   * @param client - The `tx` handle of the enclosing transaction.
+   * @returns The updated booking, or `null` if the swap did not apply.
+   */
+  async reschedule(
+    tenantId: string,
+    id: string,
+    expected: { status: BookingStatus; startTime: Date },
+    data: { startTime: Date; endTime: Date; status: BookingStatus },
+    client: BookingClient = prisma,
+  ): Promise<Booking | null> {
+    const { count } = await client.booking.updateMany({
+      where: { id, tenantId, status: expected.status, startTime: expected.startTime },
+      data: { ...data, reminderSentAt: null },
+    });
+    if (count === 0) {
+      return null;
+    }
+    return client.booking.findFirst({ where: { id, tenantId } });
+  },
+
+  /**
    * Anti-overlap check (application-level, not a Postgres exclusion
    * constraint — founder decision, see Hito 4 scope). Returns any existing
    * `PENDING`/`CONFIRMED` booking on the same `resourceId` whose range
@@ -205,16 +236,21 @@ export const bookingRepository = {
    * double-booked before, see `docs/hitos/12b_m2_prepilot_hardening.md`). A
    * writer that does NOT take the lock is still unprotected; only a Postgres
    * exclusion constraint would cover it.
+   *
+   * `excludeBookingId` (Hito 26d): the booking being moved, so it never
+   * collides with its own current slot.
    */
   findOverlapping(
     resourceId: string,
     startTime: Date,
     endTime: Date,
     client: BookingClient = prisma,
+    excludeBookingId?: string,
   ): Promise<Booking[]> {
     return client.booking.findMany({
       where: {
         resourceId,
+        ...(excludeBookingId !== undefined ? { id: { not: excludeBookingId } } : {}),
         status: { in: [...ACTIVE_BOOKING_STATUSES] },
         startTime: { lt: endTime },
         endTime: { gt: startTime },

@@ -119,7 +119,7 @@ export interface PublicProductDto {
 
 /** `POST /api/public/tenants/:slug/bookings` success response (`{status, manageToken}`, Hito 22a) and
  * `GET /api/public/bookings/:token` (the customer's booking link): shared with `apps/api`. */
-export type { ManagedBookingDto, PublicBookingResult } from "@core-reservas/types";
+export type { ManagedBookingDto, ManagedBookingRescheduleResult, PublicBookingResult } from "@core-reservas/types";
 
 /** Request body shape for `POST /api/public/tenants/:slug/bookings`,
  * mirroring `apps/api/src/schemas/public-booking.schema.ts#createPublicBookingSchema`

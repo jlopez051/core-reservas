@@ -8,7 +8,7 @@ import { getPortalMood } from "@/components/public/moods/registry";
 import { TimeSlotGridSkeleton } from "@/components/public/time-slot-grid";
 import { diagnoseSlots, targetDateString, type SlotDiagnosis } from "@/lib/business-hours";
 import { isClosureDay } from "@/lib/closures";
-import { removeBusySlots } from "@/lib/slot-availability";
+import { removeBusySlots, withoutOwnBooking } from "@/lib/slot-availability";
 import { isValidTimeZone } from "@/lib/zoned-time";
 import { useResourceAvailability } from "@/hooks/use-resource-availability";
 import { bookableHours } from "@/lib/public-resources";
@@ -17,6 +17,7 @@ import { copy } from "@/lib/public-copy";
 import { getDayLabelParts } from "@/lib/public-format";
 import { dayLooksDifferentOnDevice } from "@/lib/public-advance";
 import { getDayOptions } from "@/lib/portal-days";
+import type { BusyInterval } from "@core-reservas/types";
 import type { PublicResourceDto, PublicServiceDto, PublicTenantDto } from "@/types/public";
 
 /**
@@ -48,6 +49,7 @@ export function Step2Schedule({
   conflictError,
   onDismissConflict,
   onChangeService,
+  ownBooking,
 }: {
   tenant: PublicTenantDto;
   service: PublicServiceDto;
@@ -67,8 +69,10 @@ export function Step2Schedule({
   /** Set when the previous submit attempt from this same step came back `409 CONFLICT` - `08d` section 10.3: the user is returned here with the banner shown inline. */
   conflictError: boolean;
   onDismissConflict: () => void;
-  /** Back to step 1 keeping every entered value (the service line of the receipt does the same; this is the way out of the "no fit" dead end). */
-  onChangeService: () => void;
+  /** Back to step 1 keeping every entered value (the service line of the receipt does the same; this is the way out of the "no fit" dead end). Omitted (Hito 26d, changing the time of a booking): no button. */
+  onChangeService?: () => void;
+  /** Hito 26d: the booking being moved; its own slot is not shown as taken. */
+  ownBooking?: BusyInterval;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -99,10 +103,12 @@ export function Step2Schedule({
     if (diagnosis.kind !== "ok") {
       return [];
     }
-    return availability.status === "ready"
-      ? removeBusySlots(diagnosis.slots, availability.busy, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead)
-      : diagnosis.slots;
-  }, [diagnosis, availability, service.durationMin, tenant.timezone, selectedDaysAhead]);
+    if (availability.status !== "ready") {
+      return diagnosis.slots;
+    }
+    const busy = ownBooking ? withoutOwnBooking(availability.busy, ownBooking) : availability.busy;
+    return removeBusySlots(diagnosis.slots, busy, service.durationMin, tenant.timezone, new Date(), selectedDaysAhead);
+  }, [diagnosis, availability, service.durationMin, tenant.timezone, selectedDaysAhead, ownBooking]);
   const dayParts = useMemo(
     () => getDayLabelParts(new Date(), tenant.timezone, selectedDaysAhead),
     [tenant.timezone, selectedDaysAhead],
@@ -170,9 +176,11 @@ export function Step2Schedule({
         }
         body={copy("step2.empty.noFit.body")}
         action={
-          <Button type="button" variant="outline" onClick={onChangeService} className="h-11 min-h-11 px-4">
-            {copy("step2.back")}
-          </Button>
+          onChangeService ? (
+            <Button type="button" variant="outline" onClick={onChangeService} className="h-11 min-h-11 px-4">
+              {copy("step2.back")}
+            </Button>
+          ) : undefined
         }
       />
     );

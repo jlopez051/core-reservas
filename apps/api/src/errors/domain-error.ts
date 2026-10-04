@@ -154,6 +154,16 @@ export class CustomerCancelNotAllowedError extends DomainError {
 }
 
 /**
+ * Hito 26d: the customer tried to move their booking from the link but it is
+ * no longer active or the 24 h window (the same as cancelling) has closed.
+ * `409` with its own code so the portal can show the business's phone.
+ */
+export class CustomerRescheduleNotAllowedError extends DomainError {
+  readonly statusCode = 409;
+  readonly code = "RESCHEDULE_NOT_ALLOWED";
+}
+
+/**
  * Hito 25c (F8, gate 4.3 approved by Juan on 2026-10-03): image uploads are not configured on this server
  * (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` unset). `503`: the request is fine, the server cannot take it.
  */

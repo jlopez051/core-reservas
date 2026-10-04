@@ -974,3 +974,16 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
 `components/dashboard/image-upload-button.tsx` («Subir imagen», comprueba tipo y 5 MB antes de subir) +
 `lib/api-client.ts#apiUploadImage`. Montado en Ajustes (logo, portada), editor de la web (`UrlField upload`: Sobre
 nosotros, equipo, galería) y fichas de servicio y producto. Rellena el campo; se guarda con el botón de siempre.
+
+## Cambiar la hora de una reserva (Hito 26d)
+
+- Panel: botón «Cambiar hora» en las tarjetas activas de la Agenda (`lib/booking-reschedule.ts#canRescheduleBooking`) →
+  `page.tsx` monta `booking-reschedule-dialog.tsx` (solo mientras está abierto) → `PATCH /api/bookings/:id/time` con
+  `expectedStartTime` = la hora que la tarjeta mostraba. Errores por `error.code` (`rescheduleErrorMessage`), nunca el
+  mensaje del backend. El Calendario no tiene el botón (su HoverCard es solo ratón).
+- Portal: `components/public/reschedule-booking.tsx` reutiliza `Step2Schedule` con un solo recurso; `ownBooking` quita el
+  hueco de la propia reserva de los ocupados (`lib/slot-availability.ts#withoutOwnBooking`) y `onChangeService` es
+  opcional. Abre en el día de la reserva (`lib/booking-manage.ts#initialRescheduleDaysAhead`). La página
+  `reserva/[token]` lee servicios y recursos públicos para el selector; si no encuentra alguno, no ofrece la opción.
+  Tras el cambio, `window.history.replaceState` pone el token nuevo en la URL sin remontar el panel.
+- Copy nuevo `manage.reschedule.*` en `UNSIGNED_COPY_KEYS`; `manage.cancel.deadline` dice ahora «cambiarla o cancelarla».

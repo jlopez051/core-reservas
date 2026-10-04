@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bookingManagePath, getManagedWhenParts, managedStatusKey, telHref } from "./booking-manage";
+import { bookingManagePath, getManagedWhenParts, initialRescheduleDaysAhead, managedStatusKey, telHref } from "./booking-manage";
 
 test("getManagedWhenParts formats on the business's clock, not the device's", () => {
   // 08:30 UTC = 10:30 in Madrid (CEST, UTC+2) and 02:30 in Mexico City (UTC-6, no DST since 2022).
@@ -30,4 +30,13 @@ test("telHref keeps digits and a leading plus", () => {
 
 test("managedStatusKey maps every status to its copy key", () => {
   assert.equal(managedStatusKey("NO_SHOW"), "manage.status.NO_SHOW");
+});
+
+test("initialRescheduleDaysAhead opens the picker on the booking's own local day", () => {
+  const now = new Date("2026-10-04T21:30:00.000Z"); // 23:30 in Madrid, Sunday 4
+  assert.equal(initialRescheduleDaysAhead("2026-10-06T22:30:00.000Z", "Europe/Madrid", now, 14), 3); // 00:30 Wednesday 7
+  assert.equal(initialRescheduleDaysAhead("2026-10-04T21:45:00.000Z", "Europe/Madrid", now, 14), 0);
+  assert.equal(initialRescheduleDaysAhead("2026-10-30T10:00:00.000Z", "Europe/Madrid", now, 14), 0); // beyond the window
+  assert.equal(initialRescheduleDaysAhead("2026-10-01T10:00:00.000Z", "Europe/Madrid", now, 14), 0); // past
+  assert.equal(initialRescheduleDaysAhead("2026-10-06T10:00:00.000Z", "Not/AZone", now, 14), 0);
 });

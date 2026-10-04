@@ -365,8 +365,7 @@ Zona horaria: los 129 (62 de M1 + 67 de M2) pasan con `TZ=UTC`, `Europe/Madrid` 
 
 - `DELETE` en `User`/`Operator`; `DELETE` físico en `Booking` (cancelar =
   `PATCH { status: 'CANCELLED' }`).
-- Reprogramación de bookings (cambiar horario/recurso de una reserva
-  existente) — el MVP es cancelar + crear una nueva.
+- Cambiar el RECURSO de una reserva existente (cambiar la hora llegó en Hito 26d, ver al final).
 - Exclusion constraints de Postgres para el anti-solapes de `Booking`
   (Hito 12 M2 cerró la carrera con un bloqueo por `Resource` para las rutas de creación de esta app; la
   constraint sigue siendo la única defensa frente a un escritor que no pase por `createBooking`).
@@ -864,3 +863,26 @@ Sin migración, dependencias ni endpoints públicos. Detalle en `docs/hitos/25a_
   `reminderSentAt IS NULL`) antes de enviar: dos procesos nunca envían el mismo. Un fallo de envío no se reintenta.
 - Email: `infrastructure/email/templates/booking-reminder.template.ts` (marca blanca, enlace para cancelar con la fecha
   límite). Queda en el CRM como `BOOKING_REMINDER` (`SENT`, `FAILED` o `SKIPPED_NO_EMAIL`).
+
+## Cambiar la hora de una reserva (Hito 26d, gate 4.4 aprobado por Juan el 2026-10-04)
+
+Sin migración ni dependencias. Detalle funcional en `docs/architecture.md`.
+
+- Reglas puras: `validation/booking-reschedule.rules.ts` (`checkReschedule`: solo `PENDING`/`CONFIRMED`, hora distinta y no
+  pasada con 5 min de tolerancia; `rescheduledEndTime` mantiene la duración; `rescheduledStatus`: el cliente devuelve la
+  reserva a `PENDING`, el panel mantiene el estado).
+- `booking.service.ts#moveBooking` (exportada, la usan panel y enlace): mismas comprobaciones que `createBooking` salvo el
+  usuario; `findOverlapping` acepta `excludeBookingId`; escribe con `bookingRepository.reschedule` (CAS sobre `status` y
+  `startTime`, limpia `reminderSentAt`). `409` si otro cambio llegó antes.
+- Panel: `PATCH /api/bookings/:id/time` (`rescheduleBookingSchema` `.strict()`: `startTime`, `expectedStartTime`). Hora de
+  inicio cambiada entretanto → `409`; inactiva o misma hora → `409`; hora pasada → `400`. Sin horario del negocio ni
+  cierres (igual que crear desde el panel). Una `CONFIRMED` dispara `sendBookingRescheduledNotification` (marca blanca, sin
+  registro en el CRM: no hay `CommunicationKind` y añadirlo sería migración).
+- Enlace: `POST /api/public/bookings/:token/reschedule` (`schemas/public-booking-link.schema.ts`, `.strict()`, solo
+  `startTime`), tras `publicBookingLinkRateLimit`. Orden: token (`404`), ventana de 24 h (`409 RESCHEDULE_NOT_ALLOWED`,
+  `CustomerRescheduleNotAllowedError`), hora pasada o igual (`400`), antelación (`400 BOOKING_TOO_FAR_AHEAD`), horario y
+  cierres (`400 OUTSIDE_BUSINESS_HOURS`), `moveBooking`. Responde `{ booking, manageToken }` (`ManagedBookingRescheduleResult`).
+  Email a los admins: `sendBookingRescheduledByCustomerNotification`.
+- `ManagedBookingDto` gana `serviceId`, `resourceId` y `reschedule.allowed` (ventana de cancelar + recurso y servicio activos).
+- Riesgo aceptado: un cliente con el enlace puede mover su reserva varias veces dentro del límite del enlace (30/10 min);
+  cada cambio manda un email a los admins.

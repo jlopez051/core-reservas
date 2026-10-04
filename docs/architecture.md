@@ -803,3 +803,20 @@ ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público 
   Reservas/Productos/Todo en la evolución de ingresos y ventas en el CSV. La previsión del mes solo cuenta reservas.
 - Piezas compartidas: `components/dashboard/charts/revenue-trend-section.tsx`, `EntityHeader.imageUrl` y las secciones
   de agenda/historial de la ficha de recurso, ahora genéricas.
+
+## Cambiar la hora de una reserva (Hito 26d, gate 4.4 aprobado por Juan el 2026-10-04)
+
+- Antes cambiar la hora era cancelar y crear otra reserva; el enlace del cliente solo permitía cancelar.
+- Panel: «Cambiar hora» en cada tarjeta activa de la Agenda abre `app/(dashboard)/booking-reschedule-dialog.tsx`, que
+  envía `PATCH /api/bookings/:id/time` (autenticado, ambos roles) con `{ startTime, expectedStartTime }`. Mantiene
+  recurso, servicio, duración y estado. Avisa (sin bloquear) fuera de horario o en un cierre, como «Nueva reserva». Si
+  la reserva estaba confirmada, el cliente recibe «Tu reserva ha cambiado de hora» con el enlace nuevo.
+- Cliente: «Cambiar la hora» en `/{slug}/reserva/{token}` reutiliza el paso 2 del embudo (`Step2Schedule`, con su propio
+  hueco sin marcar como ocupado) y llama `POST /api/public/bookings/:token/reschedule` (`{ startTime }`, mismo limitador
+  que el enlace). Hasta 24 h antes, como cancelar. Aplica horario del negocio, cierres y antelación máxima del portal.
+  La reserva vuelve a `PENDING` y los administradores reciben un email. La respuesta trae el token nuevo (su caducidad
+  depende de la fecha) y la página cambia la URL.
+- Común (`booking.service.ts#moveBooking`): recurso y servicio activos, el recurso ofrece el servicio, horario propio del
+  recurso, y dentro de la transacción con el bloqueo por recurso: sin solapes (excluida la propia reserva) ni ausencias.
+  Escritura compare-and-swap sobre estado y hora de inicio (`bookingRepository.reschedule`), que además pone
+  `reminderSentAt` a `null` para que la nueva hora tenga su recordatorio. Sin migración ni dependencias.

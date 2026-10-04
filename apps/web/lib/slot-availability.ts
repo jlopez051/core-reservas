@@ -32,3 +32,32 @@ export function removeBusySlots(
     return !intervals.some((i) => i.start < end && i.end > start);
   });
 }
+
+/**
+ * Hito 26d: the busy intervals minus the customer's own booking, so moving it by a few minutes does not
+ * collide with itself (the API excludes it too). Intervals are merged by the API; cutting `own` out of each
+ * leaves zero, one or two pieces.
+ *
+ * @param busy - Merged busy intervals of the resource.
+ * @param own - The booking being moved (ISO `start`/`end`).
+ */
+export function withoutOwnBooking(busy: readonly BusyInterval[], own: BusyInterval): BusyInterval[] {
+  const ownStart = Date.parse(own.start);
+  const ownEnd = Date.parse(own.end);
+  const result: BusyInterval[] = [];
+  for (const interval of busy) {
+    const start = Date.parse(interval.start);
+    const end = Date.parse(interval.end);
+    if (ownEnd <= start || ownStart >= end) {
+      result.push(interval);
+      continue;
+    }
+    if (start < ownStart) {
+      result.push({ start: interval.start, end: new Date(ownStart).toISOString() });
+    }
+    if (end > ownEnd) {
+      result.push({ start: new Date(ownEnd).toISOString(), end: interval.end });
+    }
+  }
+  return result;
+}

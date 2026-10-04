@@ -3,12 +3,13 @@ import {
   createBooking,
   getBookingById,
   listBookings,
+  rescheduleBooking,
   updateBookingStatus,
 } from "../controllers/booking.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
 import { validateBody } from "../middleware/validate";
-import { createBookingSchema, updateBookingSchema } from "../schemas/booking.schema";
+import { createBookingSchema, rescheduleBookingSchema, updateBookingSchema } from "../schemas/booking.schema";
 
 /**
  * `/api/bookings` — Booking CRUD (Hito 4), auth/RBAC added in Hito 5 (see
@@ -36,4 +37,12 @@ bookingRouter.patch(
   authorize("TENANT_ADMIN", "TENANT_STAFF"),
   validateBody(updateBookingSchema),
   updateBookingStatus,
+);
+// Hito 26d: move a booking to another time (gate 4.4 approved 2026-10-04; authenticated, both roles).
+bookingRouter.patch(
+  "/api/bookings/:id/time",
+  authenticate,
+  authorize("TENANT_ADMIN", "TENANT_STAFF"),
+  validateBody(rescheduleBookingSchema),
+  rescheduleBooking,
 );

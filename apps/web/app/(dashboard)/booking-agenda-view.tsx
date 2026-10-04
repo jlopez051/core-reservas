@@ -3,7 +3,9 @@
 import { useEffect, useRef } from "react";
 import { BookingContactInfo } from "@/components/dashboard/booking-contact";
 import { BookingTransitionActions } from "@/components/dashboard/booking-transition-actions";
+import { Button } from "@/components/ui/button";
 import { useBookingTransition } from "@/hooks/use-booking-transition";
+import { canRescheduleBooking } from "@/lib/booking-reschedule";
 import {
   BOOKING_STATUS_BADGE_CLASSNAMES,
   BOOKING_STATUS_LABELS,
@@ -39,6 +41,8 @@ import type { UserDto } from "@/types/user";
  * `highlightedBookingId` is the sidebar badge's "go to the oldest" target:
  * the card scrolls into view, takes focus and shows a STATIC ring until the
  * page hands the id back as `null` (first manual interaction).
+ * Hito 26d: "Cambiar hora" on active bookings asks `page.tsx` (`onReschedule`) to open
+ * `BookingRescheduleDialog`; the Calendario has no such button (its HoverCard is mouse-only).
  */
 /** Micro-confirmation lifetime in the Agenda card (`09a` section 5.3). */
 const AGENDA_FEEDBACK_MS = 1500;
@@ -53,6 +57,7 @@ export function BookingAgendaView({
   resourceMap,
   serviceMap,
   onTransition,
+  onReschedule,
   highlightedBookingId,
 }: {
   /** Already filtered to the selected day by the caller (`page.tsx`,
@@ -63,6 +68,8 @@ export function BookingAgendaView({
   serviceMap: Map<string, ServiceDto>;
   /** Shared optimistic transition handler (`page.tsx#handleTransition`). */
   onTransition: BookingTransitionHandler;
+  /** Opens the "Cambiar hora" dialog for this booking (Hito 26d). */
+  onReschedule: (booking: BookingDto) => void;
   highlightedBookingId: string | null;
 }) {
   if (bookings.length === 0) {
@@ -91,6 +98,7 @@ export function BookingAgendaView({
                 resourceMap={resourceMap}
                 serviceMap={serviceMap}
                 onTransition={onTransition}
+                onReschedule={onReschedule}
                 isHighlighted={booking.id === highlightedBookingId}
               />
             ))}
@@ -107,6 +115,7 @@ function BookingCard({
   resourceMap,
   serviceMap,
   onTransition,
+  onReschedule,
   isHighlighted,
 }: {
   booking: BookingDto;
@@ -114,6 +123,7 @@ function BookingCard({
   resourceMap: Map<string, ResourceDto>;
   serviceMap: Map<string, ServiceDto>;
   onTransition: BookingTransitionHandler;
+  onReschedule: (booking: BookingDto) => void;
   isHighlighted: boolean;
 }) {
   const transition = useBookingTransition(booking, onTransition, AGENDA_FEEDBACK_MS);
@@ -163,6 +173,20 @@ function BookingCard({
       </div>
 
       <BookingTransitionActions bookingStatus={booking.status} nextStatuses={nextStatuses} transition={transition} />
+
+      {canRescheduleBooking(booking.status) && !transition.inFlight ? (
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`Cambiar la hora de la reserva de las ${formatTime(booking.startTime)}`}
+            onClick={() => onReschedule(booking)}
+          >
+            Cambiar hora
+          </Button>
+        </div>
+      ) : null}
     </article>
   );
 }
