@@ -58,13 +58,13 @@ export const serviceService = {
       ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
     };
 
-    return serviceRepository.update(id, data);
+    return serviceRepository.update(tenantId, id, data);
   },
 
   /** Soft-delete: sets `isActive = false`. Does not remove the row. */
   async softDeleteService(tenantId: string, id: string): Promise<Service> {
     await findOwnServiceOrThrow(tenantId, id);
-    return serviceRepository.softDelete(id);
+    return serviceRepository.softDelete(tenantId, id);
   },
 };
 

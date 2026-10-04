@@ -236,6 +236,10 @@ model Operator {
   resourceId  String?   @unique
   resource    Resource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
 
+  /// Session JWTs issued before this second are rejected (Hito 26a, gate 4.1
+  /// + 4.3). Set when the password changes. `NULL` = no cut-off.
+  sessionsValidFrom DateTime?
+
   userNotes    UserNote[]
   productSales ProductSale[]
 

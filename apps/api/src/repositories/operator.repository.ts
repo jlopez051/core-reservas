@@ -33,7 +33,34 @@ export interface FindManyOperatorOptions {
  * endpoint (same "no DELETE" criterion the founder applied to `User` in
  * Hito 4).
  */
+/** What `authenticate` needs to re-check a session on every request (Hito 26a). */
+export interface OperatorSessionState {
+  tenantId: string;
+  role: OperatorRole;
+  isActive: boolean;
+  sessionsValidFrom: Date | null;
+  tenantIsActive: boolean;
+}
+
 export const operatorRepository = {
+  /** Session state of one operator, or `null` if it doesn't exist. Primary-key lookup. */
+  async findSessionState(id: string): Promise<OperatorSessionState | null> {
+    const row = await prisma.operator.findUnique({
+      where: { id },
+      select: { tenantId: true, role: true, isActive: true, sessionsValidFrom: true, tenant: { select: { isActive: true } } },
+    });
+    if (!row) {
+      return null;
+    }
+    return {
+      tenantId: row.tenantId,
+      role: row.role,
+      isActive: row.isActive,
+      sessionsValidFrom: row.sessionsValidFrom,
+      tenantIsActive: row.tenant.isActive,
+    };
+  },
+
   create(data: OperatorCreateData): Promise<Operator> {
     return prisma.operator.create({ data });
   },
@@ -83,7 +110,8 @@ export const operatorRepository = {
     });
   },
 
-  update(id: string, data: OperatorUpdateData): Promise<Operator> {
-    return prisma.operator.update({ where: { id }, data });
+  /** Scoped to `tenantId` as well as `id`: a write never reaches another tenant's row (throws if none matches). */
+  update(tenantId: string, id: string, data: OperatorUpdateData): Promise<Operator> {
+    return prisma.operator.update({ where: { id, tenantId }, data });
   },
 };

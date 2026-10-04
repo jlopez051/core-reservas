@@ -202,7 +202,7 @@ export const bookingService = {
       throw new ValidationError("A booking can only be marked as no-show after its start time.");
     }
 
-    const updated = await bookingRepository.updateStatus(id, input.expectedStatus, input.status);
+    const updated = await bookingRepository.updateStatus(tenantId, id, input.expectedStatus, input.status);
     if (!updated) {
       // Lost the read/write race. Re-read (best effort) so the message can
       // still name the real status; fall back to a generic wording if the

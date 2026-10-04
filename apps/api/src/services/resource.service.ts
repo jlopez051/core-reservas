@@ -90,7 +90,7 @@ export const resourceService = {
         : {}),
     };
 
-    const resource = await resourceRepository.update(id, data);
+    const resource = await resourceRepository.update(tenantId, id, data);
     if (input.serviceIds !== undefined) {
       await resourceAvailabilityRepository.replaceOfferedServices(id, [...new Set(input.serviceIds)]);
     }
@@ -134,13 +134,13 @@ export const resourceService = {
     if (!timeOff || timeOff.resourceId !== resourceId || timeOff.tenantId !== tenantId) {
       throw new NotFoundError(`Time off '${timeOffId}' not found.`);
     }
-    await resourceAvailabilityRepository.deleteTimeOff(timeOffId);
+    await resourceAvailabilityRepository.deleteTimeOff(tenantId, timeOffId);
   },
 
   /** Soft-delete: sets `isActive = false`. Does not remove the row. */
   async softDeleteResource(tenantId: string, id: string): Promise<Resource> {
     await findOwnResourceOrThrow(tenantId, id);
-    return resourceRepository.softDelete(id);
+    return resourceRepository.softDelete(tenantId, id);
   },
 };
 

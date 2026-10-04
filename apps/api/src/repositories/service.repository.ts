@@ -40,12 +40,13 @@ export const serviceRepository = {
     });
   },
 
-  update(id: string, data: ServiceUpdateData): Promise<Service> {
-    return prisma.service.update({ where: { id }, data });
+  /** Scoped to `tenantId` as well as `id`: a write never reaches another tenant's row (throws if none matches). */
+  update(tenantId: string, id: string, data: ServiceUpdateData): Promise<Service> {
+    return prisma.service.update({ where: { id, tenantId }, data });
   },
 
   /** Soft-delete: sets `isActive = false`. Never removes the row. */
-  softDelete(id: string): Promise<Service> {
-    return prisma.service.update({ where: { id }, data: { isActive: false } });
+  softDelete(tenantId: string, id: string): Promise<Service> {
+    return prisma.service.update({ where: { id, tenantId }, data: { isActive: false } });
   },
 };

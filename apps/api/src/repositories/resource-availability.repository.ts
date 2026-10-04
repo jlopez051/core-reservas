@@ -69,7 +69,7 @@ export const resourceAvailabilityRepository = {
   },
 
   /** Physical delete: a time-off period has no history worth keeping. */
-  async deleteTimeOff(id: string): Promise<void> {
-    await prisma.resourceTimeOff.delete({ where: { id } });
+  async deleteTimeOff(tenantId: string, id: string): Promise<void> {
+    await prisma.resourceTimeOff.delete({ where: { id, tenantId } });
   },
 };

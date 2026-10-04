@@ -191,13 +191,13 @@ export const crmRepository = {
     return { id: row.id, name, colorKey, userCount: 0 };
   },
 
-  async updateTag(id: string, data: { name?: string; colorKey?: CrmTagColorKey }): Promise<void> {
-    await prisma.tag.update({ where: { id }, data });
+  async updateTag(tenantId: string, id: string, data: { name?: string; colorKey?: CrmTagColorKey }): Promise<void> {
+    await prisma.tag.update({ where: { id, tenantId }, data });
   },
 
   /** Deletes the tag; its `UserTag` rows go with it (`onDelete: Cascade`). */
-  async deleteTag(id: string): Promise<void> {
-    await prisma.tag.delete({ where: { id } });
+  async deleteTag(tenantId: string, id: string): Promise<void> {
+    await prisma.tag.delete({ where: { id, tenantId } });
   },
 
   /** Every customer-tag link of the tenant (scoped through `Tag.tenantId`). */
@@ -215,8 +215,8 @@ export const crmRepository = {
   },
 
   /** Idempotent: removing a tag the customer doesn't have is a no-op. */
-  async unassignTag(userId: string, tagId: string): Promise<void> {
-    await prisma.userTag.deleteMany({ where: { userId, tagId } });
+  async unassignTag(tenantId: string, userId: string, tagId: string): Promise<void> {
+    await prisma.userTag.deleteMany({ where: { userId, tagId, tag: { tenantId } } });
   },
 
   // --- Notes (Hito 20, parte B) --------------------------------------------
@@ -240,8 +240,8 @@ export const crmRepository = {
     return toNoteRecord(row);
   },
 
-  async deleteNote(id: string): Promise<void> {
-    await prisma.userNote.delete({ where: { id } });
+  async deleteNote(tenantId: string, id: string): Promise<void> {
+    await prisma.userNote.delete({ where: { id, tenantId } });
   },
 
   // --- Communications (Hito 20f, A2) ----------------------------------------
@@ -257,9 +257,9 @@ export const crmRepository = {
 
   // --- Consent and erasure (Hito 20f, A3-A4) --------------------------------
 
-  async revokeMarketingConsent(userId: string, now: Date): Promise<void> {
+  async revokeMarketingConsent(tenantId: string, userId: string, now: Date): Promise<void> {
     await prisma.user.update({
-      where: { id: userId },
+      where: { id: userId, tenantId },
       data: { marketingConsent: false, marketingConsentAt: now, marketingConsentSource: "DASHBOARD" },
     });
   },
@@ -273,10 +273,10 @@ export const crmRepository = {
   async anonymizeCustomer(tenantId: string, userId: string, now: Date): Promise<void> {
     await prisma.$transaction([
       prisma.userNote.deleteMany({ where: { tenantId, userId } }),
-      prisma.userTag.deleteMany({ where: { userId } }),
+      prisma.userTag.deleteMany({ where: { userId, tag: { tenantId } } }),
       prisma.booking.updateMany({ where: { tenantId, userId }, data: { contactName: null } }),
       prisma.user.update({
-        where: { id: userId },
+        where: { id: userId, tenantId },
         data: {
           name: ANONYMIZED_USER_NAME,
           phoneNumber: `${ANONYMIZED_PHONE_PREFIX}${randomUUID()}`,

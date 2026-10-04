@@ -1,10 +1,12 @@
 import type { AuthenticatedOperator } from "@core-reservas/types";
 import { operatorRepository } from "../repositories/operator.repository";
 import { tenantRepository } from "../repositories/tenant.repository";
-import { UnauthorizedError } from "../errors/domain-error";
-import { verifyPassword } from "../utils/password";
+import { UnauthorizedError, ValidationError } from "../errors/domain-error";
+import { hashPassword, verifyPassword } from "../utils/password";
 import { signOperatorToken } from "../utils/jwt";
-import type { LoginInput } from "../schemas/auth.schema";
+import type { ChangePasswordInput, LoginInput } from "../schemas/auth.schema";
+import { isValidPassword } from "../validation/operator.rules";
+import { isSessionIssuedAfterCutoff, sessionCutoff } from "../validation/session.rules";
 
 /** Result of a successful login: the signed session JWT plus the decoded
  * payload it carries (so the controller doesn't have to re-verify the
@@ -50,6 +52,64 @@ export const authService = {
     };
 
     return { token: signOperatorToken(auth), auth };
+  },
+
+  /**
+   * Re-checks a verified session JWT against the database (Hito 26a, gate
+   * 4.3): the operator must still exist, be active, belong to the same
+   * active tenant, and the token must be issued after
+   * `Operator.sessionsValidFrom`. The role comes from the database, so a role
+   * change applies on the next request.
+   *
+   * @param claims - Claims of a token whose signature and expiry are already verified.
+   * @param issuedAtSeconds - The token's `iat`.
+   * @returns The current identity, or `null` when the session must be rejected.
+   */
+  async resolveSession(claims: AuthenticatedOperator, issuedAtSeconds: number): Promise<AuthenticatedOperator | null> {
+    const state = await operatorRepository.findSessionState(claims.operatorId);
+    if (
+      !state ||
+      !state.isActive ||
+      !state.tenantIsActive ||
+      state.tenantId !== claims.tenantId ||
+      !isSessionIssuedAfterCutoff(issuedAtSeconds, state.sessionsValidFrom)
+    ) {
+      return null;
+    }
+    return { operatorId: claims.operatorId, tenantId: state.tenantId, role: state.role };
+  },
+
+  /**
+   * Changes the acting operator's own password (Hito 26a). Requires the
+   * current one, closes every other session (`sessionsValidFrom`) and returns
+   * a fresh token for the session that made the change.
+   *
+   * @throws {ValidationError} if the current password is wrong, or the new one
+   *   is too short or equal to the current one.
+   * @throws {UnauthorizedError} if the operator no longer exists or is inactive.
+   */
+  async changePassword(auth: AuthenticatedOperator, input: ChangePasswordInput): Promise<LoginResult> {
+    const operator = await operatorRepository.findById(auth.operatorId);
+    if (!operator || !operator.isActive || operator.tenantId !== auth.tenantId) {
+      throw new UnauthorizedError("Authentication required.");
+    }
+    if (!(await verifyPassword(input.currentPassword, operator.passwordHash))) {
+      throw new ValidationError("La contraseña actual no es correcta.");
+    }
+    if (!isValidPassword(input.newPassword)) {
+      throw new ValidationError("La nueva contraseña debe tener al menos 8 caracteres.");
+    }
+    if (input.newPassword === input.currentPassword) {
+      throw new ValidationError("La nueva contraseña debe ser distinta de la actual.");
+    }
+
+    await operatorRepository.update(auth.tenantId, auth.operatorId, {
+      passwordHash: await hashPassword(input.newPassword),
+      sessionsValidFrom: sessionCutoff(new Date()),
+    });
+
+    const fresh: AuthenticatedOperator = { operatorId: operator.id, tenantId: operator.tenantId, role: operator.role };
+    return { token: signOperatorToken(fresh), auth: fresh };
   },
 };
 

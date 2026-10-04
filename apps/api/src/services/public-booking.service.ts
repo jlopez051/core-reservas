@@ -216,7 +216,7 @@ export const publicBookingService = {
     // must not turn a created booking into an error response.
     if (shouldRecordMarketingConsent(input.marketingConsent, user.marketingConsent)) {
       try {
-        await userRepository.update(user.id, {
+        await userRepository.update(tenantId, user.id, {
           marketingConsent: true,
           marketingConsentAt: new Date(),
           marketingConsentSource: "PUBLIC_PORTAL",

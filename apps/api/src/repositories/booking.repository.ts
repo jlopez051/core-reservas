@@ -133,20 +133,26 @@ export const bookingRepository = {
    * layer, not the repository (see `booking.service.ts`), and this keeps
    * that boundary intact.
    *
+   * @param tenantId - Owning `Tenant.id`; the swap never touches another tenant's row.
    * @param id - `Booking.id`.
    * @param expectedStatus - Status the row must have for the write to apply.
    * @param newStatus - Status to write.
    * @returns The updated booking, or `null` if the swap did not apply.
    */
-  async updateStatus(id: string, expectedStatus: BookingStatus, newStatus: BookingStatus): Promise<Booking | null> {
+  async updateStatus(
+    tenantId: string,
+    id: string,
+    expectedStatus: BookingStatus,
+    newStatus: BookingStatus,
+  ): Promise<Booking | null> {
     const result = await prisma.booking.updateMany({
-      where: { id, status: expectedStatus },
+      where: { id, tenantId, status: expectedStatus },
       data: { status: newStatus },
     });
     if (result.count === 0) {
       return null;
     }
-    return prisma.booking.findUnique({ where: { id } });
+    return prisma.booking.findFirst({ where: { id, tenantId } });
   },
 
   /**

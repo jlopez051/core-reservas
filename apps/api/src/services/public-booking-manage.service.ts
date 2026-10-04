@@ -56,7 +56,7 @@ export const publicBookingManageService = {
       );
     }
 
-    const updated = await bookingRepository.updateStatus(booking.id, booking.status, BookingStatus.CANCELLED);
+    const updated = await bookingRepository.updateStatus(booking.tenantId, booking.id, booking.status, BookingStatus.CANCELLED);
     if (!updated) {
       throw new CustomerCancelNotAllowedError("This booking changed while cancelling it.");
     }

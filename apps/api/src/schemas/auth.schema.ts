@@ -21,3 +21,15 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/**
+ * Request DTO schema for `POST /api/auth/password` (Hito 26a): the acting
+ * operator changes their own password. Length rules live in
+ * `validation/operator.rules.ts` and are re-checked by `auth.service.ts`.
+ */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "currentPassword is required"),
+  newPassword: z.string().min(8, "newPassword must be at least 8 characters").max(200, "newPassword is too long"),
+});
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

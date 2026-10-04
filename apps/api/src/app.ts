@@ -20,6 +20,7 @@ import { publicAvailabilityRouter } from "./routes/public-availability.routes";
 import { publicProductRouter } from "./routes/public-product.routes";
 import { uploadRouter } from "./routes/upload.routes";
 import { errorHandler } from "./middleware/error-handler";
+import { securityHeaders } from "./middleware/security-headers";
 import { parseTrustProxy } from "./config/security-config";
 
 /**
@@ -94,6 +95,9 @@ export function createApp(): Express {
   const app = express();
 
   app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
+  app.disable("x-powered-by");
+  // Hito 26a: security headers on every response (see middleware/security-headers.ts).
+  app.use(securityHeaders(process.env.NODE_ENV === "production"));
 
   app.use(
     cors({

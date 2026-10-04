@@ -56,14 +56,38 @@ export function signOperatorToken(payload: OperatorJwtPayload): string {
  *   are responsible for mapping this to a `401 UnauthorizedError`.
  */
 export function verifyOperatorToken(token: string): AuthenticatedOperator {
+  return verifyOperatorSession(token).claims;
+}
+
+/** A verified session token: its claims plus when it was issued. */
+export interface VerifiedOperatorSession {
+  claims: AuthenticatedOperator;
+  /** `iat` claim, in seconds since epoch (set by `jsonwebtoken` on sign). */
+  issuedAtSeconds: number;
+}
+
+/**
+ * Same verification as {@link verifyOperatorToken}, also returning `iat`, so
+ * `middleware/authenticate.ts` can reject tokens issued before
+ * `Operator.sessionsValidFrom` (Hito 26a).
+ *
+ * @throws {@link Error} on any verification failure or a token without `iat`.
+ */
+export function verifyOperatorSession(token: string): VerifiedOperatorSession {
   const decoded = jwt.verify(token, getJwtSecret());
   if (typeof decoded === "string") {
     throw new Error("Unexpected JWT payload shape: expected an object, got a string.");
   }
+  if (typeof decoded.iat !== "number") {
+    throw new Error("Invalid JWT payload: 'iat' must be a number.");
+  }
   return {
-    operatorId: assertString(decoded["operatorId"], "operatorId"),
-    tenantId: assertString(decoded["tenantId"], "tenantId"),
-    role: assertRole(decoded["role"]),
+    claims: {
+      operatorId: assertString(decoded["operatorId"], "operatorId"),
+      tenantId: assertString(decoded["tenantId"], "tenantId"),
+      role: assertRole(decoded["role"]),
+    },
+    issuedAtSeconds: decoded.iat,
   };
 }
 

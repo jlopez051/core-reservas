@@ -18,6 +18,7 @@ import { parseTenantTheme } from "@/lib/tenant-theme";
 import { BackgroundSection } from "./background-section";
 import { LegalSettingsSection } from "./legal-section";
 import { ClosuresSettingsSection } from "./closures-section";
+import { AccountSettingsSection } from "./account-section";
 
 /**
  * `/settings` (Hito 7, Tanda 3, Fase 6 frontend — "Ajustes de Negocio").
@@ -437,6 +438,7 @@ export default function SettingsPage() {
 
       {isAdmin && !isLoading && !loadError ? <ClosuresSettingsSection tenantId={tenantId} /> : null}
       {isAdmin && !isLoading && !loadError ? <LegalSettingsSection tenantId={tenantId} slug={tenant?.slug ?? null} /> : null}
+      <AccountSettingsSection />
     </div>
   );
 }

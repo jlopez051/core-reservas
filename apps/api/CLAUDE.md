@@ -371,7 +371,7 @@ Zona horaria: los 129 (62 de M1 + 67 de M2) pasan con `TZ=UTC`, `Europe/Madrid` 
   (Hito 12 M2 cerró la carrera con un bloqueo por `Resource` para las rutas de creación de esta app; la
   constraint sigue siendo la única defensa frente a un escritor que no pase por `createBooking`).
 - Refresh tokens, blacklist/revocación de JWT — decisión firme del founder para este hito, ver
-  `docs/hitos/05_auth_rbac.md` sección 9. (El rate-limiting de `/api/auth/login` que se dejó fuera
+  `docs/hitos/05_auth_rbac.md` sección 9. (La revocación llegó en Hito 26a, ver «Blindaje de sesión» al final.) (El rate-limiting de `/api/auth/login` que se dejó fuera
   aquí se añadió en Hito 12 M2 por decisión posterior del founder.)
 - Páginas de login / cualquier UI de auth en `apps/web` (Hito 6).
 - Tests automatizados (Hitos 2-5 se validaron con pruebas manuales vía curl
@@ -822,3 +822,22 @@ Sin migración, dependencias ni endpoints públicos. Detalle en `docs/hitos/25a_
   UPLOADS_NOT_CONFIGURED`; a medias o URL no https en producción → no arranca. Bucket `SUPABASE_STORAGE_BUCKET` (`landing`).
 - Errores nuevos: `UploadsNotConfiguredError` 503, `InvalidImageError` 400, `ImageTooLargeError` 413,
   `StorageUnavailableError` 502.
+
+## Blindaje de sesión y escrituras (Hito 26a, gates 4.1 + 4.3 aprobados por Juan el 2026-10-04)
+
+- `authenticate` ya no se fía solo de la firma: tras verificar el JWT llama a `authService.resolveSession`, que lee
+  el `Operator` por clave primaria y rechaza (401) si no existe, está inactivo, su tenant está inactivo, cambió de
+  tenant o el token se emitió antes de `Operator.sessionsValidFrom`. El `role` de `req.auth` sale de la base de datos.
+  Un fallo de la base de datos pasa como 500, no como 401.
+- `Operator.sessionsValidFrom` (migración aditiva `20261004120000_operator_sessions_valid_from`): se fija al segundo
+  actual cuando cambia la contraseña (por el propio operador o por un admin). `validation/session.rules.ts` compara
+  con `iat` (segundos), así el token nuevo emitido en ese mismo segundo sigue valiendo.
+- `POST /api/auth/password` (autenticado, cualquier rol): `{ currentPassword, newPassword }`, contraseña actual
+  incorrecta → 400; cierra las demás sesiones y devuelve cookie nueva. Límite `middleware/password-change-rate-limit.ts`
+  (5 fallos / 15 min por operador; los éxitos devuelven su hueco). En la web: Ajustes > Mi cuenta.
+- `middleware/security-headers.ts`: CSP `default-src 'none'; frame-ancestors 'none'`, nosniff, `X-Frame-Options`,
+  `Referrer-Policy`, CORP y HSTS solo con `NODE_ENV=production`; sin `helmet` (sin dependencia nueva). La web pone
+  las suyas en `apps/web/next.config.ts#headers`.
+- Todas las escrituras por id de los repositorios (`Resource`, `Service`, `User`, `Operator`, `Tag`, `UserNote`,
+  `UserTag`, ausencias y `Booking.updateStatus`) llevan `tenantId` en el `WHERE`. Los servicios siguen comprobando el
+  tenant antes; esto es la red de seguridad. Firma: `update(tenantId, id, data)`.

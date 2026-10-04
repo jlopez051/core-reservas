@@ -203,7 +203,7 @@ export const crmService = {
    */
   async revokeMarketingConsent(tenantId: string, userId: string): Promise<void> {
     await findOwnCustomerOrThrow(tenantId, userId);
-    await crmRepository.revokeMarketingConsent(userId, new Date());
+    await crmRepository.revokeMarketingConsent(tenantId, userId, new Date());
   },
 
   /**
@@ -256,7 +256,7 @@ export const crmService = {
     if (auth.role !== "TENANT_ADMIN" && note.operatorId !== auth.operatorId) {
       throw new ForbiddenError("Only the author or an administrator can delete this note.");
     }
-    await crmRepository.deleteNote(noteId);
+    await crmRepository.deleteNote(auth.tenantId, noteId);
   },
 
   // --- Tags ------------------------------------------------------------------
@@ -298,14 +298,14 @@ export const crmService = {
       assertTagColor(input.colorKey);
       data.colorKey = input.colorKey;
     }
-    await crmRepository.updateTag(tagId, data);
+    await crmRepository.updateTag(tenantId, tagId, data);
     return findOwnTagOrThrow(tenantId, tagId);
   },
 
   /** Deletes a tag and removes it from every customer. */
   async deleteTag(tenantId: string, tagId: string): Promise<void> {
     await findOwnTagOrThrow(tenantId, tagId);
-    await crmRepository.deleteTag(tagId);
+    await crmRepository.deleteTag(tenantId, tagId);
   },
 
   /** Assigns a tag to a customer (idempotent). Both must be in this tenant. */
@@ -317,7 +317,7 @@ export const crmService = {
   /** Removes a tag from a customer (idempotent). Both must be in this tenant. */
   async unassignTag(tenantId: string, userId: string, tagId: string): Promise<void> {
     await Promise.all([findOwnCustomerOrThrow(tenantId, userId), findOwnTagOrThrow(tenantId, tagId)]);
-    await crmRepository.unassignTag(userId, tagId);
+    await crmRepository.unassignTag(tenantId, userId, tagId);
   },
 };
 

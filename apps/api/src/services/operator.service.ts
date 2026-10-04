@@ -8,6 +8,7 @@ import { resourceRepository } from "../repositories/resource.repository";
 import { ConflictError, NotFoundError, ValidationError } from "../errors/domain-error";
 import { isValidEmail, isValidPassword } from "../validation/operator.rules";
 import { hashPassword } from "../utils/password";
+import { sessionCutoff } from "../validation/session.rules";
 import type { CreateOperatorInput, UpdateOperatorInput } from "../schemas/operator.schema";
 
 /** `Operator` minus `passwordHash` — the only shape ever returned by the
@@ -110,12 +111,14 @@ export const operatorService = {
       ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
       ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
       ...(input.email !== undefined ? { email: input.email } : {}),
-      ...(input.password !== undefined ? { passwordHash: await hashPassword(input.password) } : {}),
+      ...(input.password !== undefined
+        ? { passwordHash: await hashPassword(input.password), sessionsValidFrom: sessionCutoff(new Date()) }
+        : {}),
       ...(input.role !== undefined ? { role: input.role } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
     };
 
-    const operator = await operatorRepository.update(id, data);
+    const operator = await operatorRepository.update(tenantId, id, data);
     return toSafeOperator(operator);
   },
 };

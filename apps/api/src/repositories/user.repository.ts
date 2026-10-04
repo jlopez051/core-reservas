@@ -49,7 +49,8 @@ export const userRepository = {
     });
   },
 
-  update(id: string, data: UserUpdateData): Promise<User> {
-    return prisma.user.update({ where: { id }, data });
+  /** Scoped to `tenantId` as well as `id`: a write never reaches another tenant's row (throws if none matches). */
+  update(tenantId: string, id: string, data: UserUpdateData): Promise<User> {
+    return prisma.user.update({ where: { id, tenantId }, data });
   },
 };

@@ -71,7 +71,7 @@ export const userService = {
       ...(input.email !== undefined ? { email: input.email } : {}),
     };
 
-    return userRepository.update(id, data);
+    return userRepository.update(tenantId, id, data);
   },
 };
 
