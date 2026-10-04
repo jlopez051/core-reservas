@@ -934,3 +934,17 @@ Sin dependencias (Graph API con `fetch`) ni endpoints nuevos.
   versión mal formada, token de menos de 40 caracteres o con pinta de ejemplo, o sin token habiendo negocios con WhatsApp
   encendido (`tenantRepository.countWhatsAppEnabled`). Si ese recuento falla, avisa y sigue.
 - Probar un envío real requiere el token y el número de prueba de Meta en `apps/api/.env` (no en el chat).
+
+## WhatsApp fase 1, PR 3: ajustes del negocio y baja desde el CRM
+
+- `GET`/`PATCH /api/tenants/:id/whatsapp` (`TENANT_ADMIN`, su negocio): `{ enabled, countryCode }`. Respuesta
+  `TenantWhatsAppSettingsDto` (`@core-reservas/types`): `enabled`, `countryCode`, `numberConnected`, `platformReady`; nunca
+  el id del número ni el token. Encender exige número conectado y prefijo (400 si falta).
+- `PATCH /api/tenants/:id/whatsapp-number` (clave de plataforma, `X-Platform-Key`): `{ phoneNumberId }` (dígitos o `null`).
+  Solo la plataforma conecta el número, así un negocio no puede enviar desde el de otro. Desconectar también apaga.
+- `config/whatsapp-config.ts#isWhatsAppPlatformConfigured`: el portal solo ofrece la casilla (y solo guarda el opt-in) si
+  hay token Y el negocio está listo; así nadie acepta avisos que no saldrían.
+- `DELETE /api/crm/users/:id/whatsapp-consent` (ambos roles): registra `whatsappOptOutAt`. El panel solo puede retirar el
+  consentimiento. La ficha del CRM devuelve `whatsappConsent` (calculado), `whatsappOptInAt` y `whatsappOptOutAt`.
+- La supresión de datos (`anonymizeCustomer`) borra también los tres campos de WhatsApp.
+- Pendiente: baja desde el enlace de la reserva (endpoint público nuevo, espera la regla 4.4).

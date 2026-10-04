@@ -11,6 +11,7 @@ import {
   listCrmTags,
   listCrmUsers,
   revokeCrmUserMarketingConsent,
+  revokeCrmUserWhatsAppConsent,
   unassignCrmUserTag,
   updateCrmTag,
 } from "../controllers/crm.controller";
@@ -57,4 +58,5 @@ crmRouter.put("/api/crm/users/:id/tags/:tagId", ...anyRole, assignCrmUserTag);
 crmRouter.delete("/api/crm/users/:id/tags/:tagId", ...anyRole, unassignCrmUserTag);
 
 crmRouter.delete("/api/crm/users/:id/marketing-consent", ...anyRole, revokeCrmUserMarketingConsent);
+crmRouter.delete("/api/crm/users/:id/whatsapp-consent", ...anyRole, revokeCrmUserWhatsAppConsent);
 crmRouter.post("/api/crm/users/:id/anonymize", ...adminOnly, validateBody(anonymizeUserSchema), anonymizeCrmUser);

@@ -313,3 +313,18 @@ export interface PublicAvailabilityDto {
   date: string;
   busy: BusyInterval[];
 }
+
+/**
+ * WhatsApp settings of a business as its admin sees them (`GET/PATCH /api/tenants/:id/whatsapp`, WhatsApp fase 1,
+ * PR 3). Never carries Meta's number id or the platform token: only whether they exist.
+ */
+export interface TenantWhatsAppSettingsDto {
+  /** The business turned WhatsApp notices on. */
+  enabled: boolean;
+  /** Calling code (digits, no `+`) for customer phones typed without one, e.g. `34`. */
+  countryCode: string | null;
+  /** The platform connected a sending number for this business (`configJson.whatsapp.phoneNumberId`). */
+  numberConnected: boolean;
+  /** The platform has its Meta token set; without it nothing goes out by WhatsApp. */
+  platformReady: boolean;
+}

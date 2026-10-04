@@ -73,6 +73,11 @@ export function revokeCrmMarketingConsent(userId: string): Promise<{ id: string 
   return apiDelete<{ id: string }>(`/api/crm/users/${encodeURIComponent(userId)}/marketing-consent`);
 }
 
+/** WhatsApp fase 1, PR 3: withdraws the WhatsApp notices consent (the dashboard can never give it). */
+export function revokeCrmWhatsAppConsent(userId: string): Promise<{ id: string }> {
+  return apiDelete<{ id: string }>(`/api/crm/users/${encodeURIComponent(userId)}/whatsapp-consent`);
+}
+
 /** Typed confirmation the erase endpoint requires (`crm.service.ts#ANONYMIZE_CONFIRMATION`). */
 export const CRM_ANONYMIZE_CONFIRMATION = "ELIMINAR";
 

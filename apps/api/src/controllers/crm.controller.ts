@@ -105,6 +105,15 @@ export async function revokeCrmUserMarketingConsent(
   res.status(200).json({ success: true, data: { id: req.params.id } });
 }
 
+/** WhatsApp fase 1, PR 3: the dashboard can only withdraw the WhatsApp consent, never give it. */
+export async function revokeCrmUserWhatsAppConsent(
+  req: Request<{ id: string }>,
+  res: Response<ApiSuccessResponse<{ id: string }>>,
+): Promise<void> {
+  await crmService.revokeWhatsAppConsent(getAuth(req).tenantId, req.params.id);
+  res.status(200).json({ success: true, data: { id: req.params.id } });
+}
+
 /** Hito 20f, A4: irreversible erasure of the customer's personal data. */
 export async function anonymizeCrmUser(
   req: Request<{ id: string }, unknown, AnonymizeUserInput>,

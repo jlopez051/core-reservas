@@ -1,4 +1,5 @@
 import type { AuthenticatedOperator, CrmTagColorKey } from "@core-reservas/types";
+import { hasWhatsAppConsent } from "../validation/whatsapp.rules";
 import {
   crmRepository,
   type CrmCommunicationRecord,
@@ -78,7 +79,8 @@ export type CrmBookingHistoryEntry = Omit<CrmBookingRecord, "userId" | "createdA
 /** `GET /api/crm/users/:id` payload. */
 export interface CrmUserProfileDto {
   currencyCode: string;
-  user: CrmCustomerRecord;
+  /** `whatsappConsent`: WhatsApp notices accepted now (opt-in with no later opt-out; WhatsApp fase 1). */
+  user: CrmCustomerRecord & { whatsappConsent: boolean };
   segment: CrmSegment;
   stats: CrmCustomerStats;
   /** Analytics of the "Resumen" and "Análisis" tabs (Hito 20g). */
@@ -178,7 +180,7 @@ export const crmService = {
     const ownTags = tags.filter((t) => ownTagIds.has(t.id)).map(toTagRef);
 
     // An erased customer's placeholder phone is never exposed.
-    const safeUser = user.anonymizedAt ? { ...user, phoneNumber: "" } : user;
+    const safeUser = { ...user, ...(user.anonymizedAt ? { phoneNumber: "" } : {}), whatsappConsent: hasWhatsAppConsent(user) };
     return {
       currencyCode: tenant.currencyCode,
       user: safeUser,
@@ -204,6 +206,17 @@ export const crmService = {
   async revokeMarketingConsent(tenantId: string, userId: string): Promise<void> {
     await findOwnCustomerOrThrow(tenantId, userId);
     await crmRepository.revokeMarketingConsent(tenantId, userId, new Date());
+  },
+
+  /**
+   * WhatsApp fase 1, PR 3: withdraws the customer's WhatsApp notices consent (e.g. they asked by phone). Like
+   * marketing, the dashboard can only withdraw it; the customer gives it in the portal. Idempotent.
+   *
+   * @throws {NotFoundError} if the customer isn't in this tenant.
+   */
+  async revokeWhatsAppConsent(tenantId: string, userId: string): Promise<void> {
+    await findOwnCustomerOrThrow(tenantId, userId);
+    await crmRepository.revokeWhatsAppConsent(tenantId, userId, new Date());
   },
 
   /**

@@ -1,12 +1,19 @@
 import type { Request, Response } from "express";
 import type { Tenant } from "@prisma/client";
-import type { ApiSuccessResponse, BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import type {
+  ApiSuccessResponse,
+  BusinessClosure,
+  LandingConfig,
+  TenantLegalInfo,
+  TenantWhatsAppSettingsDto,
+} from "@core-reservas/types";
 import { tenantService } from "../services/tenant.service";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
 import type { LandingConfigInput } from "../schemas/landing.schema";
 import type { TenantLegalInput } from "../schemas/legal.schema";
 import type { TenantClosuresInput } from "../schemas/closures.schema";
 import type { TenantProfileInput } from "../schemas/tenant-profile.schema";
+import type { TenantWhatsAppAdminInput, TenantWhatsAppNumberInput } from "../schemas/whatsapp.schema";
 import { NotFoundError, ValidationError } from "../errors/domain-error";
 import { getAuth } from "../utils/request-auth";
 
@@ -164,6 +171,27 @@ export async function updateTenantProfile(req: Request, res: Response<ApiSuccess
   const id = getOwnTenantIdParam(req);
   const tenant = await tenantService.updateProfile(id, req.body as TenantProfileInput);
   res.status(200).json({ success: true, data: tenant });
+}
+
+/** GET /api/tenants/:id/whatsapp — WhatsApp fase 1, PR 3. `TENANT_ADMIN` only, own tenant. */
+export async function getTenantWhatsApp(req: Request, res: Response<ApiSuccessResponse<TenantWhatsAppSettingsDto>>): Promise<void> {
+  const settings = await tenantService.getWhatsAppSettings(getOwnTenantIdParam(req));
+  res.status(200).json({ success: true, data: settings });
+}
+
+/** PATCH /api/tenants/:id/whatsapp — WhatsApp fase 1, PR 3. `TENANT_ADMIN` only, own tenant. Body `{ enabled, countryCode }`. */
+export async function updateTenantWhatsApp(req: Request, res: Response<ApiSuccessResponse<TenantWhatsAppSettingsDto>>): Promise<void> {
+  const settings = await tenantService.updateWhatsAppSettings(getOwnTenantIdParam(req), req.body as TenantWhatsAppAdminInput);
+  res.status(200).json({ success: true, data: settings });
+}
+
+/** PATCH /api/tenants/:id/whatsapp-number — WhatsApp fase 1, PR 3. Platform key only. Body `{ phoneNumberId }`. */
+export async function updateTenantWhatsAppNumber(
+  req: Request,
+  res: Response<ApiSuccessResponse<TenantWhatsAppSettingsDto>>,
+): Promise<void> {
+  const settings = await tenantService.updateWhatsAppNumber(getIdParam(req), (req.body as TenantWhatsAppNumberInput).phoneNumberId);
+  res.status(200).json({ success: true, data: settings });
 }
 
 /** DELETE /api/tenants/:id — soft-delete (sets isActive=false, row is kept). */

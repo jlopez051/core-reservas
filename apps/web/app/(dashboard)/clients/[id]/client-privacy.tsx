@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isApiRequestError } from "@/lib/api-client";
-import { anonymizeCrmUser, CRM_ANONYMIZE_CONFIRMATION, revokeCrmMarketingConsent } from "@/lib/crm-api";
+import { anonymizeCrmUser, CRM_ANONYMIZE_CONFIRMATION, revokeCrmMarketingConsent, revokeCrmWhatsAppConsent } from "@/lib/crm-api";
 import { formatCrmDate } from "@/lib/crm-format";
 import type { CrmUserProfileDto } from "@/types/crm";
 
@@ -13,8 +13,8 @@ const inputClassName =
 
 /**
  * Privacy block of the customer profile (Hito 20f, CRM Fase 2 A3-A4):
- * marketing consent (shown to both roles; the dashboard can only withdraw
- * it) and, for `TENANT_ADMIN`, the irreversible erasure of personal data
+ * marketing consent and WhatsApp notices consent (WhatsApp fase 1; shown to
+ * both roles; the dashboard can only withdraw them) and, for `TENANT_ADMIN`, the irreversible erasure of personal data
  * behind a typed confirmation. The API enforces both rules again.
  */
 export function ClientPrivacy({
@@ -28,6 +28,7 @@ export function ClientPrivacy({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState(false);
+  const [revokingWhatsApp, setRevokingWhatsApp] = useState(false);
   const [eraseOpen, setEraseOpen] = useState(false);
 
   async function revoke() {
@@ -40,6 +41,19 @@ export function ClientPrivacy({
       setError(isApiRequestError(err) ? err.message : "No se pudo retirar el consentimiento.");
     } finally {
       setRevoking(false);
+    }
+  }
+
+  async function revokeWhatsApp() {
+    setRevokingWhatsApp(true);
+    setError(null);
+    try {
+      await revokeCrmWhatsAppConsent(user.id);
+      onChange();
+    } catch (err) {
+      setError(isApiRequestError(err) ? err.message : "No se pudo dar de baja de WhatsApp.");
+    } finally {
+      setRevokingWhatsApp(false);
     }
   }
 
@@ -77,6 +91,26 @@ export function ClientPrivacy({
         ) : (
           <p className="text-sm text-ink-muted">
             No ha dado su consentimiento. Solo el cliente puede darlo, desde el portal de reservas.
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-2 rounded-lg border border-border bg-card p-4">
+        <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">Avisos por WhatsApp</p>
+        {user.whatsappConsent ? (
+          <>
+            <p className="text-sm text-ink">
+              Acepta recibir avisos de sus reservas por WhatsApp desde el {formatCrmDate(user.whatsappOptInAt)}.
+            </p>
+            <Button type="button" variant="outline" size="sm" disabled={revokingWhatsApp} onClick={() => void revokeWhatsApp()}>
+              Dar de baja de WhatsApp
+            </Button>
+          </>
+        ) : user.whatsappOptOutAt ? (
+          <p className="text-sm text-ink-muted">Se dio de baja el {formatCrmDate(user.whatsappOptOutAt)}. Recibe los avisos solo por email.</p>
+        ) : (
+          <p className="text-sm text-ink-muted">
+            No ha aceptado avisos por WhatsApp. Solo el cliente puede aceptarlos, al reservar.
           </p>
         )}
       </div>

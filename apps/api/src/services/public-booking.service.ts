@@ -25,6 +25,7 @@ import type { CreatePublicBookingInput } from "../schemas/public-booking.schema"
 import { readClosures } from "../schemas/closures.schema";
 import { isClosedAt } from "../validation/closure.rules";
 import { isWhatsAppReady, readWhatsAppSettings } from "../schemas/whatsapp.schema";
+import { isWhatsAppPlatformConfigured } from "../config/whatsapp-config";
 import { shouldRecordWhatsAppOptIn } from "../validation/whatsapp.rules";
 
 /** Max simultaneous `PENDING` bookings a single `(tenantId, phoneNumber)`
@@ -232,7 +233,11 @@ export const publicBookingService = {
     // WhatsApp fase 1: same timing and failure handling as the marketing consent. Only recorded when the business can
     // actually send WhatsApp notices (the portal offers the box only then); a stale form that still sends it for a
     // business that turned WhatsApp off is ignored.
-    if (isWhatsAppReady(readWhatsAppSettings(tenant.configJson)) && shouldRecordWhatsAppOptIn(input.whatsappConsent, user)) {
+    if (
+      isWhatsAppPlatformConfigured(process.env) &&
+      isWhatsAppReady(readWhatsAppSettings(tenant.configJson)) &&
+      shouldRecordWhatsAppOptIn(input.whatsappConsent, user)
+    ) {
       try {
         await userRepository.update(tenantId, user.id, {
           whatsappOptInAt: new Date(),

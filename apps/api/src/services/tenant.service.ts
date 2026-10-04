@@ -12,7 +12,13 @@ import {
   type TenantTheme,
 } from "../validation/tenant.rules";
 import type { CreateTenantInput, UpdateTenantBrandingInput, UpdateTenantInput } from "../schemas/tenant.schema";
-import type { BusinessClosure, LandingConfig, TenantLegalInfo } from "@core-reservas/types";
+import type { BusinessClosure, LandingConfig, TenantLegalInfo, TenantWhatsAppSettingsDto } from "@core-reservas/types";
+import {
+  readWhatsAppSettings,
+  type TenantWhatsAppAdminInput,
+  type TenantWhatsAppSettings,
+} from "../schemas/whatsapp.schema";
+import { isWhatsAppPlatformConfigured } from "../config/whatsapp-config";
 import { readClosures } from "../schemas/closures.schema";
 import type { TenantProfileInput } from "../schemas/tenant-profile.schema";
 import { readLandingConfig } from "../schemas/landing.schema";
@@ -275,6 +281,69 @@ export const tenantService = {
   },
 
   /**
+   * WhatsApp fase 1, PR 3: the business's WhatsApp settings as its admin sees them (no number id, no token).
+   *
+   * @throws {NotFoundError} if the tenant doesn't exist.
+   */
+  async getWhatsAppSettings(id: string): Promise<TenantWhatsAppSettingsDto> {
+    const tenant = await tenantRepository.findById(id);
+    if (!tenant) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    return toWhatsAppSettingsDto(readWhatsAppSettings(tenant.configJson));
+  },
+
+  /**
+   * WhatsApp fase 1, PR 3: the admin turns WhatsApp notices on or off and sets the calling code. Turning them on
+   * needs a sending number connected by the platform and a calling code (customers usually type local numbers).
+   * The number id itself is kept as it is.
+   *
+   * @throws {NotFoundError} if the tenant doesn't exist.
+   * @throws {ValidationError} when turning on without a connected number or without a calling code.
+   */
+  async updateWhatsAppSettings(id: string, input: TenantWhatsAppAdminInput): Promise<TenantWhatsAppSettingsDto> {
+    const current = await tenantRepository.findById(id);
+    if (!current) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    const settings = readWhatsAppSettings(current.configJson);
+    if (input.enabled && settings.phoneNumberId === null) {
+      throw new ValidationError("This business has no WhatsApp number connected yet.");
+    }
+    if (input.enabled && input.countryCode === null) {
+      throw new ValidationError("A calling code is required to turn WhatsApp notices on.");
+    }
+    const next: TenantWhatsAppSettings = { ...settings, enabled: input.enabled, countryCode: input.countryCode };
+    const updated = await tenantRepository.update(id, {
+      configJson: mergeIntoConfigJson(current.configJson, "whatsapp", { ...next }),
+    });
+    return toWhatsAppSettingsDto(readWhatsAppSettings(updated.configJson));
+  },
+
+  /**
+   * WhatsApp fase 1, PR 3 (platform key only): connects or disconnects the business's sending number (Meta's
+   * `phoneNumberId`). Disconnecting also turns the notices off.
+   *
+   * @throws {NotFoundError} if the tenant doesn't exist.
+   */
+  async updateWhatsAppNumber(id: string, phoneNumberId: string | null): Promise<TenantWhatsAppSettingsDto> {
+    const current = await tenantRepository.findById(id);
+    if (!current) {
+      throw new NotFoundError(`Tenant '${id}' not found.`);
+    }
+    const settings = readWhatsAppSettings(current.configJson);
+    const next: TenantWhatsAppSettings = {
+      ...settings,
+      phoneNumberId,
+      enabled: phoneNumberId === null ? false : settings.enabled,
+    };
+    const updated = await tenantRepository.update(id, {
+      configJson: mergeIntoConfigJson(current.configJson, "whatsapp", { ...next }),
+    });
+    return toWhatsAppSettingsDto(readWhatsAppSettings(updated.configJson));
+  },
+
+  /**
    * Hito 26b: the admin sets the business name and opening hours (already
    * validated by `schemas/tenant-profile.schema.ts`). Also marks
    * `configJson.onboarding.profileReviewed`, the first step of «Primeros
@@ -302,7 +371,7 @@ export const tenantService = {
  * as empty rather than thrown away silently in a confusing way. */
 function mergeIntoConfigJson(
   configJson: Prisma.JsonValue | null,
-  key: "mood" | "landing" | "legal" | "theme" | "closures" | "onboarding",
+  key: "mood" | "landing" | "legal" | "theme" | "closures" | "onboarding" | "whatsapp",
   value: Prisma.InputJsonValue,
 ): Prisma.InputJsonValue {
   const currentObject =
@@ -333,4 +402,14 @@ function assertValidTenantFields(input: CreateTenantInput | UpdateTenantInput): 
       "businessHours must map weekdays (mon..sun) to either null or { open: 'HH:mm', close: 'HH:mm' }.",
     );
   }
+}
+
+/** Admin view of the WhatsApp settings: whether a number is connected, never its id. */
+function toWhatsAppSettingsDto(settings: TenantWhatsAppSettings): TenantWhatsAppSettingsDto {
+  return {
+    enabled: settings.enabled,
+    countryCode: settings.countryCode,
+    numberConnected: settings.phoneNumberId !== null,
+    platformReady: isWhatsAppPlatformConfigured(process.env),
+  };
 }

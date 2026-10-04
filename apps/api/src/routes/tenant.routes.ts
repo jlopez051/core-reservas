@@ -13,6 +13,9 @@ import {
   updateTenantLanding,
   updateTenantLegal,
   updateTenantProfile,
+  updateTenantWhatsApp,
+  updateTenantWhatsAppNumber,
+  getTenantWhatsApp,
 } from "../controllers/tenant.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authorize } from "../middleware/authorize";
@@ -23,6 +26,7 @@ import { createTenantSchema, updateTenantBrandingSchema, updateTenantSchema } fr
 import { landingConfigSchema } from "../schemas/landing.schema";
 import { tenantLegalSchema } from "../schemas/legal.schema";
 import { tenantClosuresSchema } from "../schemas/closures.schema";
+import { tenantWhatsAppAdminSchema, tenantWhatsAppNumberSchema } from "../schemas/whatsapp.schema";
 
 /**
  * `/api/tenants` — Tenant CRUD (Hito 2), auth added in Hito 5 (see root
@@ -102,5 +106,21 @@ tenantRouter.patch(
   authorize("TENANT_ADMIN"),
   validateBody(tenantProfileSchema),
   updateTenantProfile,
+);
+// WhatsApp fase 1, PR 3 — the admin turns notices on/off and sets the calling code; only the platform connects the
+// sending number (Meta's id), so a business can never send from another one's number. Neither is public.
+tenantRouter.get("/api/tenants/:id/whatsapp", authenticate, authorize("TENANT_ADMIN"), getTenantWhatsApp);
+tenantRouter.patch(
+  "/api/tenants/:id/whatsapp",
+  authenticate,
+  authorize("TENANT_ADMIN"),
+  validateBody(tenantWhatsAppAdminSchema),
+  updateTenantWhatsApp,
+);
+tenantRouter.patch(
+  "/api/tenants/:id/whatsapp-number",
+  platformAuth,
+  validateBody(tenantWhatsAppNumberSchema),
+  updateTenantWhatsAppNumber,
 );
 tenantRouter.delete("/api/tenants/:id", platformAuth, softDeleteTenant);

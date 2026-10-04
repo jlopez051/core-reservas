@@ -6,6 +6,7 @@ import { requirePublicTenant } from "../middleware/resolve-public-tenant";
 import { readLandingConfig } from "../schemas/landing.schema";
 import { readLegalInfo } from "../schemas/legal.schema";
 import { isWhatsAppReady, readWhatsAppSettings } from "../schemas/whatsapp.schema";
+import { isWhatsAppPlatformConfigured } from "../config/whatsapp-config";
 import { resolveMoodFromConfigJson, resolveThemeFromConfigJson, type Mood } from "../validation/tenant.rules";
 
 /**
@@ -91,7 +92,7 @@ export function getPublicTenant(req: Request, res: Response<ApiSuccessResponse<P
     legal: readLegalInfo(tenant.configJson),
     siteBackground: resolveThemeFromConfigJson(tenant.configJson).siteBackground,
     closures: publicClosures(tenant.configJson, tenant.timezone),
-    whatsappNotices: isWhatsAppReady(readWhatsAppSettings(tenant.configJson)),
+    whatsappNotices: isWhatsAppPlatformConfigured(process.env) && isWhatsAppReady(readWhatsAppSettings(tenant.configJson)),
   };
 
   res.status(200).json({ success: true, data: dto });

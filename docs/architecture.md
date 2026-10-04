@@ -840,5 +840,7 @@ con el email como respaldo. No hay bot que responda (fase 2).
   1-3 s, máximo 20 por minuto y 500 en espera. Cada intento queda en el CRM con `channel = WHATSAPP` (salvo el cambio de hora,
   que tampoco se registra por email). En producción la API no arranca con un token corto o de ejemplo, ni sin token si algún
   negocio tiene WhatsApp encendido.
-- **Siguiente PR:** ajustes en el panel y baja desde el enlace de la reserva y desde el CRM. Webhook de estados (gate 4.4) en
-  una fase 1b.
+- **Ajustes y baja (PR 3):** el administrador enciende los avisos y fija el prefijo en Ajustes; el número lo conecta solo la
+  plataforma (`PATCH /api/tenants/:id/whatsapp-number`, clave de plataforma). El portal pide el consentimiento solo si hay
+  token y el negocio está listo. La ficha del cliente permite darle de baja. La baja desde el enlace de la reserva espera la
+  regla 4.4. Webhook de estados (gate 4.4) en una fase 1b.

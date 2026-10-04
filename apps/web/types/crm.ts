@@ -113,6 +113,10 @@ export interface CrmUserProfileDto {
     createdAt: string;
     marketingConsent: boolean;
     marketingConsentAt: string | null;
+    /** WhatsApp fase 1: notices accepted now (opt-in with no later opt-out). */
+    whatsappConsent: boolean;
+    whatsappOptInAt: string | null;
+    whatsappOptOutAt: string | null;
     anonymizedAt: string | null;
   };
   segment: CrmSegment;

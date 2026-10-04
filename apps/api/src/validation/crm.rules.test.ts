@@ -57,6 +57,8 @@ function customer(id: string, createdDaysAgo = 400, name = `Cliente ${id}`): Crm
     createdAt: daysAgo(createdDaysAgo),
     marketingConsent: false,
     marketingConsentAt: null,
+    whatsappOptInAt: null,
+    whatsappOptOutAt: null,
     anonymizedAt: null,
   };
 }

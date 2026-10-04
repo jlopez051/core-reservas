@@ -86,6 +86,9 @@ export interface CrmCustomerRecord {
   /** Marketing consent (Hito 20f, A3). */
   marketingConsent: boolean;
   marketingConsentAt: Date | null;
+  /** WhatsApp notices consent (WhatsApp fase 1); see `validation/whatsapp.rules.ts#hasWhatsAppConsent`. */
+  whatsappOptInAt: Date | null;
+  whatsappOptOutAt: Date | null;
   /** Set once an admin erased the customer's personal data (Hito 20f, A4). */
   anonymizedAt: Date | null;
 }

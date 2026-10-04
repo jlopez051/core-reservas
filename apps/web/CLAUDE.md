@@ -975,6 +975,14 @@ cambia por Mood": el color de MARCA sigue sin cambiar, pero la paleta NEUTRA aho
 `lib/api-client.ts#apiUploadImage`. Montado en Ajustes (logo, portada), editor de la web (`UrlField upload`: Sobre
 nosotros, equipo, galería) y fichas de servicio y producto. Rellena el campo; se guarda con el botón de siempre.
 
+## Avisos por WhatsApp (WhatsApp fase 1, PR 3)
+
+- Ajustes: tarjeta «Avisos por WhatsApp» (`settings/whatsapp-section.tsx`, solo admin): casilla para encender (deshabilitada
+  sin número conectado), prefijo del país y avisos si falta número o la plataforma no tiene token. Errores en español fijo,
+  nunca el mensaje del backend.
+- CRM: bloque «Avisos por WhatsApp» en `clients/[id]/client-privacy.tsx` con «Dar de baja de WhatsApp»
+  (`lib/crm-api.ts#revokeCrmWhatsAppConsent`). La lista de comunicaciones muestra el canal (`CRM_COMMUNICATION_CHANNEL_LABELS`).
+
 ## Cambiar la hora de una reserva (Hito 26d)
 
 - Panel: botón «Cambiar hora» en las tarjetas activas de la Agenda (`lib/booking-reschedule.ts#canRescheduleBooking`) →

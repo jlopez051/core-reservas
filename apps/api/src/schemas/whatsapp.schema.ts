@@ -8,15 +8,39 @@ import { z } from "zod";
  * - `phoneNumberId`: Meta's id of the business's sending number (digits; not the phone number itself).
  * - `countryCode`: calling code (digits, no `+`) used for customer phones typed without one, e.g. `34`.
  *
- * Edited from the panel in a later PR; until then only set by hand (seed or SQL) for testing.
+ * `enabled` and `countryCode` are edited by the business admin (`PATCH /api/tenants/:id/whatsapp`); `phoneNumberId`
+ * only by the platform (`PATCH /api/tenants/:id/whatsapp-number`, platform key), so a business can never send from
+ * another one's number.
  */
+const phoneNumberIdSchema = z.string().regex(/^\d{5,20}$/);
+const countryCodeSchema = z.string().regex(/^[1-9]\d{0,2}$/);
+
 export const tenantWhatsAppSettingsSchema = z
   .object({
     enabled: z.boolean(),
-    phoneNumberId: z.string().regex(/^\d{5,20}$/).nullable(),
-    countryCode: z.string().regex(/^[1-9]\d{0,2}$/).nullable(),
+    phoneNumberId: phoneNumberIdSchema.nullable(),
+    countryCode: countryCodeSchema.nullable(),
   })
   .strict();
+
+/** Body of `PATCH /api/tenants/:id/whatsapp` (business admin, WhatsApp fase 1 PR 3). */
+export const tenantWhatsAppAdminSchema = z
+  .object({
+    enabled: z.boolean(),
+    countryCode: countryCodeSchema.nullable(),
+  })
+  .strict();
+
+export type TenantWhatsAppAdminInput = z.infer<typeof tenantWhatsAppAdminSchema>;
+
+/** Body of `PATCH /api/tenants/:id/whatsapp-number` (platform key only, WhatsApp fase 1 PR 3). */
+export const tenantWhatsAppNumberSchema = z
+  .object({
+    phoneNumberId: phoneNumberIdSchema.nullable(),
+  })
+  .strict();
+
+export type TenantWhatsAppNumberInput = z.infer<typeof tenantWhatsAppNumberSchema>;
 
 export type TenantWhatsAppSettings = z.infer<typeof tenantWhatsAppSettingsSchema>;
 

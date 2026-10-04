@@ -68,6 +68,8 @@ const customerSelect = {
   createdAt: true,
   marketingConsent: true,
   marketingConsentAt: true,
+  whatsappOptInAt: true,
+  whatsappOptOutAt: true,
   anonymizedAt: true,
 } as const;
 
@@ -266,6 +268,11 @@ export const crmRepository = {
     });
   },
 
+  /** WhatsApp fase 1, PR 3: records the customer's WhatsApp opt-out (asked from the dashboard or the booking link). */
+  async revokeWhatsAppConsent(tenantId: string, userId: string, now: Date): Promise<void> {
+    await prisma.user.update({ where: { id: userId, tenantId }, data: { whatsappOptOutAt: now } });
+  },
+
   /**
    * Erases a customer's personal data in one transaction: anonymous name and
    * phone, no email, no consent, `Booking.contactName` cleared, notes and tag
@@ -286,6 +293,9 @@ export const crmRepository = {
           marketingConsent: false,
           marketingConsentAt: null,
           marketingConsentSource: null,
+          whatsappOptInAt: null,
+          whatsappOptInSource: null,
+          whatsappOptOutAt: null,
           anonymizedAt: now,
         },
       }),

@@ -38,6 +38,18 @@ export function parseWhatsAppConfig(env: Readonly<Record<string, string | undefi
   return { accessToken, graphApiVersion };
 }
 
+/**
+ * Whether the platform can send WhatsApp at all (a well-formed token is set). The portal only offers the consent box
+ * when this AND the business's own settings are ready (WhatsApp fase 1, PR 3).
+ */
+export function isWhatsAppPlatformConfigured(env: Readonly<Record<string, string | undefined>>): boolean {
+  try {
+    return parseWhatsAppConfig(env) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Shortest token accepted in production. Meta's system-user tokens are far longer; anything this short is a mistake. */
 export const MIN_PRODUCTION_ACCESS_TOKEN_LENGTH = 40;
 

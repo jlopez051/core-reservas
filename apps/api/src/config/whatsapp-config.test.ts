@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   checkWhatsAppStartup,
   DEFAULT_GRAPH_API_VERSION,
+  isWhatsAppPlatformConfigured,
   parseWhatsAppConfig,
   WHATSAPP_STARTUP_MESSAGES,
   WhatsAppConfigError,
@@ -66,5 +67,13 @@ describe("checkWhatsAppStartup", () => {
 
   it("accepts a real-looking token", () => {
     assert.equal(checkWhatsAppStartup({ NODE_ENV: "production", WHATSAPP_ACCESS_TOKEN: STRONG }, 2), null);
+  });
+});
+
+describe("isWhatsAppPlatformConfigured", () => {
+  it("is true only with a token and a valid version", () => {
+    assert.equal(isWhatsAppPlatformConfigured({}), false);
+    assert.equal(isWhatsAppPlatformConfigured({ WHATSAPP_ACCESS_TOKEN: "tok" }), true);
+    assert.equal(isWhatsAppPlatformConfigured({ WHATSAPP_ACCESS_TOKEN: "tok", WHATSAPP_GRAPH_API_VERSION: "x" }), false);
   });
 });
