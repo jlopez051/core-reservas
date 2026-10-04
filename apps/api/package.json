@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "seed:operator": "tsx scripts/seed-operator.ts"
+    "seed:operator": "tsx scripts/seed-operator.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "@core-reservas/types": "*",

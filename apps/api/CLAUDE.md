@@ -341,6 +341,9 @@ SEED_TENANT_SLUG=<slug> SEED_OPERATOR_EMAIL=<email> SEED_OPERATOR_PASSWORD=<pwd>
   npm run seed:operator --workspace=apps/api
                            # arranque en frío: crea/actualiza el primer Operator
                            # de un tenant (ver docs/hitos/05_auth_rbac.md sección 7).
+npm run seed:demo --workspace=apps/api
+                           # negocio de demostración "Estudio Olivo" con seis meses
+                           # de historia, solo en la base local (ver docs/demo.md).
 ```
 
 ### Pruebas (Hito 12, M1)
