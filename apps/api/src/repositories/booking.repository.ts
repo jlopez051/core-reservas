@@ -95,6 +95,37 @@ export const bookingRepository = {
     return client.booking.create({ data });
   },
 
+  /**
+   * Hito 26c: confirmed bookings with no reminder yet whose start falls in
+   * `(from, to]`, earliest first, across every active tenant. `take` bounds
+   * one tick of the reminder job.
+   */
+  findReminderCandidates(from: Date, to: Date, take: number): Promise<Booking[]> {
+    return prisma.booking.findMany({
+      where: {
+        status: "CONFIRMED",
+        reminderSentAt: null,
+        startTime: { gt: from, lte: to },
+        tenant: { isActive: true },
+      },
+      orderBy: { startTime: "asc" },
+      take,
+    });
+  },
+
+  /**
+   * Hito 26c: claims the reminder of one booking (compare-and-swap on
+   * `reminderSentAt IS NULL` and `CONFIRMED`), so two API processes never
+   * both send it. `true` only for the caller that won the claim.
+   */
+  async claimReminder(tenantId: string, id: string, now: Date): Promise<boolean> {
+    const { count } = await prisma.booking.updateMany({
+      where: { id, tenantId, status: "CONFIRMED", reminderSentAt: null },
+      data: { reminderSentAt: now },
+    });
+    return count === 1;
+  },
+
   findById(id: string): Promise<Booking | null> {
     return prisma.booking.findUnique({ where: { id } });
   },

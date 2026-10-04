@@ -14,6 +14,8 @@ import { renderBookingCancelledEmail } from "../infrastructure/email/templates/b
 import { renderBookingCancelledAfterConfirmedEmail } from "../infrastructure/email/templates/booking-cancelled-after-confirmed.template";
 import { renderBookingCancelledByCustomerEmail } from "../infrastructure/email/templates/booking-cancelled-by-customer.template";
 import { renderCustomerCancellationReceiptEmail } from "../infrastructure/email/templates/customer-cancellation-receipt.template";
+import { renderBookingReminderEmail } from "../infrastructure/email/templates/booking-reminder.template";
+import { customerCancelDeadline } from "../validation/customer-cancel.rules";
 import { buildBookingManageUrl } from "../utils/booking-link-url";
 import { operatorRepository } from "../repositories/operator.repository";
 import { tenantRepository } from "../repositories/tenant.repository";
@@ -99,6 +101,18 @@ export interface CustomerCancellationReceiptInput {
   /** `Booking.contactName`; the greeting uses `contactName ?? user.name`. */
   contactName: string | null;
   serviceId: string;
+  startTime: Date;
+}
+
+/** Input for {@link notificationService.sendBookingReminder} (Hito 26c). */
+export interface BookingReminderInput {
+  tenantId: string;
+  bookingId: string;
+  userId: string;
+  /** `Booking.contactName`; the greeting uses `contactName ?? user.name`. */
+  contactName: string | null;
+  serviceId: string;
+  resourceId: string;
   startTime: Date;
 }
 
@@ -488,6 +502,74 @@ export const notificationService = {
       console.error(
         `[notification] unexpected failure sending confirmed-cancellation email for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
       );
+    }
+  },
+
+  /**
+   * Hito 26c: day-before reminder to the customer of a `CONFIRMED` booking,
+   * called by `services/booking-reminder.service.ts` after it has claimed the
+   * booking (`reminderSentAt`). Same contract as the other customer emails:
+   * white-label sender, logged in the CRM (`BOOKING_REMINDER`), no email on
+   * file = `SKIPPED_NO_EMAIL`, never throws, logs ids only.
+   *
+   * @returns What happened, so the job can count it.
+   */
+  async sendBookingReminder(input: BookingReminderInput): Promise<"SENT" | "FAILED" | "SKIPPED"> {
+    try {
+      const [tenant, service, resource, customer] = await Promise.all([
+        tenantRepository.findById(input.tenantId),
+        serviceRepository.findById(input.serviceId),
+        resourceRepository.findById(input.resourceId),
+        userRepository.findById(input.userId),
+      ]);
+      if (!tenant || !service || !resource || !customer) {
+        console.error(
+          `[notification] could not load tenant/service/resource/customer for reminder, tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping email`,
+        );
+        return "SKIPPED";
+      }
+
+      const kind = CommunicationKind.BOOKING_REMINDER;
+      if (!customer.email || customer.anonymizedAt) {
+        await logCommunication(input, kind, CommunicationStatus.SKIPPED_NO_EMAIL);
+        return "SKIPPED";
+      }
+
+      const activeResources = await resourceRepository.findMany({ tenantId: tenant.id });
+      const { subject, html } = renderBookingReminderEmail({
+        tenantName: tenant.name,
+        serviceName: service.name,
+        customerName: resolveBookingContactName({ contactName: input.contactName }, customer.name),
+        startTime: input.startTime,
+        timezone: tenant.timezone,
+        resourceName: activeResources.length > 1 ? resource.name : undefined,
+        manageUrl: buildBookingManageUrl(tenant.slug, input.bookingId, input.startTime),
+        cancelDeadline: customerCancelDeadline(input.startTime),
+      });
+      const { from, replyTo } = composeCustomerEnvelope({ tenantName: tenant.name });
+      const { data, error } = await resendClient.emails.send({
+        from,
+        ...(replyTo ? { replyTo } : {}),
+        to: [customer.email],
+        subject,
+        html,
+      });
+
+      if (error) {
+        console.error(
+          `[notification] Resend rejected reminder for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${error.name} — ${error.message}`,
+        );
+        await logCommunication(input, kind, CommunicationStatus.FAILED);
+        return "FAILED";
+      }
+      await logCommunication(input, kind, CommunicationStatus.SENT, data?.id);
+      return "SENT";
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "unknown error";
+      console.error(
+        `[notification] unexpected failure sending reminder for tenantId=${input.tenantId}, bookingId=${input.bookingId}: ${reason}`,
+      );
+      return "FAILED";
     }
   },
 };

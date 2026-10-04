@@ -1,4 +1,5 @@
 import { createApp } from "./app";
+import { startBookingReminderJob } from "./services/booking-reminder.service";
 import {
   assertProductionJwtSecret,
   assertProductionPlatformApiKey,
@@ -34,6 +35,12 @@ for (const assertGuard of [assertProductionJwtSecret, assertProductionPlatformAp
 }
 
 const app = createApp();
+
+// Hito 26c: day-before reminder emails. `BOOKING_REMINDERS_ENABLED=false` turns the job off (e.g. a second API
+// process; the per-booking claim already prevents double sends, this only saves the queries).
+if (process.env.BOOKING_REMINDERS_ENABLED !== "false") {
+  startBookingReminderJob();
+}
 
 app.listen(PORT, () => {
   // No PII/secrets here: just the listening port and the proxy hop count.

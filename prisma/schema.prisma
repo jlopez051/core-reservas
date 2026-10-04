@@ -197,8 +197,11 @@ model Booking {
   /// creation, so a later price change does not rewrite past revenue.
   priceAtBooking Decimal?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  /// When the day-before reminder was claimed for sending (Hito 26c, gate 4.1
+  /// approved 2026-10-04). `NULL` = not sent. Set atomically before sending.
+  reminderSentAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   productSales ProductSale[]
 
@@ -325,6 +328,8 @@ enum CommunicationKind {
   BOOKING_CANCELLED_AFTER_CONFIRMED
   /// Hito 22a: receipt sent to the customer who cancelled from their booking link.
   BOOKING_CANCELLED_BY_CUSTOMER
+  /// Hito 26c: reminder sent the day before a confirmed booking.
+  BOOKING_REMINDER
 }
 
 enum CommunicationStatus {

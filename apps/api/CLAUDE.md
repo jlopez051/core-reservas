@@ -853,3 +853,14 @@ Sin migración, dependencias ni endpoints públicos. Detalle en `docs/hitos/25a_
   `whatsappNumber` (número del futuro bot) sigue sin poder editarse desde el panel.
 - En la web: Ajustes > Datos del negocio (`#negocio`) y la tarjeta «Primeros pasos» en el inicio para admins
   (`apps/web/lib/getting-started.ts`, 7 pasos calculados de datos existentes; se oculta al completarlos).
+
+## Recordatorio del día antes (Hito 26c, gate 4.1 aprobado por Juan el 2026-10-04)
+
+- Migración aditiva `20261004140000_booking_reminder`: `Booking.reminderSentAt` y `CommunicationKind.BOOKING_REMINDER`.
+- `services/booking-reminder.service.ts`: tarea dentro del proceso (`server.ts`, cada 10 min, `unref`, sin solapes;
+  `BOOKING_REMINDERS_ENABLED=false` la apaga). Busca reservas `CONFIRMED` sin recordatorio que empiezan entre 24,5 h y
+  30 h después (`validation/booking-reminder.rules.ts`), reservadas con 48 h o más de antelación; así el email llega
+  antes de que se cierre la cancelación desde el enlace (24 h). Reclama cada reserva con `claimReminder` (CAS sobre
+  `reminderSentAt IS NULL`) antes de enviar: dos procesos nunca envían el mismo. Un fallo de envío no se reintenta.
+- Email: `infrastructure/email/templates/booking-reminder.template.ts` (marca blanca, enlace para cancelar con la fecha
+  límite). Queda en el CRM como `BOOKING_REMINDER` (`SENT`, `FAILED` o `SKIPPED_NO_EMAIL`).
