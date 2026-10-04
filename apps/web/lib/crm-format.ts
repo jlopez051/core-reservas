@@ -2,6 +2,7 @@ import type { CrmTagColorKey } from "@core-reservas/types";
 import { WEEKDAY_LONG_LABELS } from "@/lib/finanzas-format";
 import type { FinanceWeekday } from "@/types/finance";
 import type {
+  CrmCommunicationChannel,
   CrmCommunicationKind,
   CrmCommunicationStatus,
   CrmDayBand,
@@ -107,6 +108,11 @@ export const CRM_COMMUNICATION_STATUS_LABELS: Record<CrmCommunicationStatus, str
   SENT: "Enviado",
   FAILED: "Error al enviar",
   SKIPPED_NO_EMAIL: "No enviado: sin email",
+};
+
+export const CRM_COMMUNICATION_CHANNEL_LABELS: Record<CrmCommunicationChannel, string> = {
+  EMAIL: "Email",
+  WHATSAPP: "WhatsApp",
 };
 
 export const CRM_COMMUNICATION_STATUS_TONE: Record<CrmCommunicationStatus, string> = {

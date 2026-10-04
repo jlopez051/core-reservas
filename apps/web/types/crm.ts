@@ -192,13 +192,16 @@ export type CrmCommunicationKind =
   | "BOOKING_CANCELLED_BY_CUSTOMER"
   | "BOOKING_REMINDER";
 export type CrmCommunicationStatus = "SENT" | "FAILED" | "SKIPPED_NO_EMAIL";
+/** WhatsApp fase 1. */
+export type CrmCommunicationChannel = "EMAIL" | "WHATSAPP";
 
-/** One customer-facing email attempt (Hito 20f, A2). */
+/** One customer-facing notice attempt (Hito 20f, A2), by email or WhatsApp. */
 export interface CrmCommunication {
   id: string;
   bookingId: string | null;
   kind: CrmCommunicationKind;
   status: CrmCommunicationStatus;
+  channel: CrmCommunicationChannel;
   createdAt: string;
 }
 

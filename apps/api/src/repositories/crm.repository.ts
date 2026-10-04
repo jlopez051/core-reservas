@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BookingStatus, CommunicationKind, CommunicationStatus } from "@prisma/client";
+import type { BookingStatus, CommunicationChannel, CommunicationKind, CommunicationStatus } from "@prisma/client";
 import type { CrmTagColorKey } from "@core-reservas/types";
 import { prisma } from "./prisma-client";
 import type { CrmBookingRecord, CrmCustomerRecord } from "../validation/crm.rules";
@@ -47,6 +47,8 @@ export interface CrmCommunicationRecord {
   bookingId: string | null;
   kind: CommunicationKind;
   status: CommunicationStatus;
+  /** WhatsApp fase 1: email or WhatsApp. */
+  channel: CommunicationChannel;
   createdAt: Date;
 }
 
@@ -249,7 +251,7 @@ export const crmRepository = {
   async findCommunications(tenantId: string, userId: string): Promise<CrmCommunicationRecord[]> {
     return prisma.userCommunication.findMany({
       where: { tenantId, userId },
-      select: { id: true, bookingId: true, kind: true, status: true, createdAt: true },
+      select: { id: true, bookingId: true, kind: true, status: true, channel: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: PROFILE_COMMUNICATIONS_LIMIT,
     });

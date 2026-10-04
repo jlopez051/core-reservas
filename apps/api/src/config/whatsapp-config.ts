@@ -37,3 +37,53 @@ export function parseWhatsAppConfig(env: Readonly<Record<string, string | undefi
   }
   return { accessToken, graphApiVersion };
 }
+
+/** Shortest token accepted in production. Meta's system-user tokens are far longer; anything this short is a mistake. */
+export const MIN_PRODUCTION_ACCESS_TOKEN_LENGTH = 40;
+
+const TOKEN_PLACEHOLDER_MARKERS: readonly string[] = ["placeholder", "change-me", "changeme", "change_me", "example", "your-token", "dev-local"];
+
+/** Why a production start is refused; names the rule, never a value. */
+export type WhatsAppStartupProblem = "INVALID_CONFIG" | "WEAK_TOKEN" | "MISSING_TOKEN";
+
+export const WHATSAPP_STARTUP_MESSAGES: Readonly<Record<WhatsAppStartupProblem, string>> = {
+  INVALID_CONFIG: "WhatsApp settings are invalid (see WHATSAPP_GRAPH_API_VERSION).",
+  WEAK_TOKEN: `WHATSAPP_ACCESS_TOKEN is shorter than ${MIN_PRODUCTION_ACCESS_TOKEN_LENGTH} characters or looks like an example value.`,
+  MISSING_TOKEN: "Some business has WhatsApp notices turned on but WHATSAPP_ACCESS_TOKEN is not set.",
+};
+
+/**
+ * Production start guard of the WhatsApp settings (WhatsApp fase 1, PR 2; gate 4.3 approved by the founder on
+ * 2026-10-04). Pure: the caller counts the active businesses with WhatsApp turned on.
+ *
+ * Outside production it always passes (development keeps working without a token: notices then go by email only).
+ * In production it refuses to start when the settings are malformed, the token is short or a placeholder, or a
+ * business has WhatsApp on while no token is set (its customers would silently get no WhatsApp notice).
+ *
+ * @returns the problem, or `null` when the process may start.
+ */
+export function checkWhatsAppStartup(
+  env: Readonly<Record<string, string | undefined>>,
+  enabledBusinessCount: number,
+): WhatsAppStartupProblem | null {
+  if (env.NODE_ENV !== "production") {
+    return null;
+  }
+  let config: WhatsAppConfig | null;
+  try {
+    config = parseWhatsAppConfig(env);
+  } catch {
+    return "INVALID_CONFIG";
+  }
+  if (config === null) {
+    return enabledBusinessCount > 0 ? "MISSING_TOKEN" : null;
+  }
+  const normalized = config.accessToken.toLowerCase();
+  if (
+    config.accessToken.length < MIN_PRODUCTION_ACCESS_TOKEN_LENGTH ||
+    TOKEN_PLACEHOLDER_MARKERS.some((marker) => normalized.includes(marker))
+  ) {
+    return "WEAK_TOKEN";
+  }
+  return null;
+}

@@ -42,6 +42,14 @@ export const tenantRepository = {
     return prisma.tenant.update({ where: { id }, data });
   },
 
+  /** WhatsApp fase 1, PR 2: active businesses with WhatsApp notices turned on (`configJson.whatsapp.enabled`), for
+   * the production start guard in `server.ts`. */
+  countWhatsAppEnabled(): Promise<number> {
+    return prisma.tenant.count({
+      where: { isActive: true, configJson: { path: ["whatsapp", "enabled"], equals: true } },
+    });
+  },
+
   /** Soft-delete: sets `isActive = false`. Never removes the row. */
   softDelete(id: string): Promise<Tenant> {
     return prisma.tenant.update({ where: { id }, data: { isActive: false } });

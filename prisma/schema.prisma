@@ -77,7 +77,7 @@ model User {
   /// booking notices (Utility templates) and nothing else. `whatsappOptInAt` is
   /// when it was last given, `whatsappOptInSource` where (`PUBLIC_PORTAL`,
   /// `DASHBOARD`). `whatsappOptOutAt` set and later than `whatsappOptInAt` means
-  /// withdrawn. See `validation/whatsapp-consent.rules.ts`.
+  /// withdrawn. See `validation/whatsapp.rules.ts`.
   whatsappOptInAt     DateTime?
   whatsappOptInSource String?
   whatsappOptOutAt    DateTime?

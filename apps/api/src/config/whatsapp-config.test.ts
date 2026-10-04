@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEFAULT_GRAPH_API_VERSION, parseWhatsAppConfig, WhatsAppConfigError } from "./whatsapp-config";
+import {
+  checkWhatsAppStartup,
+  DEFAULT_GRAPH_API_VERSION,
+  parseWhatsAppConfig,
+  WHATSAPP_STARTUP_MESSAGES,
+  WhatsAppConfigError,
+} from "./whatsapp-config";
 
 describe("parseWhatsAppConfig", () => {
   it("is null when the token is unset or blank (WhatsApp off, email only)", () => {
@@ -24,5 +30,41 @@ describe("parseWhatsAppConfig", () => {
       () => parseWhatsAppConfig({ WHATSAPP_ACCESS_TOKEN: "secret-token", WHATSAPP_GRAPH_API_VERSION: "latest" }),
       (err: unknown) => err instanceof WhatsAppConfigError && !err.message.includes("secret-token"),
     );
+  });
+});
+
+describe("checkWhatsAppStartup", () => {
+  const STRONG = "EAAG" + "x7Kq2LmN9pRt4VwZ1aB3cD5eF7gH9iJ0kL2mN4oP6qR8";
+
+  it("always passes outside production", () => {
+    assert.equal(checkWhatsAppStartup({}, 3), null);
+    assert.equal(checkWhatsAppStartup({ WHATSAPP_ACCESS_TOKEN: "short" }, 0), null);
+  });
+
+  it("passes in production without WhatsApp at all", () => {
+    assert.equal(checkWhatsAppStartup({ NODE_ENV: "production" }, 0), null);
+  });
+
+  it("refuses a business with WhatsApp on and no token", () => {
+    assert.equal(checkWhatsAppStartup({ NODE_ENV: "production" }, 1), "MISSING_TOKEN");
+  });
+
+  it("refuses short or placeholder tokens and a bad version, naming no value", () => {
+    assert.equal(checkWhatsAppStartup({ NODE_ENV: "production", WHATSAPP_ACCESS_TOKEN: "abc123" }, 0), "WEAK_TOKEN");
+    assert.equal(
+      checkWhatsAppStartup({ NODE_ENV: "production", WHATSAPP_ACCESS_TOKEN: "placeholder-" + STRONG }, 0),
+      "WEAK_TOKEN",
+    );
+    assert.equal(
+      checkWhatsAppStartup({ NODE_ENV: "production", WHATSAPP_ACCESS_TOKEN: STRONG, WHATSAPP_GRAPH_API_VERSION: "x" }, 0),
+      "INVALID_CONFIG",
+    );
+    for (const message of Object.values(WHATSAPP_STARTUP_MESSAGES)) {
+      assert.doesNotMatch(message, new RegExp(STRONG));
+    }
+  });
+
+  it("accepts a real-looking token", () => {
+    assert.equal(checkWhatsAppStartup({ NODE_ENV: "production", WHATSAPP_ACCESS_TOKEN: STRONG }, 2), null);
   });
 });

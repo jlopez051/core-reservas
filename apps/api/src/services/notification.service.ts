@@ -5,6 +5,7 @@ import {
   OperatorRole,
   type Service,
   type Tenant,
+  type User,
 } from "@prisma/client";
 import { resendClient } from "../infrastructure/email/resend-client";
 import { composeCustomerEnvelope, composePlatformSender, resolvePlatformName } from "../infrastructure/email/email-identity";
@@ -26,6 +27,11 @@ import { resourceRepository } from "../repositories/resource.repository";
 import { userRepository } from "../repositories/user.repository";
 import { communicationRepository } from "../repositories/communication.repository";
 import { resolveBookingContactName } from "../validation/booking-contact-name.rules";
+import { parseWhatsAppConfig, WhatsAppConfigError, type WhatsAppConfig } from "../config/whatsapp-config";
+import { SendQueue } from "../infrastructure/whatsapp/send-queue";
+import { sendTemplateMessage } from "../infrastructure/whatsapp/whatsapp-client";
+import type { WhatsAppTemplateKey } from "../infrastructure/whatsapp/whatsapp-templates";
+import { createWhatsAppNoticeSender, type WhatsAppNoticeSender } from "./whatsapp-notice.service";
 
 /** Base URL of the public booking portal (`apps/web`'s `(public)/[slug]`
  * route, see `apps/web/CLAUDE.md`) used to build the "search another slot"
@@ -36,6 +42,78 @@ import { resolveBookingContactName } from "../validation/booking-contact-name.ru
  * (dev-only) topology, same "safe local default, override via env for a
  * real deployment" pattern as `DEFAULT_FROM_ADDRESS` (`infrastructure/email/email-identity.ts`). */
 const DEFAULT_PORTAL_BASE_URL = "http://localhost:3000";
+
+/** Channel a portal link is sent through; it becomes the link's `utm_source`. */
+type LinkSource = "email" | "whatsapp";
+
+/**
+ * Anti-ban pacing of the WhatsApp queue (root CLAUDE.md section 3; WhatsApp fase 1, PR 2): per sending number, one
+ * message at a time, 1-3 s random pause between two, at most 20 a minute and 500 waiting.
+ */
+const WHATSAPP_QUEUE_OPTIONS = { minDelayMs: 1_000, maxDelayMs: 3_000, maxPerMinute: 20, maxPending: 500 } as const;
+
+let whatsappNoticeSender: WhatsAppNoticeSender | null = null;
+
+/** Built on first use, so the settings are read once the environment is loaded. Malformed settings turn WhatsApp
+ * off (production refuses to start with them, see `server.ts`). */
+function whatsappNotices(): WhatsAppNoticeSender {
+  if (whatsappNoticeSender === null) {
+    let config: WhatsAppConfig | null = null;
+    try {
+      config = parseWhatsAppConfig(process.env);
+    } catch (err) {
+      if (!(err instanceof WhatsAppConfigError)) {
+        throw err;
+      }
+      console.error(`[whatsapp] ${err.message} WhatsApp notices are off.`);
+    }
+    whatsappNoticeSender = createWhatsAppNoticeSender({
+      config,
+      queue: new SendQueue(WHATSAPP_QUEUE_OPTIONS),
+      send: (whatsappConfig, message) => sendTemplateMessage(whatsappConfig, message),
+      logCommunication: (entry) => communicationRepository.create(entry),
+    });
+  }
+  return whatsappNoticeSender;
+}
+
+/**
+ * Fires the WhatsApp version of a customer notice (WhatsApp fase 1, PR 2) next to its email. Not awaited: the send
+ * waits its turn in the queue and must never delay the email or the HTTP response; the sender never throws and
+ * decides by itself whether the notice applies (token, business setting, consent).
+ */
+function fireWhatsAppNotice(input: {
+  tenant: Tenant;
+  customer: User;
+  bookingId: string;
+  contactName: string | null;
+  serviceName: string;
+  startTime: Date;
+  template: WhatsAppTemplateKey;
+  communicationKind: CommunicationKind | null;
+  link?: string;
+}): void {
+  try {
+    void whatsappNotices().send({
+      tenant: input.tenant,
+      customer: input.customer,
+      bookingId: input.bookingId,
+      template: input.template,
+      communicationKind: input.communicationKind,
+      data: {
+        customerName: resolveBookingContactName({ contactName: input.contactName }, input.customer.name),
+        tenantName: input.tenant.name,
+        serviceName: input.serviceName,
+        startTime: input.startTime,
+        timezone: input.tenant.timezone,
+        ...(input.link === undefined ? {} : { link: input.link }),
+      },
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.name : "unknown error";
+    console.error(`[whatsapp] could not start notice for tenantId=${input.tenant.id}, bookingId=${input.bookingId}: ${reason}`);
+  }
+}
 
 export interface NewBookingPendingNotificationInput {
   tenant: Tenant;
@@ -307,6 +385,19 @@ export const notificationService = {
           ? CommunicationKind.BOOKING_CONFIRMED
           : CommunicationKind.BOOKING_REJECTED;
 
+      fireWhatsAppNotice({
+        tenant,
+        customer,
+        bookingId: input.bookingId,
+        contactName: input.contactName,
+        serviceName: service.name,
+        startTime: input.startTime,
+        ...(input.newStatus === BookingStatus.CONFIRMED
+          ? { template: "bookingConfirmed", link: buildBookingManageUrl(tenant.slug, input.bookingId, input.startTime) }
+          : { template: "bookingRejected", link: buildRejectedRecoveryPortalUrl(tenant.slug, "whatsapp") }),
+        communicationKind: kind,
+      });
+
       if (!customer.email) {
         console.log(
           `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping status-update email`,
@@ -395,6 +486,16 @@ export const notificationService = {
       }
 
       const kind = CommunicationKind.BOOKING_CANCELLED_BY_CUSTOMER;
+      fireWhatsAppNotice({
+        tenant,
+        customer,
+        bookingId: input.bookingId,
+        contactName: input.contactName,
+        serviceName: service.name,
+        startTime: input.startTime,
+        template: "customerCancellationReceipt",
+        communicationKind: kind,
+      });
       if (!customer.email) {
         console.log(
           `[notification] no email on file for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping customer-cancellation receipt`,
@@ -478,6 +579,17 @@ export const notificationService = {
       const bookingName = resolveBookingContactName({ contactName: input.contactName }, customer.name);
 
       const kind = CommunicationKind.BOOKING_CANCELLED_AFTER_CONFIRMED;
+      fireWhatsAppNotice({
+        tenant,
+        customer,
+        bookingId: input.bookingId,
+        contactName: input.contactName,
+        serviceName: service.name,
+        startTime: input.startTime,
+        template: "bookingCancelled",
+        link: buildConfirmedCancelledRecoveryPortalUrl(tenant.slug, "whatsapp"),
+        communicationKind: kind,
+      });
 
       if (!customer.email) {
         console.log(
@@ -545,6 +657,17 @@ export const notificationService = {
         );
         return;
       }
+      fireWhatsAppNotice({
+        tenant,
+        customer,
+        bookingId: input.bookingId,
+        contactName: input.contactName,
+        serviceName: service.name,
+        startTime: input.startTime,
+        template: "bookingRescheduled",
+        link: buildBookingManageUrl(tenant.slug, input.bookingId, input.startTime),
+        communicationKind: null,
+      });
       if (!customer.email || customer.anonymizedAt) {
         console.log(`[notification] no customer email for tenantId=${input.tenantId}, bookingId=${input.bookingId} — skipping rescheduled email`);
         return;
@@ -654,6 +777,17 @@ export const notificationService = {
       }
 
       const kind = CommunicationKind.BOOKING_REMINDER;
+      fireWhatsAppNotice({
+        tenant,
+        customer,
+        bookingId: input.bookingId,
+        contactName: input.contactName,
+        serviceName: service.name,
+        startTime: input.startTime,
+        template: "bookingReminder",
+        link: buildBookingManageUrl(tenant.slug, input.bookingId, input.startTime),
+        communicationKind: kind,
+      });
       if (!customer.email || customer.anonymizedAt) {
         await logCommunication(input, kind, CommunicationStatus.SKIPPED_NO_EMAIL);
         return "SKIPPED";
@@ -733,9 +867,9 @@ async function logCommunication(
  * `docs/hitos/09b_blueprint_marketing.md` section 4's "Notes for
  * Developers" specifies, so the recovery-rate metric defined in that
  * document's section 6 is measurable without any extra instrumentation. */
-function buildRejectedRecoveryPortalUrl(tenantSlug: string): string {
+function buildRejectedRecoveryPortalUrl(tenantSlug: string, source: LinkSource = "email"): string {
   const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
-  return `${base}/${tenantSlug}/reservar?utm_source=email&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
+  return `${base}/${tenantSlug}/reservar?utm_source=${source}&utm_medium=transactional&utm_campaign=booking_rejected_recovery`;
 }
 
 /** Hito 22a: portal link of the customer's own cancellation receipt, with its own `utm_campaign`. */
@@ -752,7 +886,7 @@ function buildCustomerCancelledRecoveryPortalUrl(tenantSlug: string): string {
  * should stay measurable separately if a future metric needs to compare
  * them. No Marketing-approved campaign name exists for this yet; kept in
  * the same naming shape as the existing one. */
-function buildConfirmedCancelledRecoveryPortalUrl(tenantSlug: string): string {
+function buildConfirmedCancelledRecoveryPortalUrl(tenantSlug: string, source: LinkSource = "email"): string {
   const base = process.env.PORTAL_BASE_URL ?? DEFAULT_PORTAL_BASE_URL;
-  return `${base}/${tenantSlug}/reservar?utm_source=email&utm_medium=transactional&utm_campaign=booking_confirmed_cancelled_recovery`;
+  return `${base}/${tenantSlug}/reservar?utm_source=${source}&utm_medium=transactional&utm_campaign=booking_confirmed_cancelled_recovery`;
 }

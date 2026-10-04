@@ -1,14 +1,16 @@
-import type { CommunicationKind, CommunicationStatus } from "@prisma/client";
+import type { CommunicationChannel, CommunicationKind, CommunicationStatus } from "@prisma/client";
 import { prisma } from "./prisma-client";
 
-/** One customer-facing email attempt (Hito 20f, CRM Fase 2 A2). Holds no
- * email body and no recipient address. */
+/** One customer-facing notice attempt (Hito 20f, CRM Fase 2 A2; WhatsApp fase 1).
+ * Holds no message body and no recipient address or number. */
 export interface CommunicationLogInput {
   tenantId: string;
   userId: string;
   bookingId: string | null;
   kind: CommunicationKind;
   status: CommunicationStatus;
+  /** Defaults to `EMAIL` (the column default). */
+  channel?: CommunicationChannel;
   providerMessageId?: string | null;
 }
 
@@ -23,6 +25,7 @@ export const communicationRepository = {
         bookingId: input.bookingId,
         kind: input.kind,
         status: input.status,
+        ...(input.channel ? { channel: input.channel } : {}),
         providerMessageId: input.providerMessageId ?? null,
       },
     });

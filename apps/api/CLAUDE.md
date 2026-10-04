@@ -911,3 +911,26 @@ Sin dependencias (Graph API con `fetch`) ni endpoints nuevos.
   las plantillas que falten. Lee `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` del entorno o de `apps/api/.env` / `.env`.
 - Portal: `whatsappConsent?: boolean` en `createPublicBookingSchema`; se guarda (`PUBLIC_PORTAL`) tras crear la reserva y solo si
   el negocio tiene WhatsApp listo. El DTO público gana `whatsappNotices` (solo sí/no; nunca el id del número).
+
+## WhatsApp fase 1, PR 2: envío real con cola (gate 4.3 aprobado por Juan el 2026-10-04)
+
+- `services/whatsapp-notice.service.ts#createWhatsAppNoticeSender(deps)`: decide y manda un aviso. Omite (sin log en el CRM) si
+  falta token, el negocio no está listo, no hay consentimiento vigente, el cliente está anonimizado o no hay número
+  internacional. Si Meta rechaza o la cola está llena, `FAILED` en el CRM. Nunca lanza. Los logs llevan ids, el número
+  enmascarado (`+34600***456`), `reason`, `httpStatus` y `metaErrorCode`; nunca token, número completo, nombre ni texto.
+  Dependencias inyectables; tests en `whatsapp-notice.service.test.ts`.
+- `infrastructure/whatsapp/send-queue.ts#SendQueue`: una cola por `phoneNumberId`; un envío a la vez, pausa aleatoria
+  `minDelayMs..maxDelayMs`, tope por minuto en ventana deslizante y `maxPending` (devuelve `QUEUE_FULL`). Memoria del
+  proceso: un reinicio pierde los pendientes (su email ya salió). Valores en `notification.service.ts`
+  (`WHATSAPP_QUEUE_OPTIONS`: 1-3 s, 20/min, 500).
+- `notification.service.ts#fireWhatsAppNotice`: se llama con `void` en los 6 avisos al cliente (confirmada, no disponible,
+  cancelada, justificante de cancelación, cambio de hora, recordatorio) antes de comprobar el email, así un cliente sin email
+  pero con WhatsApp también lo recibe. El email no cambia. Enlaces: el de gestionar la reserva o el portal con
+  `utm_source=whatsapp`. El emisor se construye en el primer uso; una `WHATSAPP_GRAPH_API_VERSION` mal formada apaga WhatsApp
+  en desarrollo.
+- `communicationRepository.create` acepta `channel` (por defecto `EMAIL`). El CRM devuelve `channel` y la ficha del cliente lo
+  muestra («Email» / «WhatsApp»).
+- `server.ts`: arranque asíncrono. `config/whatsapp-config.ts#checkWhatsAppStartup` (solo producción) corta el arranque con
+  versión mal formada, token de menos de 40 caracteres o con pinta de ejemplo, o sin token habiendo negocios con WhatsApp
+  encendido (`tenantRepository.countWhatsAppEnabled`). Si ese recuento falla, avisa y sigue.
+- Probar un envío real requiere el token y el número de prueba de Meta en `apps/api/.env` (no en el chat).

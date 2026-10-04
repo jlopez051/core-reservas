@@ -821,7 +821,7 @@ ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público 
   Escritura compare-and-swap sobre estado y hora de inicio (`bookingRepository.reschedule`), que además pone
   `reminderSentAt` a `null` para que la nueva hora tenga su recordatorio. Sin migración ni dependencias.
 
-## WhatsApp fase 1: avisos salientes (en curso; PR 1 = base y consentimiento, gate 4.1 aprobado por Juan el 2026-10-04)
+## WhatsApp fase 1: avisos salientes (en curso; PR 1 = base y consentimiento, gate 4.1; PR 2 = envío real, gate 4.3; ambos aprobados por Juan el 2026-10-04)
 
 Objetivo de la fase: mandar por WhatsApp (Cloud API de Meta, plantillas de Utilidad) los mismos avisos que ya salen por email,
 con el email como respaldo. No hay bot que responda (fase 2).
@@ -834,5 +834,11 @@ con el email como respaldo. No hay bot que responda (fase 2).
   plataforma y vive en `WHATSAPP_ACCESS_TOKEN`.
 - **Plantillas** en `apps/api/src/infrastructure/whatsapp/whatsapp-templates.ts`, comunes a todos los negocios (el nombre del
   negocio es una variable). Se registran en Meta con `npm run whatsapp:templates --workspace=apps/api`.
-- **Siguientes PR:** envío desde `notification.service` con cola, retrasos y límites (gate 4.3), y ajustes en el panel con baja
-  desde el enlace de la reserva. Webhook de estados (gate 4.4) en una fase 1b.
+- **Envío (PR 2):** `notification.service` dispara la versión WhatsApp de los 6 avisos al cliente junto al email, sin esperarla
+  (`services/whatsapp-notice.service.ts`). Sale solo con token, negocio listo, consentimiento vigente, cliente no anonimizado y
+  número internacional. Cola en memoria por número (`infrastructure/whatsapp/send-queue.ts`): de uno en uno, pausa aleatoria de
+  1-3 s, máximo 20 por minuto y 500 en espera. Cada intento queda en el CRM con `channel = WHATSAPP` (salvo el cambio de hora,
+  que tampoco se registra por email). En producción la API no arranca con un token corto o de ejemplo, ni sin token si algún
+  negocio tiene WhatsApp encendido.
+- **Siguiente PR:** ajustes en el panel y baja desde el enlace de la reserva y desde el CRM. Webhook de estados (gate 4.4) en
+  una fase 1b.
