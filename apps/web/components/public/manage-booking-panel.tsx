@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { ManagedBookingDto, ManagedBookingRescheduleResult } from "@/types/public";
 
 type CancelState = "idle" | "confirming" | "cancelling" | "done" | "error";
+type WhatsAppState = "idle" | "saving" | "done" | "error";
 
 /** Fixed system colours per status (same tokens as the panel), never the tenant's brand. */
 const STATUS_STYLE: Record<ManagedBookingDto["status"], { background: string; color: string }> = {
@@ -31,6 +32,9 @@ const STATUS_STYLE: Record<ManagedBookingDto["status"], { background: string; co
  * read the service and resource. After a move the URL is replaced with the new token (its expiry follows the
  * booking's new date).
  *
+ * WhatsApp fase 1: while the customer receives WhatsApp notices, a text button lets them stop them
+ * (`POST /api/public/bookings/:token/whatsapp-opt-out`). It can only withdraw the consent.
+ *
  * @param initialBooking the DTO the Server Component already read with the same token
  * @param token the raw path segment, sent back as is to `POST /api/public/bookings/:token/cancel`
  * @param rescheduleContext tenant, service and resource for the time picker; `null` hides the option
@@ -48,6 +52,7 @@ export function ManageBookingPanel({
   const [cancelState, setCancelState] = useState<CancelState>("idle");
   const [rescheduling, setRescheduling] = useState(false);
   const [rescheduled, setRescheduled] = useState(false);
+  const [whatsappState, setWhatsAppState] = useState<WhatsAppState>("idle");
 
   function handleRescheduled(result: ManagedBookingRescheduleResult) {
     setBooking(result.booking);
@@ -87,6 +92,17 @@ export function ManageBookingPanel({
         return;
       }
       setCancelState("error");
+    }
+  }
+
+  async function optOutOfWhatsApp() {
+    setWhatsAppState("saving");
+    try {
+      const updated = await apiPost<ManagedBookingDto>(`/api/public/bookings/${encodeURIComponent(token)}/whatsapp-opt-out`, {});
+      setBooking(updated);
+      setWhatsAppState("done");
+    } catch {
+      setWhatsAppState("error");
     }
   }
 
@@ -190,6 +206,31 @@ export function ManageBookingPanel({
               {copy("manage.cancel.callUs", { phone: booking.businessPhone })}
             </a>
           ) : null}
+        </div>
+      ) : null}
+
+      {booking.whatsappNotices || whatsappState === "done" ? (
+        <div className="mt-6 border-t border-border pt-4" aria-live="polite">
+          {whatsappState === "done" ? (
+            <p className="text-sm text-ink">{copy("manage.whatsapp.done")}</p>
+          ) : (
+            <>
+              <p className="text-sm text-ink-muted">{copy("manage.whatsapp.status")}</p>
+              <button
+                type="button"
+                disabled={whatsappState === "saving"}
+                onClick={optOutOfWhatsApp}
+                className={cn("mt-1 min-h-11 text-sm font-semibold text-ink underline underline-offset-2", FOCUS_OUTLINE)}
+              >
+                {whatsappState === "saving" ? copy("manage.whatsapp.loading") : copy("manage.whatsapp.optOut")}
+              </button>
+              {whatsappState === "error" ? (
+                <p role="alert" className="mt-1 text-sm text-ink">
+                  {copy("manage.whatsapp.error")}
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
 

@@ -36,6 +36,18 @@ export async function cancelManagedBooking(
 }
 
 /**
+ * POST /api/public/bookings/:token/whatsapp-opt-out — public, unauthenticated (WhatsApp fase 1, gate 4.4 approved
+ * 2026-10-04). No body. Stops WhatsApp notices for the customer of this booking; returns the booking. Idempotent.
+ */
+export async function optOutManagedBookingWhatsApp(
+  req: Request,
+  res: Response<ApiSuccessResponse<ManagedBookingDto>>,
+): Promise<void> {
+  const data = await publicBookingManageService.optOutOfWhatsApp(tokenParam(req));
+  res.status(200).json({ success: true, data });
+}
+
+/**
  * POST /api/public/bookings/:token/reschedule — public, unauthenticated (Hito
  * 26d, gate 4.4 approved 2026-10-04). Body `{ startTime }`. Moves the booking
  * back to `PENDING` at the new time and returns it with its new link token;

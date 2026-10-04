@@ -947,4 +947,10 @@ Sin dependencias (Graph API con `fetch`) ni endpoints nuevos.
 - `DELETE /api/crm/users/:id/whatsapp-consent` (ambos roles): registra `whatsappOptOutAt`. El panel solo puede retirar el
   consentimiento. La ficha del CRM devuelve `whatsappConsent` (calculado), `whatsappOptInAt` y `whatsappOptOutAt`.
 - La supresión de datos (`anonymizeCustomer`) borra también los tres campos de WhatsApp.
-- Pendiente: baja desde el enlace de la reserva (endpoint público nuevo, espera la regla 4.4).
+
+## WhatsApp fase 1: baja desde el enlace de la reserva (gate 4.4 aprobado por Juan el 2026-10-04)
+
+- `POST /api/public/bookings/:token/whatsapp-opt-out` (`routes/public-booking-link.routes.ts`, tras `publicBookingLinkRateLimit`):
+  `publicBookingManageService.optOutOfWhatsApp` fija `whatsappOptOutAt` si el cliente tenía consentimiento vigente y devuelve el
+  `ManagedBookingDto`. Idempotente; solo puede retirar, nunca dar el consentimiento. Token inválido = el mismo `404`.
+- `ManagedBookingDto.whatsappNotices`: el cliente (no anonimizado) tiene consentimiento vigente. Nunca el número ni el nombre.

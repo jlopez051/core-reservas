@@ -24,6 +24,7 @@ import { checkReschedule, rescheduledStatus } from "../validation/booking-resche
 import { isClosedAt } from "../validation/closure.rules";
 import { parseMaxAdvanceDays } from "../config/security-config";
 import { buildBookingManageToken } from "../utils/booking-link-url";
+import { hasWhatsAppConsent } from "../validation/whatsapp.rules";
 import { moveBooking } from "./booking.service";
 import { notificationService } from "./notification.service";
 import type { ManagedBookingDto, ManagedBookingRescheduleResult } from "@core-reservas/types";
@@ -187,6 +188,23 @@ export const publicBookingManageService = {
 
     return { booking: await toDto(moved, tenant, now), manageToken: buildBookingManageToken(moved.id, moved.startTime) };
   },
+
+  /**
+   * WhatsApp fase 1 (gate 4.4 approved by the founder on 2026-10-04): the customer stops WhatsApp notices of this
+   * business from their booking link. Records `whatsappOptOutAt` on the customer (all their bookings with this
+   * business); email notices go on. Idempotent; works at any time while the link is valid. The link can only
+   * withdraw the consent, never give it.
+   *
+   * @throws NotFoundError for any token or booking that cannot be shown.
+   */
+  async optOutOfWhatsApp(token: string, now: Date = new Date()): Promise<ManagedBookingDto> {
+    const { booking, tenant } = await loadByToken(token, now);
+    const customer = await userRepository.findById(booking.userId);
+    if (customer && hasWhatsAppConsent(customer)) {
+      await userRepository.update(tenant.id, customer.id, { whatsappOptOutAt: now });
+    }
+    return toDto(booking, tenant, now);
+  },
 };
 
 async function loadByToken(token: string, now: Date) {
@@ -206,13 +224,14 @@ async function loadByToken(token: string, now: Date) {
 }
 
 async function toDto(
-  booking: { status: BookingStatus; serviceId: string; resourceId: string; startTime: Date; endTime: Date },
+  booking: { status: BookingStatus; userId: string; serviceId: string; resourceId: string; startTime: Date; endTime: Date },
   tenant: { slug: string; name: string; timezone: string; configJson: unknown },
   now: Date,
 ): Promise<ManagedBookingDto> {
-  const [service, resource] = await Promise.all([
+  const [service, resource, customer] = await Promise.all([
     serviceRepository.findById(booking.serviceId),
     resourceRepository.findById(booking.resourceId),
+    userRepository.findById(booking.userId),
   ]);
   const check = checkCustomerCancel(booking.status, booking.startTime, now);
   const landing = readLandingConfig(tenant.configJson);
@@ -233,5 +252,6 @@ async function toDto(
     serviceId: booking.serviceId,
     resourceId: booking.resourceId,
     reschedule: { allowed: check.allowed && bookable },
+    whatsappNotices: customer !== null && customer.anonymizedAt === null && hasWhatsAppConsent(customer),
   };
 }

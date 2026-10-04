@@ -275,6 +275,8 @@ export interface ManagedBookingDto {
   resourceId: string;
   /** Hito 26d: the customer may pick another time. Same window as cancelling, and the resource and service still active. */
   reschedule: { allowed: boolean };
+  /** WhatsApp fase 1: the customer currently receives this business's booking notices by WhatsApp (can opt out here). */
+  whatsappNotices: boolean;
 }
 
 /**

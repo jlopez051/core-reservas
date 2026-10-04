@@ -982,6 +982,8 @@ nosotros, equipo, galería) y fichas de servicio y producto. Rellena el campo; s
   nunca el mensaje del backend.
 - CRM: bloque «Avisos por WhatsApp» en `clients/[id]/client-privacy.tsx` con «Dar de baja de WhatsApp»
   (`lib/crm-api.ts#revokeCrmWhatsAppConsent`). La lista de comunicaciones muestra el canal (`CRM_COMMUNICATION_CHANNEL_LABELS`).
+- Página de la reserva (`components/public/manage-booking-panel.tsx`): si `booking.whatsappNotices`, bloque con «Dejar de recibir
+  avisos por WhatsApp» → `POST /api/public/bookings/:token/whatsapp-opt-out`. Copy `manage.whatsapp.*` en `UNSIGNED_COPY_KEYS`.
 
 ## Cambiar la hora de una reserva (Hito 26d)
 

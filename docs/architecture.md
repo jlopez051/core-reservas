@@ -821,14 +821,14 @@ ausencias (`ResourceSchedule` en `resource-insights.rules.ts`). El DTO público 
   Escritura compare-and-swap sobre estado y hora de inicio (`bookingRepository.reschedule`), que además pone
   `reminderSentAt` a `null` para que la nueva hora tenga su recordatorio. Sin migración ni dependencias.
 
-## WhatsApp fase 1: avisos salientes (en curso; PR 1 = base y consentimiento, gate 4.1; PR 2 = envío real, gate 4.3; ambos aprobados por Juan el 2026-10-04)
+## WhatsApp fase 1: avisos salientes (cerrada en código; PR 1 = base y consentimiento, gate 4.1; PR 2 = envío real, gate 4.3; baja desde el enlace, gate 4.4; todo aprobado por Juan el 2026-10-04)
 
 Objetivo de la fase: mandar por WhatsApp (Cloud API de Meta, plantillas de Utilidad) los mismos avisos que ya salen por email,
 con el email como respaldo. No hay bot que responda (fase 2).
 
 - **Consentimiento propio**, separado del de marketing: casilla sin marcar en el paso 3, visible solo si el negocio tiene
-  WhatsApp listo (`whatsappNotices` en el DTO público). Se guarda en `User.whatsappOptInAt/Source`; la baja (`whatsappOptOutAt`)
-  llega en un PR posterior.
+  WhatsApp listo (`whatsappNotices` en el DTO público). Se guarda en `User.whatsappOptInAt/Source`; la baja en
+  `whatsappOptOutAt`.
 - **Configuración por negocio** en `Tenant.configJson.whatsapp` (`enabled`, `phoneNumberId`, `countryCode`): cada negocio envía
   desde su propio número dentro de la cuenta de WhatsApp Business de la plataforma (marca blanca). El token de Meta es de la
   plataforma y vive en `WHATSAPP_ACCESS_TOKEN`.
@@ -842,5 +842,8 @@ con el email como respaldo. No hay bot que responda (fase 2).
   negocio tiene WhatsApp encendido.
 - **Ajustes y baja (PR 3):** el administrador enciende los avisos y fija el prefijo en Ajustes; el número lo conecta solo la
   plataforma (`PATCH /api/tenants/:id/whatsapp-number`, clave de plataforma). El portal pide el consentimiento solo si hay
-  token y el negocio está listo. La ficha del cliente permite darle de baja. La baja desde el enlace de la reserva espera la
-  regla 4.4. Webhook de estados (gate 4.4) en una fase 1b.
+  token y el negocio está listo. La ficha del cliente permite darle de baja.
+- **Baja desde el enlace de la reserva:** `POST /api/public/bookings/:token/whatsapp-opt-out` (mismo token firmado y límite
+  que cancelar). Solo retira el consentimiento, nunca lo da; es idempotente. El DTO de la reserva gana `whatsappNotices` y la
+  página muestra «Dejar de recibir avisos por WhatsApp» solo cuando el cliente los recibe.
+- Falta: la prueba de envío real (token y número de prueba de Meta) y el webhook de estados (gate 4.4), en una fase 1b.

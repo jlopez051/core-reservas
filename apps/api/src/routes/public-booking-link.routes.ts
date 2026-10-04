@@ -1,5 +1,10 @@
 import { Router } from "express";
-import { cancelManagedBooking, getManagedBooking, rescheduleManagedBooking } from "../controllers/public-booking-link.controller";
+import {
+  cancelManagedBooking,
+  getManagedBooking,
+  optOutManagedBookingWhatsApp,
+  rescheduleManagedBooking,
+} from "../controllers/public-booking-link.controller";
 import { publicBookingLinkRateLimit } from "../middleware/public-booking-link-rate-limit";
 import { validateBody } from "../middleware/validate";
 import { rescheduleManagedBookingSchema } from "../schemas/public-booking-link.schema";
@@ -11,12 +16,15 @@ import { rescheduleManagedBookingSchema } from "../schemas/public-booking-link.s
  *
  * Order: rate limit first (no DB access), then the controller, whose service
  * verifies the token before any database read. Only the reschedule route
- * (Hito 26d) reads a body, validated before the controller.
+ * (Hito 26d) reads a body, validated before the controller. The WhatsApp
+ * opt-out (WhatsApp fase 1, gate 4.4 approved on 2026-10-04) has no body and
+ * can only withdraw a consent.
  */
 export const publicBookingLinkRouter = Router();
 
 publicBookingLinkRouter.get("/api/public/bookings/:token", publicBookingLinkRateLimit, getManagedBooking);
 publicBookingLinkRouter.post("/api/public/bookings/:token/cancel", publicBookingLinkRateLimit, cancelManagedBooking);
+publicBookingLinkRouter.post("/api/public/bookings/:token/whatsapp-opt-out", publicBookingLinkRateLimit, optOutManagedBookingWhatsApp);
 publicBookingLinkRouter.post(
   "/api/public/bookings/:token/reschedule",
   publicBookingLinkRateLimit,
