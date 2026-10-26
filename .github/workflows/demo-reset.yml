@@ -1,0 +1,67 @@
+# =============================================================================
+# Reinicio nocturno de la demo pública (despliegue del portfolio, aprobado por
+# Juan el 2026-10-26, gate 4.1).
+#
+# Aplica las migraciones pendientes y vuelve a generar el negocio de
+# demostración "Estudio Olivo" con las fechas de hoy (DEMO_RESET=1 borra SOLO
+# ese negocio). Así se deshace lo que hayan tocado los visitantes.
+#
+# Solo apunta a la base de la DEMO (Neon), nunca a Supabase: usa sus propios
+# secretos. Secretos del repositorio necesarios (Settings > Secrets and
+# variables > Actions):
+#   DEMO_DATABASE_URL       cadena con pooler de Neon (sslmode=require)
+#   DEMO_DIRECT_URL         cadena directa de Neon, sin pooler (sslmode=require)
+#   DEMO_OPERATOR_PASSWORD  contraseña pública de las cuentas de la demo
+# Ver docs/deploy-demo.md.
+# =============================================================================
+name: Demo reset
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 03:30 UTC cada día
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      DIRECT_URL: ${{ secrets.DEMO_DIRECT_URL }}
+    steps:
+      - name: Comprobar secretos
+        env:
+          DEMO_OPERATOR_PASSWORD: ${{ secrets.DEMO_OPERATOR_PASSWORD }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$DIRECT_URL" ] || [ -z "$DEMO_OPERATOR_PASSWORD" ]; then
+            echo "Faltan secretos de la demo (ver docs/deploy-demo.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # postinstall ya ejecuta `prisma generate`.
+      - name: Instalar dependencias (lockfile exacto)
+        run: npm ci
+
+      - name: Aplicar migraciones pendientes
+        run: npx --no-install prisma migrate deploy
+
+      - name: Regenerar el negocio de demostración
+        env:
+          DEMO_RESET: "1"
+          DEMO_ALLOW_REMOTE: "1"
+          DEMO_OPERATOR_PASSWORD: ${{ secrets.DEMO_OPERATOR_PASSWORD }}
+        run: npm run seed:demo --workspace=apps/api
