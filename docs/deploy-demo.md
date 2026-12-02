@@ -131,6 +131,8 @@ Si la web quedó en una URL distinta de `core-reservas-demo.vercel.app`, en el p
 - **`Cannot find module '/var/task/node_modules/@core-reservas/types/...'`**: el paquete de tipos se publica compilado en
   `packages/types/dist` (lo genera el `postinstall` de la raíz). Si el log de instalación no muestra
   `tsc -p tsconfig.build.json`, el `postinstall` no se ha ejecutado.
+- **`Invalid export found in module ".../apps/api/src/app.js"`**: Vercel ha elegido mal el archivo de arranque. La
+  entrada es `apps/api/server.ts`, que carga `src/server.ts`; comprueba que existe en la rama desplegada.
 - **El login da error de red**: `API_ORIGIN` de la web mal puesto o sin redeploy después de cambiarlo.
 - **La primera carga tarda 1-2 s**: Neon se despierta tras 5 minutos sin uso. Es normal.
 
