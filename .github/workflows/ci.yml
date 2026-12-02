@@ -1,13 +1,8 @@
 # =============================================================================
 # CI de Core Reservas -- Hito 12, M1 (docs/hitos/12a_m1_ci_test_scripts.md)
 #
-# ESTADO: NO PROBADO.
-#   Este repo no tiene remoto de git, asi que este workflow NUNCA se ha
-#   ejecutado en GitHub Actions. Lo unico verificado es lo que hace por
-#   dentro, en local: `npm run verify` (typecheck + lint + test + build).
-#   No hay evidencia de que la sintaxis del workflow, las versiones de las
-#   actions ni `npm ci` en un runner limpio funcionen. Tratar el primer run
-#   real como la prueba y corregir lo que falle.
+# Se ejecuta en cada push y pull request: `npm run verify` en un runner
+# limpio (typecheck + lint + test + build).
 #
 # Alcance deliberado:
 #   - Sin Postgres ni servicios: solo pruebas unitarias (funciones puras).
