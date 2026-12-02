@@ -4,6 +4,11 @@ Plataforma SaaS multi-inquilino de reservas para pymes de servicios (peluquería
 
 > Nombre provisional. Proyecto en desarrollo, sin clientes en producción todavía.
 
+**Demo:** <https://core-reservas-m9ga.vercel.app/estudio-olivo>, con un negocio ficticio (Estudio Olivo) que tiene seis meses de historia. Los datos se regeneran cada noche.
+
+- Web pública y reserva: <https://core-reservas-m9ga.vercel.app/estudio-olivo>
+- Panel: <https://core-reservas-m9ga.vercel.app/login>. Negocio `estudio-olivo`, email `lucia@estudio-olivo.example`. La contraseña se facilita aparte.
+
 ![Web pública de un negocio](docs/img/web-negocio.png)
 
 ## Qué hace
