@@ -954,3 +954,14 @@ Sin dependencias (Graph API con `fetch`) ni endpoints nuevos.
   `publicBookingManageService.optOutOfWhatsApp` fija `whatsappOptOutAt` si el cliente tenía consentimiento vigente y devuelve el
   `ManagedBookingDto`. Idempotente; solo puede retirar, nunca dar el consentimiento. Token inválido = el mismo `404`.
 - `ManagedBookingDto.whatsappNotices`: el cliente (no anonimizado) tiene consentimiento vigente. Nunca el número ni el nombre.
+
+## Demo pública del portfolio (gates 4.1 + 4.3 aprobados por Juan el 2026-10-26)
+
+Guía completa en `docs/deploy-demo.md` (Vercel Hobby para web y API, Neon Free para la base, sin coste).
+
+- `DEMO_LOCKED_EMAILS` (opcional, lista separada por comas): esas cuentas no pueden cambiar su contraseña
+  (`authService.changePassword` responde `403 FORBIDDEN` antes de comprobar la actual). Reglas puras en
+  `validation/demo-accounts.rules.ts`, con tests. Sin definir: nadie queda bloqueado (todo igual que antes).
+- `.github/workflows/demo-reset.yml`: cada noche aplica `prisma migrate deploy` y regenera Estudio Olivo
+  (`DEMO_RESET=1`, `DEMO_ALLOW_REMOTE=1`) contra la base de la demo (secretos `DEMO_*`), nunca contra Supabase.
+- `postinstall: prisma generate` en el `package.json` raíz, para que Vercel genere el cliente al instalar.

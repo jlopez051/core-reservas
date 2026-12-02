@@ -1,12 +1,13 @@
 import type { AuthenticatedOperator } from "@core-reservas/types";
 import { operatorRepository } from "../repositories/operator.repository";
 import { tenantRepository } from "../repositories/tenant.repository";
-import { UnauthorizedError, ValidationError } from "../errors/domain-error";
+import { ForbiddenError, UnauthorizedError, ValidationError } from "../errors/domain-error";
 import { hashPassword, verifyPassword } from "../utils/password";
 import { signOperatorToken } from "../utils/jwt";
 import type { ChangePasswordInput, LoginInput } from "../schemas/auth.schema";
 import { isValidPassword } from "../validation/operator.rules";
 import { isSessionIssuedAfterCutoff, sessionCutoff } from "../validation/session.rules";
+import { isLockedDemoAccount, parseLockedDemoEmails } from "../validation/demo-accounts.rules";
 
 /** Result of a successful login: the signed session JWT plus the decoded
  * payload it carries (so the controller doesn't have to re-verify the
@@ -87,11 +88,16 @@ export const authService = {
    * @throws {ValidationError} if the current password is wrong, or the new one
    *   is too short or equal to the current one.
    * @throws {UnauthorizedError} if the operator no longer exists or is inactive.
+   * @throws {ForbiddenError} if the operator is a locked demo account (`DEMO_LOCKED_EMAILS`).
    */
   async changePassword(auth: AuthenticatedOperator, input: ChangePasswordInput): Promise<LoginResult> {
     const operator = await operatorRepository.findById(auth.operatorId);
     if (!operator || !operator.isActive || operator.tenantId !== auth.tenantId) {
       throw new UnauthorizedError("Authentication required.");
+    }
+    // Public demo (2026-10-26): the published demo accounts keep their password.
+    if (isLockedDemoAccount(operator.email, parseLockedDemoEmails(process.env.DEMO_LOCKED_EMAILS))) {
+      throw new ForbiddenError("Las cuentas de demostración no pueden cambiar la contraseña.");
     }
     if (!(await verifyPassword(input.currentPassword, operator.passwordHash))) {
       throw new ValidationError("La contraseña actual no es correcta.");
