@@ -128,6 +128,9 @@ Si la web quedó en una URL distinta de `core-reservas-demo.vercel.app`, en el p
 - **`Cannot find module '@core-reservas/types'` o `.prisma/client`**: revisa que **Include files outside the root
   directory in the Build Step** esté activado (Settings > Build and Deployment) y que el log de instalación ejecute
   `prisma generate` (lo lanza el `postinstall` de la raíz).
+- **`Cannot find module '/var/task/node_modules/@core-reservas/types/...'`**: el paquete de tipos se publica compilado en
+  `packages/types/dist` (lo genera el `postinstall` de la raíz). Si el log de instalación no muestra
+  `tsc -p tsconfig.build.json`, el `postinstall` no se ha ejecutado.
 - **El login da error de red**: `API_ORIGIN` de la web mal puesto o sin redeploy después de cambiarlo.
 - **La primera carga tarda 1-2 s**: Neon se despierta tras 5 minutos sin uso. Es normal.
 
